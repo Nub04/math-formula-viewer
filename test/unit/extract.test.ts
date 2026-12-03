@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import { dialectFor } from '../../src/dialects/index';
 import {
+  extractAtCursor,
   extractLineStatements,
   extractStatement,
   scanLine,
@@ -239,4 +240,32 @@ test('splitLineComment ends in the same block state as scanLine, in every dialec
       }
     }
   }
+});
+
+test('extractors refuse a line over 20000 characters', () => {
+  const line = 'y = sin(x) + ' + 'a'.repeat(20000);
+  assert.deepEqual(extractLineStatements(line, DEFAULT_LIMITS), []);
+  assert.equal(extractStatement(line, 5, DEFAULT_LIMITS), undefined);
+  assert.equal(extractAtCursor(line, 5, DEFAULT_LIMITS), undefined);
+  // The same statement on a short line is found.
+  assert.equal(extractStatement('y = sin(x) + a', 5, DEFAULT_LIMITS)?.text, 'sin(x) + a');
+});
+
+test('a trailing carriage return does not change the statement', () => {
+  const [crlf] = extractLineStatements('double y = a * b;\r', DEFAULT_LIMITS);
+  const [lf] = extractLineStatements('double y = a * b;', DEFAULT_LIMITS);
+  assert.deepEqual(crlf, lf);
+  assert.equal(extractLineStatements('y = a * b\r', DEFAULT_LIMITS)[0].text, 'a * b\r');
+  assert.deepEqual(splitLineComment('y = a; // c\r', c, false).comment, ' c\r');
+});
+
+test('unterminated strings and comments run to the end of the line and no further', () => {
+  assert.deepEqual(scanLine('x = "a * b', 10, c, false), { region: 'string', inBlock: false });
+  // A string does not carry over to the next line; a block comment does.
+  assert.deepEqual(scanLine('y = a * b', 9, c, false), { region: 'code', inBlock: false });
+  const open = 'x = a /* ' + 'c*d '.repeat(1000);
+  assert.deepEqual(scanLine(open, open.length, c, false), { region: 'comment', inBlock: true });
+  assert.equal(splitLineComment(open, c, false).code, 'x = a ');
+  // A quote in the statement keeps it from being parsed at all.
+  assert.deepEqual(extractLineStatements('x = "a * b', DEFAULT_LIMITS), []);
 });

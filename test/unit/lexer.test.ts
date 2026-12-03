@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { dialectFor } from '../../src/dialects/index';
 import { NUMERIC_SUFFIXES, OPERATORS, numericSuffixAt, tokenize } from '../../src/lexer';
 import { Parser } from '../../src/parser';
+import { DEFAULT_LIMITS } from '../../src/types';
 
 const lex = (input: string, extra = ''): string =>
   tokenize(input, undefined, extra)
@@ -75,4 +76,20 @@ test('parse failures still throw Errors with the same messages', () => {
   const limit = Error.stackTraceLimit;
   assert.throws(() => Parser.parse('a b', c));
   assert.equal(Error.stackTraceLimit, limit);
+});
+
+test('the parser budgets hold on hostile input', () => {
+  const c = dialectFor('c')!;
+  const wide = { ...DEFAULT_LIMITS, maxChars: 2000 };
+  // Depth: 23 groups parse, 24 do not.
+  assert.doesNotThrow(() => Parser.parse('('.repeat(23) + 'x' + ')'.repeat(23), c));
+  assert.throws(() => Parser.parse('('.repeat(24) + 'x' + ')'.repeat(24), c), { message: 'nesting too deep' });
+  assert.throws(() => Parser.parse('sqrt('.repeat(30) + 'x' + ')'.repeat(30), c), { message: 'nesting too deep' });
+  assert.throws(() => Parser.parse('('.repeat(150) + 'x', c), { message: 'nesting too deep' });
+  // Tokens: the cap holds even when the character budget is raised.
+  assert.throws(() => Parser.parse('a+'.repeat(300) + 'b', c, wide), { message: 'token budget exceeded' });
+  // A prefix chain is bounded by the token budget rather than the depth cap,
+  // and the longest one that fits still parses without exhausting the stack.
+  assert.doesNotThrow(() => Parser.parse('-'.repeat(399) + 'x', c, wide));
+  assert.throws(() => Parser.parse('-'.repeat(400) + 'x', c, wide), { message: 'token budget exceeded' });
 });
