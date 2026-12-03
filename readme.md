@@ -36,12 +36,22 @@ All numbers from this machine, Node 22, production build.
 
 | | |
 |---|---|
-| Activation bundle | 37.7 KB, 10.5 KB gzipped |
+| Activation bundle | 39.0 KB, 11.1 KB gzipped |
 | Renderer chunk (lazy) | 1.58 MB, 562 KB gzipped |
 | Parse and emit, uncached | ~70 µs |
 | LaTeX to SVG, warm | ~1.3 ms |
 | LaTeX to SVG, cold | ~100 ms, once per session |
 | Typical SVG | 2.5 KB simple, 13 KB deeply nested |
+
+Bitwise operators alone do not speed up much in JavaScript. The gains come from packing whole numbers and from compact arrays, so each change in the 0.3.3 pass was benchmarked before and after, and any change without a measurable gain was reverted. The search looked at the code that runs once per character. The scanner, statement splitter and lexer now classify characters through 128-entry `Uint8Array` tables and work on index ranges of the line instead of substrings, and expected parse failures are thrown without a stack trace. On a generated 5,000-line C file, median of interleaved runs:
+
+| Phase, 5,000 lines | 0.3.2 | 0.3.3 |
+|---|---:|---:|
+| Find formulas (scan) | 5.8 ms | 3.1 ms |
+| Tokenize the 3,158 statements | 1.7 ms | 0.66 ms |
+| Tokenize, parse and emit, uncached | 12.4 ms | 8.1 ms |
+
+The extension scans only the visible lines plus 200 above them on each redraw, so in practice this saves a fraction of a millisecond per redraw. Nothing long-lived got smaller, so there is no memory saving to claim, and the tables add 1.3 KB to the activation bundle. A charCodeAt loop for the `;` split was tried and reverted (about 9%, under the bar).
 
 Nothing on the activation path imports MathJax. `src/render.ts` is a separate
 esbuild entry point and is marked external so the dynamic import stays a real

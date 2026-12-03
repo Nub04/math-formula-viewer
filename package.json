@@ -2,7 +2,7 @@
   "name": "math-formula-viewer",
   "displayName": "Math Formula Viewer",
   "description": "Renders math expressions in source code as formulas.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
