@@ -4,7 +4,7 @@
  * This is the only module that is allowed to import `vscode`, and the only one
  * that is allowed to reach the renderer. Everything MathJax lives behind a
  * single `await import('./render.js')`, which esbuild is told to treat as
- * external (see `esbuild.js`), so the activation bundle stays around 20 KB and
+ * external (see `esbuild.js`), so the activation bundle stays under 40 KB and
  * MathJax is paid for only when a formula actually has to be drawn.
  *
  * Nothing on this path may statically import `./render` or `mathjax-full`.
@@ -37,12 +37,17 @@ interface RenderModule {
 }
 
 /**
- * Rendered SVG data URIs, keyed by theme colour + NUL + LaTeX.
+ * Rendered SVG data URIs, keyed by theme colour + NUL + LaTeX, with `''`
+ * recording "this formula cannot be rendered".
  *
  * Sized for a screenful of distinct formulas rather than a whole session's
  * worth: a rendered SVG is 4-20 KB, so 192 of them is comfortably more than
  * any viewport holds, and the ceiling is what stops a long scroll through a
  * numerics file from parking megabytes of base64 in the extension host.
+ *
+ * Entries are weighed by the data URI actually stored, not by the SVG it
+ * encodes: base64 is a third larger, so weighing the SVG let the cache hold
+ * about 2.7 MB against its 2 MB cap.
  */
 const renderCache = new LruCache<string>(192, 2 * 1024 * 1024);
 
@@ -66,6 +71,31 @@ let decorationType: vscode.TextEditorDecorationType | undefined;
 
 /** Pending inline-preview redraw. */
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * The `mathViewer` settings, read once and then kept until VS Code reports a
+ * change to the section. The previous build re-read the configuration twice
+ * for every cursor move, scroll and keystroke, preview on or off.
+ */
+let cachedConfig: ViewerConfig | undefined;
+
+/** What one editor's inline preview currently shows. */
+interface PaintState {
+  /** `document.version` the preview was computed against. */
+  version: number | undefined;
+  /** Theme colour, line numbers and LaTeX of every formula drawn. */
+  key: string;
+  /** Number of decorations drawn; 0 when the preview is clear. */
+  count: number;
+}
+
+/**
+ * The last preview sent to each editor. Lets a redraw that would send the
+ * same decorations again (a scroll back, a cursor move, a settings change
+ * that changes nothing) skip the round trip to the renderer process, and lets
+ * a disabled preview skip clearing editors that were never painted.
+ */
+const painted = new WeakMap<vscode.TextEditor, PaintState>();
 
 /**
  * Bumped on every redraw request. A redraw awaits the renderer once per
@@ -125,6 +155,11 @@ function readConfig(): ViewerConfig {
     maxLength: Math.min(2000, Math.max(20, config.get<number>('maxExpressionLength', 400))),
     maxInline: Math.min(200, Math.max(1, config.get<number>('maxInlineFormulas', 60)))
   };
+}
+
+/** The settings in effect, read on first use after any change. */
+function currentConfig(): ViewerConfig {
+  return (cachedConfig ??= readConfig());
 }
 
 /** The default budgets, with `maxChars` taken from the settings. */
@@ -195,7 +230,7 @@ function computeLatex(
   document: vscode.TextDocument,
   position: vscode.Position
 ): string | undefined {
-  const config = readConfig();
+  const config = currentConfig();
   const dialect = dialectByLanguage.get(document.languageId);
   if (!config.enable || !dialect) return undefined;
 
@@ -387,19 +422,32 @@ function hasEmptyArgs(text: string): boolean {
  * bundler leaves this call alone.
  */
 async function renderCached(latex: string): Promise<string | undefined> {
-  const key = `${themeColor()}\0${latex}`;
+  const color = themeColor();
+  const key = `${color}\0${latex}`;
   const hit = renderCache.get(key);
-  if (hit) return hit;
+  if (hit !== undefined) return hit || undefined;
 
   try {
     renderModule = renderModule ?? ((await import('./render.js')) as RenderModule);
-    const { dataUri, bytes } = await renderModule.renderToDataUri(latex, themeColor());
-    renderCache.set(key, dataUri, bytes);
+    const { dataUri } = await renderModule.renderToDataUri(latex, color);
+    renderCache.set(key, dataUri, dataUri.length);
     return dataUri;
   } catch (err) {
+    // A formula that failed once fails the same way next time (too long, a
+    // TeX error, an oversized SVG), and the visible-range preview asks for it
+    // again on every scroll, so the failure is remembered. Without this the
+    // render was retried and the failure logged on every pass, growing the
+    // log without bound. Only the time budget depends on load, so only that
+    // failure is left to be retried.
+    if (!isTransientRenderFailure(err)) renderCache.set(key, '', key.length);
     logFailure('render', JSON.stringify(excerpt(latex)), err);
     return undefined;
   }
+}
+
+/** True for a render failure that may not happen again (the time budget). */
+function isTransientRenderFailure(err: unknown): boolean {
+  return err instanceof Error && err.message === 'render exceeded time budget';
 }
 
 /** Hover provider: the primary way formulas are surfaced. */
@@ -443,16 +491,17 @@ function inlineDecorationType(): vscode.TextEditorDecorationType {
 async function updateDecorations(editor: vscode.TextEditor | undefined): Promise<void> {
   if (!editor) return;
 
-  const type = inlineDecorationType();
-  const config = readConfig();
+  // Claim this pass before the first await; anything that lands later wins.
+  // Claimed before the early exit too, so turning the preview off also
+  // supersedes a pass that is still rendering.
+  const generation = ++decorationGeneration;
+
+  const config = currentConfig();
   const dialect = dialectByLanguage.get(editor.document.languageId);
   if (!config.enable || !config.inline || !dialect) {
-    editor.setDecorations(type, []);
+    clearDecorations(editor);
     return;
   }
-
-  // Claim this pass before the first await; anything that lands later wins.
-  const generation = ++decorationGeneration;
 
   // `visibleRanges` is empty for an editor that is not currently on screen,
   // in which case there is nothing to scan and the caret's own line is the
@@ -462,7 +511,7 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
       ? scanVisibleFormulas(editor, dialect, config)
       : cursorLineFormula(editor);
 
-  const decorations: vscode.DecorationOptions[] = [];
+  const drawn: Array<{ line: number; latex: string; dataUri: string }> = [];
   for (const target of targets) {
     const dataUri = await renderCached(target.latex);
     // A scroll or an edit during the render supersedes this pass entirely;
@@ -470,20 +519,42 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
     if (generation !== decorationGeneration) return;
     if (!dataUri) continue;
     if (target.line >= editor.document.lineCount) continue;
-    const end = editor.document.lineAt(target.line).range.end;
-    decorations.push({
+    drawn.push({ line: target.line, latex: target.latex, dataUri });
+  }
+  if (generation !== decorationGeneration) return;
+
+  // The same formulas on the same lines of the same document version are
+  // already on screen; sending them again costs a renderer round trip and a
+  // Uri.parse of every data URI for nothing. Any edit bumps the version, so
+  // decorations VS Code has moved with the text are always redrawn.
+  const version = editor.document.version;
+  let key = themeColor();
+  for (const item of drawn) key += `\n${item.line}\0${item.latex}`;
+  const previous = painted.get(editor);
+  if (previous && previous.version === version && previous.key === key) return;
+
+  const decorations: vscode.DecorationOptions[] = drawn.map((item) => {
+    const end = editor.document.lineAt(item.line).range.end;
+    return {
       range: new vscode.Range(end, end),
       renderOptions: {
         after: {
-          contentIconPath: vscode.Uri.parse(dataUri),
+          contentIconPath: vscode.Uri.parse(item.dataUri),
           margin: '0 0 0 1.5em'
         }
       }
-    });
-  }
+    };
+  });
+  editor.setDecorations(inlineDecorationType(), decorations);
+  painted.set(editor, { version, key, count: decorations.length });
+}
 
-  if (generation !== decorationGeneration) return;
-  editor.setDecorations(type, decorations);
+/** Remove the inline preview from `editor`, if it shows one. */
+function clearDecorations(editor: vscode.TextEditor): void {
+  const previous = painted.get(editor);
+  if (!previous || previous.count === 0 || !decorationType) return;
+  editor.setDecorations(decorationType, []);
+  painted.set(editor, { version: editor.document.version, key: '', count: 0 });
 }
 
 /** The caret line's formula, as a one-element list, for `cursorLine` scope. */
@@ -493,13 +564,41 @@ function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] {
   return latex ? [{ line: position.line, latex }] : [];
 }
 
-/** Coalesce inline redraws while the cursor is still moving. */
-function scheduleUpdate(editor: vscode.TextEditor | undefined): void {
+/**
+ * Coalesce inline redraws while the cursor is still moving.
+ *
+ * Most events need no redraw at all, and those return before a timer is
+ * armed: with the preview off (the default) only an editor that still shows
+ * an old preview needs a pass, to clear it; and in `visibleRange` scope a
+ * cursor move changes nothing on screen, because an edit, a scroll or an
+ * editor switch each raise their own event.
+ *
+ * @param cursorOnly true when the event was a selection change
+ */
+function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = false): void {
+  if (!editor) return;
+  const config = currentConfig();
+  const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
+  if (!config.enable || !config.inline || !dialectByLanguage.has(editor.document.languageId)) {
+    if (!showsPreview) return;
+  } else if (cursorOnly && config.inlineScope === 'visibleRange') {
+    return;
+  }
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = undefined;
     updateDecorations(editor);
-  }, readConfig().debounceMs);
+  }, config.debounceMs);
+}
+
+/** Drop the cached settings and clear any preview the new settings hide. */
+function onSettingsChanged(): void {
+  cachedConfig = undefined;
+  const config = currentConfig();
+  if (!config.enable || !config.inline) {
+    for (const editor of vscode.window.visibleTextEditors ?? []) clearDecorations(editor);
+  }
+  scheduleUpdate(vscode.window.activeTextEditor);
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -511,7 +610,7 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   context.subscriptions.push(
-    vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor)),
+    vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),
     vscode.window.onDidChangeActiveTextEditor((e) => scheduleUpdate(e)),
     // Scrolling brings entirely different formulas on screen, so the viewport
     // scope lives or dies on this one.
@@ -521,7 +620,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (editor && e.document === editor.document) scheduleUpdate(editor);
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('mathViewer')) scheduleUpdate(vscode.window.activeTextEditor);
+      if (e.affectsConfiguration('mathViewer')) onSettingsChanged();
     }),
     vscode.window.onDidChangeActiveColorTheme(() => {
       // The glyph colour is baked into every cached SVG.
@@ -531,7 +630,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('mathViewer.toggleInlinePreview', async () => {
       const config = vscode.workspace.getConfiguration('mathViewer');
       await config.update('inlinePreview', !config.get<boolean>('inlinePreview', false), true);
-      scheduleUpdate(vscode.window.activeTextEditor);
+      // The change event normally gets here first; this covers the case where
+      // the update resolves before it does.
+      onSettingsChanged();
     }),
     vscode.commands.registerCommand('mathViewer.showOutput', () => {
       getOutputChannel().show(true);
@@ -546,6 +647,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
 export function deactivate(): void {
   decorationType?.dispose();
+  decorationType = undefined;
   renderCache.clear();
   latexCache.clear();
+  cachedConfig = undefined;
 }

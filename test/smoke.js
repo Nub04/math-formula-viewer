@@ -2,7 +2,7 @@
 
 // End-to-end smoke test against the BUILT bundles in dist/.
 //
-// The unit suite (test/core.test.ts) covers the pure pipeline. This file covers
+// The unit suite (test/unit/*.test.ts) covers the pure pipeline. This file covers
 // the things only a real build can be wrong about:
 //
 //   - the activation bundle actually loads and registers its providers
@@ -42,6 +42,15 @@ const disposable = { dispose() {} };
 const sub = () => disposable;
 
 let config = {};
+// VS Code raises onDidChangeConfiguration for every settings change, and the
+// extension caches its settings until it hears one, so every change the tests
+// make goes through setConfig (or the stubbed update()) to raise it too.
+const configListeners = [];
+function setConfig(next) {
+  config = next;
+  const event = { affectsConfiguration: (section) => section === 'mathViewer' || section.startsWith('mathViewer.') };
+  for (const listener of configListeners) listener(event);
+}
 const outputLines = [];
 const decorationCalls = [];
 
@@ -102,12 +111,15 @@ const vscodeStub = {
           return key in config ? config[key] : dflt;
         },
         update(key, val) {
-          config[key] = val;
+          setConfig({ ...config, [key]: val });
           return Promise.resolve();
         },
       };
     },
-    onDidChangeConfiguration: sub,
+    onDidChangeConfiguration(listener) {
+      configListeners.push(listener);
+      return disposable;
+    },
     onDidChangeTextDocument: sub,
   },
   window: {
@@ -410,21 +422,19 @@ async function main() {
   // --- comment gating -------------------------------------------------------
   const commentLine = 10;
   const commentCol = LINES[commentLine].indexOf('sin');
-  config = {};
+  setConfig({});
   const inComment = await provider.provideHover(doc, new Position(commentLine, commentCol), liveToken);
   check('expression in a comment is skipped by default', inComment === undefined);
 
-  config = { previewInComments: true };
+  setConfig({ previewInComments: true });
   const inCommentOn = await provider.provideHover(doc, new Position(commentLine, commentCol), liveToken);
   check('previewInComments=true renders inside comments', !!inCommentOn);
-  config = {};
-
+  setConfig({});
   // --- disabled -------------------------------------------------------------
-  config = { enable: false };
+  setConfig({ enable: false });
   const disabled = await hoverAt(text.indexOf('sin'));
   check('enable=false suppresses the hover', disabled === undefined);
-  config = {};
-
+  setConfig({});
   // --- inline decoration path ----------------------------------------------
   const editorDecorations = [];
   const editor = {
@@ -436,7 +446,7 @@ async function main() {
   };
   // Start with the preview OFF so the toggle command turns it ON. Setting it
   // to true here and then toggling would switch it straight back off.
-  config = { inlinePreview: false, debounceMs: 0 };
+  setConfig({ inlinePreview: false, debounceMs: 0 });
   vscodeStub.window.activeTextEditor = editor;
 
   const toggle = registered.commands['mathViewer.toggleInlinePreview'];
@@ -455,8 +465,7 @@ async function main() {
       !!lastSet[0].renderOptions.after.contentIconPath,
     `decoration batches seen: ${editorDecorations.length}`
   );
-  config = {};
-
+  setConfig({});
   // --- viewport scope: every formula on screen, not just the caret's -------
   //
   // The headline behaviour of inlineScope=visibleRange. The caret stays on
@@ -472,7 +481,7 @@ async function main() {
         batches.push(ranges);
       },
     };
-    config = { inlinePreview: false, debounceMs: 0, inlineScope: 'visibleRange', ...extraConfig };
+    setConfig({ inlinePreview: false, debounceMs: 0, inlineScope: 'visibleRange', ...extraConfig });
     vscodeStub.window.activeTextEditor = wideEditor;
     await registered.commands['mathViewer.toggleInlinePreview']();
     await new Promise((r) => setTimeout(r, 800));
@@ -510,7 +519,7 @@ async function main() {
   const capped = await decorateVisible({ previewInComments: true, maxInlineFormulas: 1 });
   check('maxInlineFormulas caps one pass', capped.length === 1, `decorations: ${capped.length}`);
 
-  config = {};
+  setConfig({});
   vscodeStub.window.activeTextEditor = undefined;
 
   // --- nothing was silently swallowed --------------------------------------
