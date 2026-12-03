@@ -429,3 +429,23 @@ test('the render cache is bounded by the data URIs it stores', async () => {
     fakeRenderer.padTo = 0;
   }
 });
+
+/** The LaTeX a hover drew, read back out of the fake renderer's data URI. */
+async function hoverLatex(lines: string[], line: number, character: number): Promise<string | undefined> {
+  const editor = makeEditor(lines);
+  const hover = await hoverProvider.provideHover(editor.document, new Position(line, character), {
+    isCancellationRequested: false
+  });
+  const m = /base64,([A-Za-z0-9+/=]+)/.exec(hover?.contents.value ?? '');
+  return m ? Buffer.from(m[1], 'base64').toString() : undefined;
+}
+
+test('an assigned name that cannot be drawn is left off, not drawn as a box or cut short', async () => {
+  setSettings({});
+  // C++ accepts these names; LaTeX gets no glyph for them from this extension.
+  assert.equal(await hoverLatex(['double \u03bb = cnl / fnl;'], 0, 13), '\\frac{\\mathit{cnl}}{\\mathit{fnl}}');
+  assert.equal(await hoverLatex(['double caf\u00e9 = anl * bnl;'], 0, 16), '\\mathit{anl} \\cdot \\mathit{bnl}');
+  assert.equal(await hoverLatex(['double \u00e9t = anl * bnl;'], 0, 14), '\\mathit{anl} \\cdot \\mathit{bnl}');
+  // Names it can draw keep their label.
+  assert.equal(await hoverLatex(['double ynl = anl * bnl;'], 0, 14), '\\mathit{ynl} = \\mathit{anl} \\cdot \\mathit{bnl}');
+});

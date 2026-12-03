@@ -198,6 +198,8 @@ eq('hpppl πr', render('hpppl', '2*πr'), '2 \\cdot \\pi r');
 eq('hpppl xμ', render('hpppl', 'xμ'), 'x \\mu');
 eq('hpppl √x keeps its radical sign', render('hpppl', '√x'), '\\surd x');
 line('hpppl assigned Greek name', 'hpppl', '  Δv:=a*Δt;', '\\Delta v = a \\cdot \\Delta t');
+line('python name with no glyph is left off', 'python', 'λ = c / f', '\\frac{c}{f}');
+line('python name cut by a letter outside ASCII is left off', 'python', 'café = a * b', 'a \\cdot b');
 
 // ---------------------------------------------------------------- Python
 console.log('python');

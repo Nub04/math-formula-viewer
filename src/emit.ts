@@ -79,6 +79,9 @@ const SYMBOL_LETTERS: ReadonlyMap<string, string> = new Map([
   ['√', '\\surd']
 ]);
 
+/** True for a character {@link latexIdent} renders as a symbol, such as `Δ`. */
+export const isSymbolLetter = (ch: string): boolean => SYMBOL_LETTERS.has(ch);
+
 /** True when `name` contains a character from {@link SYMBOL_LETTERS}. */
 function hasSymbol(name: string): boolean {
   for (let i = 0; i < name.length; i++) {

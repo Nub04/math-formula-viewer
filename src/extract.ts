@@ -14,6 +14,7 @@
  * Neither function applies a regular expression to source text.
  */
 
+import { isSymbolLetter } from './emit';
 import { DEFAULT_LIMITS, type Dialect, type Extraction, type Limits, type Region } from './types';
 
 /**
@@ -403,12 +404,11 @@ export interface StatementExtraction {
 }
 
 /**
- * A character of an assigned name. Wider than {@link isWordCode}: HP PPL names
- * such as `Δv` carry symbols, and cutting the name at the symbol labelled the
- * formula `v`. The name only ever reaches `latexIdent`, which renders the
- * symbols it knows and deletes everything else outside ASCII.
+ * A character of an assigned name: a word character, or one of the symbols
+ * `latexIdent` can draw. HP PPL names such as `Δv` carry those, and cutting
+ * the name at the symbol labelled the formula `v`.
  */
-const isNameCode = (c: number): boolean => c >= 128 || isWordCode(c);
+const isNameCode = (c: number): boolean => isWordCode(c) || (c >= 128 && isSymbolLetter(String.fromCharCode(c)));
 
 /** Operator characters that make a neighbouring `=` part of a longer operator. */
 const COMPOUND_LEAD = new Set(['=', '!', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^']);
@@ -595,10 +595,18 @@ function statementInSegment(
     // Python), and the name is the last identifier before *that* instead.
     let e = opensBlock(line, segStart, eq) ? -1 : annotationColon(line, segStart, eq);
     if (e < 0) e = eq;
-    while (e > segStart && !isNameCode(line.charCodeAt(e - 1))) e--;
+    // Any other character outside ASCII belongs to a name it cannot draw
+    // (`café`, `λ`). That label is left off, rather than shown cut short
+    // (`caf`), or taken from the word before it (`double`).
+    let undrawable = false;
+    while (e > segStart && !isNameCode(line.charCodeAt(e - 1))) {
+      if (line.charCodeAt(e - 1) >= 128) undrawable = true;
+      e--;
+    }
     let s = e;
     while (s > segStart && isNameCode(line.charCodeAt(s - 1))) s--;
-    if (e > s) assignedTo = line.slice(s, e);
+    if (s > segStart && line.charCodeAt(s - 1) >= 128) undrawable = true;
+    if (e > s && !undrawable) assignedTo = line.slice(s, e);
     exprStart = eq + 1;
   }
 
