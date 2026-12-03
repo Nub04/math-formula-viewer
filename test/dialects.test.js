@@ -267,6 +267,10 @@ line('typescript annotation', 'typescript', '  const area: number = w * h;', '\\
 line('typescript private field', 'typescript', '  private area: number = w * h;', '\\mathit{area} = w \\cdot h');
 line('typescript public field', 'typescript', '  public total: number = a + b;', '\\mathit{total} = a + b');
 line('python field named default', 'python', '    default: float = a * b', '\\mathit{default} = a \\cdot b');
+// `case` with nothing before its colon is a name too, not a label.
+line('python field named case', 'python', '    case: int = a * b', '\\mathit{case} = a \\cdot b');
+line('typescript field named case', 'typescript', '  case: number = w * h;', '\\mathit{case} = w \\cdot h');
+line('python case wildcard', 'python', '        case _: y = a * b', 'y = a \\cdot b');
 
 // ------------------------------------------------- identifiers
 console.log('identifiers');

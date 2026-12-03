@@ -455,7 +455,9 @@ function annotationColon(line: string, from: number, to: number): number {
  * `public`/`private`/`protected` are TypeScript field modifiers
  * (`private area: number = w * h`) and `default` is an ordinary Python name
  * (`default: float = a * b`), so those stay out, though in C++ and in a C
- * `switch` they can end in a label colon too.
+ * `switch` they can end in a label colon too. `case` is a Python name and a
+ * TypeScript field name as well (`case: int = a * b`), so it opens a block
+ * only with a label between it and the colon: see {@link STANDALONE_LEADS}.
  */
 const BLOCK_LEADS: ReadonlySet<string> = new Set([
   'case',
@@ -471,7 +473,17 @@ const BLOCK_LEADS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * True when `line.slice(from, to)` starts with a {@link BLOCK_LEADS} word.
+ * The {@link BLOCK_LEADS} words that open a block with nothing before the
+ * colon: `else:`, `try:`, `finally:` and a bare `except:`. Every other lead
+ * takes a label or a condition first (`case 1:`, `if c:`), so with the colon
+ * straight after it the word is the name being annotated.
+ */
+const STANDALONE_LEADS: ReadonlySet<string> = new Set(['else', 'try', 'except', 'finally']);
+
+/**
+ * True when `line.slice(from, to)` starts with a {@link BLOCK_LEADS} word
+ * that is not followed straight by its colon (unless it is one of the
+ * {@link STANDALONE_LEADS}).
  *
  * In `case 1: y = a * b` and Python's `if c: y = a * b` the colon closes a
  * label or a header, and the statement after it is an ordinary assignment to
@@ -482,7 +494,11 @@ function opensBlock(line: string, from: number, to: number): boolean {
   while (s < to && (line.charCodeAt(s) === 32 || line.charCodeAt(s) === 9)) s++;
   let e = s;
   while (e < to && isWordCode(line.charCodeAt(e))) e++;
-  return e > s && BLOCK_LEADS.has(line.slice(s, e));
+  const word = line.slice(s, e);
+  if (e === s || !BLOCK_LEADS.has(word)) return false;
+  let c = e;
+  while (c < to && (line.charCodeAt(c) === 32 || line.charCodeAt(c) === 9)) c++;
+  return line.charCodeAt(c) !== 58 || STANDALONE_LEADS.has(word);
 }
 
 /**
