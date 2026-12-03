@@ -571,7 +571,8 @@ function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] {
  * armed: with the preview off (the default) only an editor that still shows
  * an old preview needs a pass, to clear it; and in `visibleRange` scope a
  * cursor move changes nothing on screen, because an edit, a scroll or an
- * editor switch each raise their own event.
+ * editor switch each raise their own event (unless the editor reports no
+ * visible ranges, when the pass falls back to the cursor line).
  *
  * @param cursorOnly true when the event was a selection change
  */
@@ -581,7 +582,9 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
   if (!config.enable || !config.inline || !dialectByLanguage.has(editor.document.languageId)) {
     if (!showsPreview) return;
-  } else if (cursorOnly && config.inlineScope === 'visibleRange') {
+  } else if (cursorOnly && config.inlineScope === 'visibleRange' && editor.visibleRanges?.length) {
+    // With no visible ranges the pass falls back to the cursor line, so a
+    // cursor move does matter there.
     return;
   }
   if (debounceTimer) clearTimeout(debounceTimer);

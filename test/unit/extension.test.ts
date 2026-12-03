@@ -209,6 +209,21 @@ test('cursorLine scope still follows the cursor', async () => {
   assert.equal(editor.decorations.at(-1)!.length, 0);
 });
 
+test('visibleRange scope with no visible ranges still follows the cursor', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(FORMULAS);
+  editor.visibleRanges = [];
+  vscode.window.activeTextEditor = editor;
+  editor.selection = { active: new Position(1, 15) };
+  fire('selection', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 1);
+  editor.selection = { active: new Position(3, 6) };
+  fire('selection', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 0);
+});
+
 test('turning the preview off clears a painted editor once, and only that', async () => {
   setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
   const painted = makeEditor(FORMULAS);
