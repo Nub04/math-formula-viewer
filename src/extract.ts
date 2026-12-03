@@ -440,6 +440,42 @@ function annotationColon(line: string, from: number, to: number): number {
 }
 
 /**
+ * Words that, leading a statement, make its first top-level `:` the end of a
+ * block header or label rather than a type annotation.
+ */
+const BLOCK_LEADS: ReadonlySet<string> = new Set([
+  'case',
+  'default',
+  'public',
+  'private',
+  'protected',
+  'if',
+  'elif',
+  'else',
+  'while',
+  'for',
+  'with',
+  'try',
+  'except',
+  'finally'
+]);
+
+/**
+ * True when `line.slice(from, to)` starts with a {@link BLOCK_LEADS} word.
+ *
+ * In `case 1: y = a * b` and Python's `if c: y = a * b` the colon closes a
+ * label or a header, and the statement after it is an ordinary assignment to
+ * `y`. Read as an annotation, the formula was labelled `1` or `c` instead.
+ */
+function opensBlock(line: string, from: number, to: number): boolean {
+  let s = from;
+  while (s < to && (line.charCodeAt(s) === 32 || line.charCodeAt(s) === 9)) s++;
+  let e = s;
+  while (e < to && isWordCode(line.charCodeAt(e))) e++;
+  return e > s && BLOCK_LEADS.has(line.slice(s, e));
+}
+
+/**
  * True once `line.slice(from, to)` contains something worth rendering as a
  * formula: an operator or a call. A bare identifier or a lone literal renders
  * to itself, which is just visual noise.
@@ -547,7 +583,7 @@ function statementInSegment(
     // is the generic argument `Canon`, so the formula gets labelled with a
     // type name. A top-level ':' means annotation syntax (Rust, TypeScript,
     // Python), and the name is the last identifier before *that* instead.
-    let e = annotationColon(line, segStart, eq);
+    let e = opensBlock(line, segStart, eq) ? -1 : annotationColon(line, segStart, eq);
     if (e < 0) e = eq;
     while (e > segStart && !isWordCode(line.charCodeAt(e - 1))) e--;
     let s = e;

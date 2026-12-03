@@ -234,6 +234,21 @@ line('c comparisons joined by a logical operator', 'c', 'ok = a < b && c > d;', 
 // Python chains comparisons, so there a chain is mathematics.
 eq('python chained comparison', isMathematical(Parser.parse('0 <= i < n', dialectFor('python'), DEFAULT_LIMITS), dialectFor('python')), true);
 
+// ------------------------------------------------- block colons
+console.log('a colon that opens a block is not a type annotation');
+line('c case label', 'c', '    case 1: y = a * b; break;', 'y = a \\cdot b');
+line('c default label', 'c', '    default: y = a * b;', 'y = a \\cdot b');
+line('cpp access specifier', 'cpp', '  public: y = a * b;', 'y = a \\cdot b');
+line('python one-line if', 'python', '    if c: y = a * b', 'y = a \\cdot b');
+line('python one-line else', 'python', '    else: y = a * b', 'y = a \\cdot b');
+line('python one-line elif', 'python', '    elif c > 0: y = a * b', 'y = a \\cdot b');
+line('python case', 'python', '        case 1: y = a * b', 'y = a \\cdot b');
+line('python for', 'python', '    for i in r: y = a * b', 'y = a \\cdot b');
+// Real annotations still name the variable before the colon.
+line('python annotation', 'python', 'total: float = a + b', '\\mathit{total} = a + b');
+line('rust annotation', 'rust', '    let v: f64 = a * b;', 'v = a \\cdot b');
+line('typescript annotation', 'typescript', '  const area: number = w * h;', '\\mathit{area} = w \\cdot h');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
