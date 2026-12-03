@@ -104,6 +104,47 @@ const painted = new WeakMap<vscode.TextEditor, PaintState>();
  */
 let decorationGeneration = 0;
 
+/**
+ * Per-editor count of redraws asked for. A pass records the count it started
+ * from when it finishes (see {@link settled}), so a request that never got its
+ * pass, because its timer was cancelled by another editor's event or its pass
+ * was superseded, shows up as a mismatch.
+ */
+const requestSeq = new WeakMap<vscode.TextEditor, number>();
+
+/** Bumped when settings or the colour theme change. */
+let paintEpoch = 0;
+
+/** Render failures that are worth retrying, so far (the time budget). */
+let transientRenderFailures = 0;
+
+/** What a finished pass was computed against. */
+interface SettledPass {
+  seq: number;
+  version: number;
+  epoch: number;
+}
+
+/**
+ * The last pass for each editor that ran to the end with nothing left to
+ * retry. In `visibleRange` scope a cursor move is skipped only when this still
+ * matches the editor: otherwise (an editor that was open before activation,
+ * a time-budget failure, a pre-empted redraw, an edit in another split) the
+ * cursor move is what brings the preview up to date, as it did in 0.3.1.
+ */
+const settled = new WeakMap<vscode.TextEditor, SettledPass>();
+
+/** True when `editor`'s last finished pass is still current. */
+function isSettled(editor: vscode.TextEditor): boolean {
+  const pass = settled.get(editor);
+  return (
+    pass !== undefined &&
+    pass.seq === (requestSeq.get(editor) ?? 0) &&
+    pass.version === editor.document.version &&
+    pass.epoch === paintEpoch
+  );
+}
+
 /** Diagnostics channel, created on first failure or on `mathViewer.showOutput`. */
 let outputChannel: vscode.OutputChannel | undefined;
 
@@ -439,7 +480,8 @@ async function renderCached(latex: string): Promise<string | undefined> {
     // render was retried and the failure logged on every pass, growing the
     // log without bound. Only the time budget depends on load, so only that
     // failure is left to be retried.
-    if (!isTransientRenderFailure(err)) renderCache.set(key, '', key.length);
+    if (isTransientRenderFailure(err)) transientRenderFailures++;
+    else renderCache.set(key, '', key.length);
     logFailure('render', JSON.stringify(excerpt(latex)), err);
     return undefined;
   }
@@ -492,14 +534,23 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   if (!editor) return;
 
   // Claim this pass before the first await; anything that lands later wins.
-  // Claimed before the early exit too, so turning the preview off also
-  // supersedes a pass that is still rendering.
+  // A settings change bumps the generation as well (see onSettingsChanged),
+  // so turning the preview off supersedes a pass that is still rendering.
   const generation = ++decorationGeneration;
+
+  // What this pass is computed against, taken before anything is scanned.
+  const pass: SettledPass = {
+    seq: requestSeq.get(editor) ?? 0,
+    version: editor.document.version,
+    epoch: paintEpoch
+  };
+  const transientBefore = transientRenderFailures;
 
   const config = currentConfig();
   const dialect = dialectByLanguage.get(editor.document.languageId);
   if (!config.enable || !config.inline || !dialect) {
     clearDecorations(editor);
+    settled.set(editor, pass);
     return;
   }
 
@@ -523,11 +574,15 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   }
   if (generation !== decorationGeneration) return;
 
+  // Only a pass that had nothing left to retry may let later cursor moves be
+  // skipped.
+  if (transientRenderFailures === transientBefore) settled.set(editor, pass);
+
   // The same formulas on the same lines of the same document version are
   // already on screen; sending them again costs a renderer round trip and a
   // Uri.parse of every data URI for nothing. Any edit bumps the version, so
   // decorations VS Code has moved with the text are always redrawn.
-  const version = editor.document.version;
+  const version = pass.version;
   let key = themeColor();
   for (const item of drawn) key += `\n${item.line}\0${item.latex}`;
   const previous = painted.get(editor);
@@ -570,9 +625,11 @@ function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] {
  * Most events need no redraw at all, and those return before a timer is
  * armed: with the preview off (the default) only an editor that still shows
  * an old preview needs a pass, to clear it; and in `visibleRange` scope a
- * cursor move changes nothing on screen, because an edit, a scroll or an
- * editor switch each raise their own event (unless the editor reports no
- * visible ranges, when the pass falls back to the cursor line).
+ * cursor move changes nothing on screen once the editor's last pass is
+ * current (see {@link isSettled}). A cursor move still redraws an editor that
+ * has never had a pass, one whose last pass left a time-budget failure to
+ * retry or was pre-empted, one edited since, and one that reports no visible
+ * ranges (the pass then falls back to the cursor line).
  *
  * @param cursorOnly true when the event was a selection change
  */
@@ -582,11 +639,17 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
   if (!config.enable || !config.inline || !dialectByLanguage.has(editor.document.languageId)) {
     if (!showsPreview) return;
-  } else if (cursorOnly && config.inlineScope === 'visibleRange' && editor.visibleRanges?.length) {
+  } else if (
+    cursorOnly &&
+    config.inlineScope === 'visibleRange' &&
+    editor.visibleRanges?.length &&
+    isSettled(editor)
+  ) {
     // With no visible ranges the pass falls back to the cursor line, so a
     // cursor move does matter there.
     return;
   }
+  requestSeq.set(editor, (requestSeq.get(editor) ?? 0) + 1);
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = undefined;
@@ -597,6 +660,10 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
 /** Drop the cached settings and clear any preview the new settings hide. */
 function onSettingsChanged(): void {
   cachedConfig = undefined;
+  // A pass still rendering was computed from the old settings. Supersede it,
+  // or turning the preview off mid-pass lets it paint once the renders finish.
+  decorationGeneration++;
+  paintEpoch++;
   const config = currentConfig();
   if (!config.enable || !config.inline) {
     for (const editor of vscode.window.visibleTextEditors ?? []) clearDecorations(editor);
@@ -628,6 +695,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.onDidChangeActiveColorTheme(() => {
       // The glyph colour is baked into every cached SVG.
       renderCache.clear();
+      paintEpoch++;
       scheduleUpdate(vscode.window.activeTextEditor);
     }),
     vscode.commands.registerCommand('mathViewer.toggleInlinePreview', async () => {
@@ -654,4 +722,5 @@ export function deactivate(): void {
   renderCache.clear();
   latexCache.clear();
   cachedConfig = undefined;
+  paintEpoch++;
 }

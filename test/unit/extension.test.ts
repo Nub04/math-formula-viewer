@@ -14,7 +14,7 @@ import path from 'node:path';
 
 // ------------------------------------------------------------ fakes
 let hoverProvider: any;
-const counts = { getConfiguration: 0, setDecorations: 0, renders: 0, logLines: 0 };
+const counts = { getConfiguration: 0, setDecorations: 0, renders: 0, logLines: 0, lineAt: 0 };
 let settings: Record<string, unknown> = {};
 const listeners: Record<string, Array<(e: any) => void>> = {};
 const on = (name: string) => (fn: (e: any) => void) => {
@@ -76,12 +76,25 @@ const vscode: any = {
   commands: { registerCommand: () => ({ dispose() {} }) }
 };
 
-/** Renders anything except LaTeX longer than 4000 characters, like the real one. */
+/**
+ * Renders anything except LaTeX longer than 4000 characters, like the real
+ * one. Tests can make the next render miss its time budget, hold renders on a
+ * gate, or pad the data URI.
+ */
 const fakeRenderer = {
+  budgetFailures: 0,
+  gate: undefined as Promise<void> | undefined,
+  padTo: 0,
   async renderToDataUri(latex: string) {
     counts.renders++;
+    if (this.gate) await this.gate;
+    if (this.budgetFailures > 0) {
+      this.budgetFailures--;
+      throw new Error('render exceeded time budget');
+    }
     if (latex.length > 4000) throw new Error('formula too long');
-    const dataUri = `data:image/svg+xml;base64,${Buffer.from(latex).toString('base64')}`;
+    let dataUri = `data:image/svg+xml;base64,${Buffer.from(latex).toString('base64')}`;
+    if (this.padTo > dataUri.length) dataUri += 'A'.repeat(this.padTo - dataUri.length);
     return { dataUri, bytes: latex.length };
   }
 };
@@ -116,8 +129,11 @@ function makeEditor(lines: string[], top = 0, height = lines.length) {
     document: {
       languageId: 'cpp',
       version: 1,
-      lineCount: lines.length,
+      get lineCount() {
+        return lines.length;
+      },
       lineAt(n: number | Position) {
+        counts.lineAt++;
         const i = typeof n === 'number' ? n : n.line;
         const text = lines[i] ?? '';
         return { text, range: { start: new Position(i, 0), end: new Position(i, text.length) } };
@@ -277,4 +293,139 @@ test('hover renders the statement and reads settings only after a change', async
   setSettings({ enable: false });
   assert.equal(await hoverProvider.provideHover(editor.document, new Position(1, 22), token), undefined);
   assert.equal(counts.getConfiguration, 1);
+});
+
+/** Formulas no earlier test has rendered, so the render cache cannot hide work. */
+function freshFormulas(tag: string): string[] {
+  return [
+    'int main() {',
+    `    double ${tag}1 = ${tag}a * ${tag}b + sin(${tag}x);`,
+    `    double ${tag}2 = sqrt(${tag}c*${tag}c + ${tag}d);`,
+    '    return 0;',
+    '}'
+  ];
+}
+
+/** Make `editor` the active one without raising any event for it. */
+async function openQuietly(editor: ReturnType<typeof makeEditor>): Promise<void> {
+  await settle();
+  vscode.window.activeTextEditor = editor;
+  vscode.window.visibleTextEditors = [editor];
+}
+
+test('visibleRange scope: the first cursor move paints an editor that was open before activation', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(freshFormulas('st'));
+  await openQuietly(editor);
+  editor.selection = { active: new Position(1, 3) };
+  fire('selection', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 2, 'cursor move did not paint');
+
+  // Once that pass is current, cursor moves cost nothing at all.
+  reset();
+  for (let i = 0; i < 50; i++) {
+    editor.selection = { active: new Position(i % 5, 2) };
+    fire('selection', { textEditor: editor });
+  }
+  await settle();
+  assert.deepEqual([counts.setDecorations, counts.renders, counts.lineAt], [0, 0, 0]);
+  vscode.window.visibleTextEditors = [];
+});
+
+test('visibleRange scope: a cursor move retries a render that missed its time budget', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(freshFormulas('tb'));
+  await openQuietly(editor);
+  fakeRenderer.budgetFailures = 1;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 1);
+
+  editor.selection = { active: new Position(2, 4) };
+  fire('selection', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 2, 'the failed formula was not retried');
+
+  reset();
+  for (let i = 0; i < 20; i++) {
+    editor.selection = { active: new Position(i % 5, 1) };
+    fire('selection', { textEditor: editor });
+  }
+  await settle();
+  assert.deepEqual([counts.setDecorations, counts.renders, counts.lineAt], [0, 0, 0]);
+  vscode.window.visibleTextEditors = [];
+});
+
+test('visibleRange scope: a cursor move repaints an editor whose redraw another split pre-empted', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const lines = freshFormulas('sp');
+  const a = makeEditor(lines);
+  const b = makeEditor(['double spw = spq*spq + 1;']);
+  await openQuietly(a);
+  vscode.window.visibleTextEditors = [a, b];
+  fire('visible', { textEditor: a });
+  await settle();
+  assert.equal(a.decorations.at(-1)?.length, 2);
+
+  // A formula is typed into A while B scrolls in the same tick; B's event
+  // cancels A's pending redraw.
+  lines.splice(3, 0, '    double sp3 = spr / (spe + 1);');
+  a.document.version++;
+  a.visibleRanges = [new Range(new Position(0, 0), new Position(lines.length - 1, 0))];
+  fire('document', { document: a.document });
+  fire('visible', { textEditor: b });
+  await settle();
+  assert.equal(b.decorations.at(-1)?.length, 1);
+
+  a.selection = { active: new Position(3, 5) };
+  fire('selection', { textEditor: a });
+  await settle();
+  assert.equal(a.decorations.at(-1)?.length, 3, 'A was not repainted');
+  vscode.window.visibleTextEditors = [];
+});
+
+test('turning the preview off while a pass is rendering leaves nothing painted', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(freshFormulas('rc'));
+  await openQuietly(editor);
+  let release!: () => void;
+  fakeRenderer.gate = new Promise<void>((r) => (release = r));
+  reset();
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(counts.renders, 1, 'the pass did not reach the renderer');
+
+  setSettings({ debounceMs: 0, inlinePreview: false });
+  fakeRenderer.gate = undefined;
+  release();
+  await settle();
+  assert.equal(
+    editor.decorations.filter((d) => d.length > 0).length,
+    0,
+    'a pass started before the preview was turned off painted afterwards'
+  );
+  vscode.window.visibleTextEditors = [];
+});
+
+test('the render cache is bounded by the data URIs it stores', async () => {
+  setSettings({});
+  const lines = ['w', 'x', 'y', 'z'].map((v) => `double cw${v} = cw${v}a * cw${v}b + 1;`);
+  const editor = makeEditor(lines);
+  const token = { isCancellationRequested: false };
+  // Four 600 KB data URIs are 2.4 MB, over the 2 MB cap, though each one
+  // reports only a few dozen bytes of SVG.
+  fakeRenderer.padTo = 600 * 1024;
+  try {
+    for (let i = 0; i < lines.length; i++) {
+      await hoverProvider.provideHover(editor.document, new Position(i, 10), token);
+    }
+    reset();
+    await hoverProvider.provideHover(editor.document, new Position(lines.length - 1, 10), token);
+    assert.equal(counts.renders, 0, 'the newest entry was evicted');
+    await hoverProvider.provideHover(editor.document, new Position(0, 10), token);
+    assert.equal(counts.renders, 1, 'the oldest entry was kept past the cap');
+  } finally {
+    fakeRenderer.padTo = 0;
+  }
 });

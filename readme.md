@@ -36,7 +36,7 @@ All numbers from this machine, Node 22, production build.
 
 | | |
 |---|---|
-| Activation bundle | 37.5 KB, 10.4 KB gzipped |
+| Activation bundle | 37.7 KB, 10.5 KB gzipped |
 | Renderer chunk (lazy) | 1.58 MB, 562 KB gzipped |
 | Parse and emit, uncached | ~70 µs |
 | LaTeX to SVG, warm | ~1.3 ms |
