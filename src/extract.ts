@@ -26,6 +26,39 @@ import { DEFAULT_LIMITS, type Dialect, type Extraction, type Limits, type Region
 export const isWordChar = (c: string): boolean =>
   (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '$';
 
+/**
+ * The characters that can start something the line scanners care about.
+ *
+ * `scanLine` and `splitLineComment` used to probe every marker list at every
+ * character (`some`/`find` with a fresh closure each time). Almost every
+ * character in a line starts nothing at all, so the scanners now look the
+ * character up in these short strings first and only probe the marker lists
+ * on a hit. The decisions are unchanged; only the misses got cheap.
+ */
+interface ScanLeads {
+  /** First characters of every block-comment closer. */
+  close: string;
+  /** First characters of line-comment markers, block openers and string delimiters. */
+  code: string;
+}
+
+const scanLeadCache = new WeakMap<Dialect, ScanLeads>();
+
+function scanLeads(dialect: Dialect): ScanLeads {
+  let leads = scanLeadCache.get(dialect);
+  if (!leads) {
+    leads = {
+      close: dialect.blockComment.map(([, c]) => c[0] ?? '').join(''),
+      code:
+        dialect.lineComment.map((m) => m[0] ?? '').join('') +
+        dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
+        dialect.stringDelims.join('')
+    };
+    scanLeadCache.set(dialect, leads);
+  }
+  return leads;
+}
+
 /** What the single-line scanner reports back to its caller. */
 export interface LineScan {
   /** The region the scan stopped in. */
@@ -65,12 +98,17 @@ export function classifyRegion(
  * multi-line behaviour of `classifyRegion` is checked.
  */
 export function scanLine(line: string, column: number, dialect: Dialect, inBlock: boolean): LineScan {
+  const leads = scanLeads(dialect);
   let i = 0;
   let quote = '';
   while (i < line.length) {
     const ch = line[i];
     if (i >= column) break;
     if (inBlock) {
+      if (leads.close.indexOf(ch) < 0) {
+        i++;
+        continue;
+      }
       const close = dialect.blockComment.find(([, c]) => line.startsWith(c, i));
       if (close) {
         inBlock = false;
@@ -86,6 +124,10 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
         continue;
       }
       if (ch === quote) quote = '';
+      i++;
+      continue;
+    }
+    if (leads.code.indexOf(ch) < 0) {
       i++;
       continue;
     }
@@ -146,10 +188,15 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
   let bodyStart = inBlock ? 0 : -1;
   let quote = '';
   let i = 0;
+  const leads = scanLeads(dialect);
 
   while (i < line.length) {
     const ch = line[i];
     if (inBlock) {
+      if (leads.close.indexOf(ch) < 0) {
+        i++;
+        continue;
+      }
       const close = dialect.blockComment.find(([, c]) => line.startsWith(c, i));
       if (close) {
         if (comment === undefined && bodyStart >= 0) {
@@ -171,6 +218,10 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
         continue;
       }
       if (ch === quote) quote = '';
+      i++;
+      continue;
+    }
+    if (leads.code.indexOf(ch) < 0) {
       i++;
       continue;
     }
@@ -228,7 +279,11 @@ export function extractLineStatements(
   for (let i = 0; i <= line.length && found.length < cap; i++) {
     if (i !== line.length && line[i] !== ';') continue;
     if (i > from) {
-      const statement = extractStatement(line, from, limits);
+      // The segment is already known to be [from, i). Handing it over directly
+      // matters: asking extractStatement to find it again rescans the line from
+      // offset 0 for every segment, which made one 20 KB line of short
+      // statements cost a quarter of a second, per line, per redraw.
+      const statement = statementInSegment(line, from, i, limits);
       if (statement) found.push(statement);
     }
     from = i + 1;
@@ -393,6 +448,20 @@ export function extractStatement(
     }
     segStart = i + 1;
   }
+  return statementInSegment(line, segStart, segEnd, limits);
+}
+
+/**
+ * The statement in `line.slice(segStart, segEnd)`, a segment that contains no
+ * top-level `;`. Shared by {@link extractStatement}, which finds the segment
+ * around a cursor, and {@link extractLineStatements}, which walks them all.
+ */
+function statementInSegment(
+  line: string,
+  segStart: number,
+  segEnd: number,
+  limits: Limits
+): StatementExtraction | undefined {
   if (segEnd - segStart > limits.maxChars) return;
 
   let segment = line.slice(segStart, segEnd);

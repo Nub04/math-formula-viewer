@@ -106,7 +106,9 @@
     "build": "node esbuild.js --production",
     "watch": "node esbuild.js",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node test/smoke.js && npm run test:probe",
+    "test": "npm run build && npm run test:unit && node test/smoke.js && npm run test:probe && npm run test:dialects",
+    "test:unit": "esbuild test/unit/*.test.ts --bundle --platform=node --format=cjs --outdir=out/unit --external:vscode --external:./render.js --log-level=error && node --test \"out/unit/*.test.js\"",
+    "test:dialects": "esbuild test/dialects.test.js --bundle --platform=node --format=cjs --outfile=out/dialects.test.js --log-level=error && node out/dialects.test.js",
     "test:probe": "esbuild test/probe.ts --bundle --platform=node --format=cjs --outfile=out/probe.js --external:../dist/render.js --log-level=error && node out/probe.js",
     "why-not": "esbuild test/why-not.ts --bundle --platform=node --format=cjs --outfile=out/why-not.js --log-level=error && node out/why-not.js",
     "vscode:prepublish": "node esbuild.js --production"
