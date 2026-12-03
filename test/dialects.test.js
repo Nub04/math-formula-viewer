@@ -13,7 +13,7 @@
 
 const { dialectFor } = require('../src/dialects/index');
 const { Parser } = require('../src/parser');
-const { toLatex, latexIdent } = require('../src/emit');
+const { toLatex, latexIdent, isMathematical } = require('../src/emit');
 const { extractLineStatements } = require('../src/extract');
 const { DEFAULT_LIMITS } = require('../src/types');
 
@@ -57,6 +57,26 @@ function line(label, languageId, source, expected) {
   }
   const full = s.assignedTo ? `${latexIdent(s.assignedTo)} = ${body}` : body;
   eq(label, full, expected);
+}
+
+/**
+ * A line on which nothing may be drawn: every statement on it either fails to
+ * parse or is refused by the mathematical-content gate, which is what both
+ * the hover and the inline preview consult before rendering.
+ */
+function silent(label, languageId, source) {
+  const dialect = dialectFor(languageId);
+  const drawn = [];
+  for (const s of extractLineStatements(source, DEFAULT_LIMITS)) {
+    let tree;
+    try {
+      tree = Parser.parse(s.text, dialect, DEFAULT_LIMITS);
+    } catch {
+      continue;
+    }
+    if (isMathematical(tree, dialect)) drawn.push(toLatex(tree, dialect));
+  }
+  eq(label, drawn.join(' | '), '');
 }
 
 /** A parse that must fail, so a non-formula line stays silent. */
@@ -186,6 +206,20 @@ eq('c sqrt', render('cpp', 'sqrt(x)'), '\\sqrt{x}');
 eq('c log is natural', render('c', 'log(x)'), '\\ln\\left(x\\right)');
 eq('python ** power', render('python', 'x ** 2'), 'x^{2}');
 eq('python log is natural', render('python', 'math.log(x)'), '\\ln\\left(x\\right)');
+
+// ------------------------------------------------- statement keywords
+console.log('statement keywords are not functions');
+silent('c if', 'c', '    if (x > 0)');
+silent('c while', 'c', '    while (n > 0)');
+silent('c switch', 'c', '    switch (a + b)');
+silent('c return of a product', 'c', '    return (a + b) * c;');
+silent('c return of a group', 'c', '    return (a + b);');
+silent('cpp throw', 'cpp', '    throw (x + 1);');
+silent('rust return', 'rust', '    return (a + b) * c;');
+silent('python return', 'python', '    return (a + b) * c');
+silent('javascript await', 'javascript', '    await (a + b);');
+eq('a keyword argument does not hide a real call', isMathematical(Parser.parse('sqrt(x)', dialectFor('c'), DEFAULT_LIMITS), dialectFor('c')), true);
+line('a name that merely starts with a keyword', 'c', 'y = iffy(x) + returned;', 'y = \\operatorname{iffy}\\left(x\\right) + \\mathit{returned}');
 
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');

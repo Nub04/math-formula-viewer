@@ -477,6 +477,60 @@ function isOperation(spec: OpSpec | undefined): boolean {
  * (`B64[i]` is an array read) and unresolved calls.
  */
 export function isMathematical(node: Node, dialect: Dialect): boolean {
+  return !callsKeyword(node) && hasMathematics(node, dialect);
+}
+
+/**
+ * Words that open a statement in at least one dialect and are a function name
+ * in none of them.
+ *
+ * `return (a + b) * c` and `if (x > 0)` parse as calls to a function named
+ * `return` or `if`, and the parenthesized argument is arithmetic, so without
+ * this the line was drawn as `\operatorname{return}(a + b) \cdot c`. Words
+ * that are keywords somewhere but ordinary names elsewhere (`new`, `match`,
+ * `delete`, `assert`) are left out.
+ */
+const STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
+  'if',
+  'elif',
+  'else',
+  'while',
+  'for',
+  'do',
+  'switch',
+  'case',
+  'return',
+  'throw',
+  'catch',
+  'yield',
+  'await',
+  'co_return',
+  'co_yield',
+  'co_await'
+]);
+
+/** True when any call in the tree is to a bare statement keyword. */
+function callsKeyword(node: Node): boolean {
+  switch (node.t) {
+    case 'call':
+      return STATEMENT_KEYWORDS.has(node.name) || node.args.some(callsKeyword);
+    case 'method':
+      return callsKeyword(node.recv) || node.args.some(callsKeyword);
+    case 'binary':
+      return callsKeyword(node.l) || callsKeyword(node.r);
+    case 'unary':
+      return callsKeyword(node.arg);
+    case 'group':
+      return callsKeyword(node.inner);
+    case 'index':
+      return callsKeyword(node.target) || node.args.some(callsKeyword);
+    default:
+      return false;
+  }
+}
+
+/** The recursive half of {@link isMathematical}. */
+function hasMathematics(node: Node, dialect: Dialect): boolean {
   switch (node.t) {
     case 'binary':
       // A dialect operator is arithmetic, comparison or logic — all of which
@@ -484,34 +538,34 @@ export function isMathematical(node: Node, dialect: Dialect): boolean {
       // renders to nothing at all, falls through to its operands.
       return (
         isOperation(dialect.infix[node.op]) ||
-        isMathematical(node.l, dialect) ||
-        isMathematical(node.r, dialect)
+        hasMathematics(node.l, dialect) ||
+        hasMathematics(node.r, dialect)
       );
 
     case 'unary':
-      return isOperation(dialect.prefix[node.op]) || isMathematical(node.arg, dialect);
+      return isOperation(dialect.prefix[node.op]) || hasMathematics(node.arg, dialect);
 
     case 'call':
       return (
         resolveFunction(dialect, node.name, node.args.length) !== undefined ||
-        node.args.some(arg => isMathematical(arg, dialect))
+        node.args.some(arg => hasMathematics(arg, dialect))
       );
 
     case 'method':
       return (
         resolveFunction(dialect, node.name, node.args.length + 1) !== undefined ||
-        isMathematical(node.recv, dialect) ||
-        node.args.some(arg => isMathematical(arg, dialect))
+        hasMathematics(node.recv, dialect) ||
+        node.args.some(arg => hasMathematics(arg, dialect))
       );
 
     case 'group':
-      return isMathematical(node.inner, dialect);
+      return hasMathematics(node.inner, dialect);
 
     case 'index':
       // The subscript itself is not evidence, but `a[f(i) + 1]` is.
       return (
-        isMathematical(node.target, dialect) ||
-        node.args.some(arg => isMathematical(arg, dialect))
+        hasMathematics(node.target, dialect) ||
+        node.args.some(arg => hasMathematics(arg, dialect))
       );
 
     default:
