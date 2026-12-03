@@ -312,6 +312,20 @@ eq('hpppl A MOD B * C', render('hpppl', 'A MOD B * C'), '\\left(A \\bmod B\\righ
 eq('c a % b == 0', render('c', 'a % b == 0'), 'a \\bmod b = 0');
 eq('c i % n', render('c', 'i % n'), 'i \\bmod n');
 eq('javascript i % n', render('javascript', 'i % n'), 'i \\bmod n');
+// A fraction, a floor and a power already read as one unit beside the
+// modulo; a sign, a scientific literal or another modulo do not.
+eq('c a / b % c', render('c', 'a / b % c'), '\\frac{a}{b} \\bmod c');
+eq('python a // b % c', render('python', 'a // b % c'), '\\left\\lfloor \\frac{a}{b} \\right\\rfloor \\bmod c');
+eq('python a % b**2', render('python', 'a % b**2'), 'a \\bmod b^{2}');
+eq('python a**2 % b', render('python', 'a**2 % b'), 'a^{2} \\bmod b');
+eq('javascript a ** 2 % b', render('javascript', 'a ** 2 % b'), 'a^{2} \\bmod b');
+eq('c a % pow(b, 2)', render('c', 'a % pow(b, 2)'), 'a \\bmod b^{2}');
+eq('hpppl A MOD B^2', render('hpppl', 'A MOD B^2'), 'A \\bmod B^{2}');
+eq('c a % (b / c)', render('c', 'a % (b / c)'), 'a \\bmod \\frac{b}{c}');
+eq('c -a % b', render('c', '-a % b'), '\\left(-a\\right) \\bmod b');
+eq('c 1e3 % c', render('c', '1e3 % c'), '\\left(1 \\times 10^{3}\\right) \\bmod c');
+eq('c a % b % c', render('c', 'a % b % c'), '\\left(a \\bmod b\\right) \\bmod c');
+eq('c a % (b * c)', render('c', 'a % (b * c)'), 'a \\bmod \\left(b \\cdot c\\right)');
 
 // ------------------------------------------------- arguments inside templates
 console.log('compound arguments keep their group inside a template');

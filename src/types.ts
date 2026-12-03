@@ -160,16 +160,24 @@ export interface OpSpec {
   assoc?: 'left' | 'right';
   /**
    * LaTeX template. `#1`/`#2` raw, `#(n)` atomic-guarded, `#[n]`
-   * precedence-guarded, `#<n>` guarded as a term after a minus sign.
+   * precedence-guarded, `#<n>` guarded as a term after a minus sign, `#{n}`
+   * guarded unless it reads as one unit.
    */
   latex: string;
   /**
    * Precedence the rendered LaTeX binds at, when that differs from `prec`.
    * Only the emitter reads it. `\bmod` is set with wide spaces and reads
    * looser than `+`, so `%` parses at `*`'s precedence but renders like
-   * something below `+`, and gets a group wherever it meets other arithmetic.
+   * something below `+`, and gets a group wherever it meets other arithmetic
+   * (a fraction or a power beside it already reads as one unit).
    */
   bindsAs?: number;
+  /**
+   * The template encloses every operand in its own shape (`\frac{#1}{#2}`,
+   * a floor), so the result reads as one unit beside a loosely set operator
+   * such as `\bmod`, whatever `prec` says.
+   */
+  delimited?: boolean;
 }
 
 /**
@@ -274,6 +282,8 @@ export interface Emitted {
    * `2 \cdot \sum x` has the open form `2 \cdot \left(\sum x\right)`.
    */
   open?: string;
+  /** Set when `tex` is a fraction or a floor: see {@link OpSpec.delimited}. */
+  delimited?: boolean;
 }
 
 /** The renderer's result for one formula. */

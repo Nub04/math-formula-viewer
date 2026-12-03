@@ -342,19 +342,31 @@ export const termOrParen = (child: Emitted): string =>
     ? paren(child.tex)
     : child.tex;
 
-/** A trailing `#(n)`, `#[n]`, `#<n>` or `#n` placeholder: the template's last child. */
-const TRAILING_PLACEHOLDER = /#(?:\((\d+)\)|\[(\d+)\]|<(\d+)>|(\d))$/;
+/** The precedence of exponentiation (and of the postfix `!`) in every dialect. */
+const POWER = 60;
+
+/**
+ * A child's LaTeX as the operand of a loosely set operator such as `\bmod`
+ * needs it: parenthesized unless it reads as one unit, which is an atom, a
+ * power, or a fraction or floor ({@link Emitted.delimited}). `(a \cdot b)
+ * \bmod c` keeps its group; `\frac{a}{b} \bmod c` and `a \bmod b^{2}` need none.
+ */
+export const unitOrParen = (child: Emitted): string =>
+  child.prec === 100 || child.prec === POWER || child.delimited ? child.tex : paren(child.tex);
+
+/** A trailing `#(n)`, `#[n]`, `#<n>`, `#{n}` or `#n` placeholder: the template's last child. */
+const TRAILING_PLACEHOLDER = /#(?:\((\d+)\)|\[(\d+)\]|<(\d+)>|\{(\d+)\}|(\d))$/;
 
 /**
  * The child a template ends with, as its index and the index of its form in
- * {@link applyTemplate}'s order (raw, paren, prec, term); `undefined` when
- * text follows the last placeholder.
+ * {@link applyTemplate}'s order (raw, paren, prec, term, unit); `undefined`
+ * when text follows the last placeholder.
  */
 function trailingChild(template: string): { child: number; form: number } | undefined {
   const m = TRAILING_PLACEHOLDER.exec(template);
   if (!m) return undefined;
-  const form = m[1] !== undefined ? 1 : m[2] !== undefined ? 2 : m[3] !== undefined ? 3 : 0;
-  return { child: Number(m[form === 0 ? 4 : form]) - 1, form };
+  const group = [1, 2, 3, 4, 5].find(g => m[g] !== undefined) ?? 5;
+  return { child: Number(m[group]) - 1, form: group % 5 };
 }
 
 /**
@@ -362,7 +374,7 @@ function trailingChild(template: string): { child: number; form: number } | unde
  * ends with a child placed bare and that child is open, the same expansion
  * with the child's open form in its place. Undefined otherwise.
  *
- * `forms` are the four arrays handed to {@link applyTemplate}, in its order.
+ * `forms` are the five arrays handed to {@link applyTemplate}, in its order.
  */
 function openForm(template: string, children: Emitted[], forms: string[][]): string | undefined {
   const tail = trailingChild(template);
@@ -370,14 +382,14 @@ function openForm(template: string, children: Emitted[], forms: string[][]): str
   const child = children[tail.child];
   if (child?.open === undefined || forms[tail.form][tail.child] !== child.tex) return undefined;
   const open = child.open;
-  const [raw, parened, prec, term] = forms.map(form =>
+  const [raw, parened, prec, term, unit] = forms.map(form =>
     form.map((text, j) => (j === tail.child && text === child.tex ? open : text))
   );
-  return applyTemplate(template, raw, parened, prec, term);
+  return applyTemplate(template, raw, parened, prec, term, unit);
 }
 
 /**
- * Expand a dialect template against four pre-rendered forms of the children.
+ * Expand a dialect template against five pre-rendered forms of the children.
  *
  * The template is walked once, left to right, and dispatches on the two
  * characters after a `#`:
@@ -387,6 +399,8 @@ function openForm(template: string, children: Emitted[], forms: string[][]): str
  *    precedence rule the caller already applied;
  *  - `#<n>` takes from `term`: the child parenthesized only where a term
  *    after a minus sign would need it (see {@link termOrParen});
+ *  - `#{n}` takes from `unit`: the child parenthesized unless it reads as
+ *    one unit (see {@link unitOrParen});
  *  - `#n`   takes from `raw`: the template supplies its own grouping.
  *
  * An index that names a child which was not supplied expands to the empty
@@ -397,7 +411,8 @@ export function applyTemplate(
   raw: string[],
   paren: string[],
   prec: string[],
-  term: string[]
+  term: string[],
+  unit: string[]
 ): string {
   let out = '';
   for (let i = 0; i < template.length; i++) {
@@ -417,6 +432,10 @@ export function applyTemplate(
     } else if (marker === '<') {
       const close = template.indexOf('>', i);
       out += term[Number(template.slice(i + 2, close)) - 1] ?? '';
+      i = close;
+    } else if (marker === '{') {
+      const close = template.indexOf('}', i);
+      out += unit[Number(template.slice(i + 2, close)) - 1] ?? '';
       i = close;
     } else {
       out += raw[Number(marker) - 1] ?? '';
@@ -478,9 +497,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       const byPrec = arg.prec < spec.prec ? paren(arg.tex) : arg.tex;
       // A sign in front of a literal never needs a group, scientific or not.
       const guarded = node.arg.t === 'num' ? arg.tex : atomOrParen(arg);
-      const forms = [[arg.tex], [guarded], [byPrec], [termOrParen(arg)]];
+      const forms = [[arg.tex], [guarded], [byPrec], [termOrParen(arg)], [unitOrParen(arg)]];
       return {
-        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3]),
+        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3], forms[4]),
         prec: spec.prec,
         open: openForm(spec.latex, [arg], forms)
       };
@@ -514,13 +533,15 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
         [left.tex, right.tex],
         [unlessBare(atomOrParen(left)), atomOrParen(right)],
         [leftByPrec, rightByPrec],
-        [unlessBare(termOrParen(left)), termOrParen(right)]
+        [unlessBare(termOrParen(left)), termOrParen(right)],
+        [unlessBare(unitOrParen(left)), unitOrParen(right)]
       ];
 
       return {
-        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3]),
+        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3], forms[4]),
         prec: spec.bindsAs ?? spec.prec,
-        open: openForm(spec.latex, [left, right], forms)
+        open: openForm(spec.latex, [left, right], forms),
+        delimited: spec.delimited
       };
     }
 
@@ -573,8 +594,8 @@ export function emitCall(
     const guarded = args.map((arg, i) =>
       arg.prec < 100 ? paren(arg.tex) : i !== last && arg.open !== undefined ? arg.open : arg.tex
     );
-    const forms = [raw, guarded, guarded, args.map(termOrParen)];
-    const tex = applyTemplate(latex, forms[0], forms[1], forms[2], forms[3]);
+    const forms = [raw, guarded, guarded, args.map(termOrParen), args.map(unitOrParen)];
+    const tex = applyTemplate(latex, forms[0], forms[1], forms[2], forms[3], forms[4]);
     return {
       tex,
       prec: resolved.spec.prec ?? 100,

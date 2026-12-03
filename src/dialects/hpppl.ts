@@ -98,9 +98,9 @@ const hpInfix: Record<string, OpSpec> = {
   '+': { prec: 20, assoc: 'left', latex: '#[1] + #[2]' },
   '-': { prec: 20, assoc: 'left', latex: '#[1] - #[2]' },
   '*': { prec: 30, assoc: 'left', latex: '#[1] \\cdot #[2]' },
-  '/': { prec: 30, assoc: 'left', latex: '\\frac{#1}{#2}' },
-  MOD: { prec: 40, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' },
-  mod: { prec: 40, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' },
+  '/': { prec: 30, assoc: 'left', delimited: true, latex: '\\frac{#1}{#2}' },
+  MOD: { prec: 40, bindsAs: 19, assoc: 'left', latex: '#{1} \\bmod #{2}' },
+  mod: { prec: 40, bindsAs: 19, assoc: 'left', latex: '#{1} \\bmod #{2}' },
   '^': { prec: 60, assoc: 'right', latex: '#(1)^{#2}' }
 };
 

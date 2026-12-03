@@ -84,7 +84,11 @@ const CASES: Array<[string, string, Expect]> = [
   // a big operator is grouped only where what follows would be read into it
   ['python', 'y = 2 * np.sum(x) - np.sum(a * b) + sum(x)**2', 'math'],
   ['python', 'y = -sum(x) * sum(y) * 3', 'math'],
-  ['hpppl', 'Y:=2*SUM(A)+PRODUCT(A+B)^2;', 'math']
+  ['hpppl', 'Y:=2*SUM(A)+PRODUCT(A+B)^2;', 'math'],
+  // a fraction or a power beside a modulo needs no group
+  ['c', 'int r = a / b % c + a % pow(b, 2) + a * b % c;', 'math'],
+  ['python', 'r = a // b % c + a % b**2 - (a % b) * c', 'math'],
+  ['hpppl', 'R:=A MOD B^2;', 'math']
 ];
 
 interface Rendered {

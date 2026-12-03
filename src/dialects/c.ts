@@ -11,6 +11,8 @@
  *   `#[n]`  child parenthesized by the ordinary precedence rule
  *   `#<n>`  child parenthesized only as a term after a minus sign needs:
  *           when it is a sum, a difference or a signed term
+ *   `#{n}`  child parenthesized unless it reads as one unit: an atom, a
+ *           power, or a fraction or floor
  *
  * Deliberate, do not "correct":
  *   - `^` is bitwise XOR in C, so it maps to `\oplus`, never to exponentiation.
@@ -127,8 +129,8 @@ const cInfix: Record<string, OpSpec> = {
   '+': { prec: 20, assoc: 'left', latex: '#[1] + #[2]' },
   '-': { prec: 20, assoc: 'left', latex: '#[1] - #[2]' },
   '*': { prec: 30, assoc: 'left', latex: '#[1] \\cdot #[2]' },
-  '/': { prec: 30, assoc: 'left', latex: '\\frac{#1}{#2}' },
-  '%': { prec: 30, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' }
+  '/': { prec: 30, assoc: 'left', delimited: true, latex: '\\frac{#1}{#2}' },
+  '%': { prec: 30, bindsAs: 19, assoc: 'left', latex: '#{1} \\bmod #{2}' }
 };
 
 /** The `<math.h>` / `<cmath>` / CUDA constants recognised as bare identifiers. */
