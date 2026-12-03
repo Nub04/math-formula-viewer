@@ -19,7 +19,16 @@ import { TeX } from 'mathjax-full/js/input/tex.js';
 import { SVG } from 'mathjax-full/js/output/svg.js';
 import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
 import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
-import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
+// Each configuration module registers its package with MathJax when it is
+// loaded. Importing these five directly, rather than `AllPackages`, keeps the
+// other ~30 TeX packages (mhchem, physics, bussproofs, ...) out of the bundle:
+// they were loaded and registered on every first render only to be filtered
+// out of the package list below.
+import 'mathjax-full/js/input/tex/base/BaseConfiguration.js';
+import 'mathjax-full/js/input/tex/ams/AmsConfiguration.js';
+import 'mathjax-full/js/input/tex/newcommand/NewcommandConfiguration.js';
+import 'mathjax-full/js/input/tex/configmacros/ConfigMacrosConfiguration.js';
+import 'mathjax-full/js/input/tex/noundefined/NoUndefinedConfiguration.js';
 import type { LiteElement } from 'mathjax-full/js/adaptors/lite/Element.js';
 
 import type { RenderResult } from './types';
@@ -70,7 +79,7 @@ async function getEngine(): Promise<RenderEngine> {
   RegisterHTMLHandler(adaptor);
 
   const tex = new TeX({
-    packages: ALLOWED_PACKAGES.filter((name) => AllPackages.includes(name)),
+    packages: ALLOWED_PACKAGES,
     maxMacros: 200,
     maxBuffer: 32 * 1024,
     // Do not let MathJax swallow a TeX error into a rendered error box; the

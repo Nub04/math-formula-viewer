@@ -232,6 +232,15 @@ async function main() {
     !/mathjax/i.test(extSrc),
     'activation bundle mentions mathjax'
   );
+  // The renderer loads only the five TeX packages it enables. Importing
+  // AllPackages pulled in the other ~25 (mhchem, bussproofs, physics, ...),
+  // about 160 KB that was parsed and registered on every first render.
+  const renderSrc = fs.readFileSync(renderPath, 'utf8');
+  check(
+    'renderer bundle carries no unused TeX packages',
+    !/mhchem|bussproofs|BussproofsConfiguration|PhysicsConfiguration/.test(renderSrc),
+    'an unused TeX package was bundled into dist/render.js'
+  );
   check(
     "dynamic import of './render.js' survived bundling",
     /import\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc) ||
