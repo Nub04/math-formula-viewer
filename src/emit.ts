@@ -432,6 +432,13 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       const right = emitNode(node.r, dialect);
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };
 
+      // An operator that renders one operand bare (Rust's `as` cast) is that
+      // operand, precedence included. Reporting the cast's own precedence
+      // instead let `(a + b) as f64 * c` lose its group: `a + b \cdot c`.
+      const passed = passThrough(spec.latex);
+      if (passed === 1) return left;
+      if (passed === 2) return right;
+
       // The side that binds tighter needs one more than the operator's own
       // precedence before it can go unparenthesized.
       const leftFloor = spec.assoc === 'left' ? spec.prec : spec.prec + 1;
@@ -529,6 +536,12 @@ function isTransparent(latex: string): boolean {
     compact === '#(2)' ||
     compact === '#[2]'
   );
+}
+
+/** Which operand a template renders bare and alone (`#1`, `#2`), or 0. */
+function passThrough(latex: string): 0 | 1 | 2 {
+  const compact = latex.trim();
+  return compact === '#1' ? 1 : compact === '#2' ? 2 : 0;
 }
 
 /** True when `spec` exists and actually renders an operation. */

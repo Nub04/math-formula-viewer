@@ -111,6 +111,13 @@ eq(
   render('rust', 'total as f64 / count as f64'),
   '\\frac{\\mathit{total}}{\\mathit{count}}'
 );
+// A transparent cast passes its operand's grouping through with it.
+eq('rust cast of a sum times c', render('rust', '(a + b) as f64 * c'), '\\left(a + b\\right) \\cdot c');
+eq('rust c times a cast sum', render('rust', 'c * (a + b) as f64'), 'c \\cdot \\left(a + b\\right)');
+eq('rust minus a cast difference', render('rust', 'x - (a - b) as f64'), 'x - \\left(a - b\\right)');
+eq('rust (n - 1) as f64 * h', render('rust', '(n - 1) as f64 * h'), '\\left(n - 1\\right) \\cdot h');
+eq('rust cast sum over n', render('rust', '(x - y) as f64 / n'), '\\frac{x - y}{n}');
+eq('rust cast sum alone', render('rust', '(a + b) as f64'), 'a + b');
 eq('rust reference is transparent', render('rust', '&v'), 'v');
 eq('rust mul_add', render('rust', 'a.mul_add(b, c)'), 'a \\cdot b + c');
 eq('rust ^ stays xor', render('rust', 'a ^ b'), 'a \\oplus b');
