@@ -138,7 +138,14 @@ export class Parser {
    * right-associative one recurses at `prec` so it keeps folding rightwards.
    */
   private exprInner(minPrec: number): Node {
-    let left = this.unary();
+    return this.climb(this.unary(), minPrec);
+  }
+
+  /**
+   * Fold as many infix operators onto `left` as bind at least as tightly as
+   * `minPrec`.
+   */
+  private climb(left: Node, minPrec: number): Node {
     for (;;) {
       const tok = this.peek();
       // `ident` is admitted so a dialect can spell an operator as a word:
@@ -162,13 +169,19 @@ export class Parser {
 
   /**
    * A prefix operator applied to another unary, or a postfix-extended atom.
-   * Prefix operators are right-nested by recursion, not by precedence.
+   * Prefix operators are right-nested by recursion.
+   *
+   * The operand also takes any infix operator that binds tighter than the
+   * prefix itself. In the C family no infix operator does, so this changes
+   * nothing there; in Python `**` does, which is what makes `-x**2` mean
+   * `-(x**2)` rather than `(-x)**2`.
    */
   private unary(): Node {
     const tok = this.peek();
-    if ((tok.kind === 'op' || tok.kind === 'ident') && this.op(this.d.prefix, tok.text)) {
+    const spec = tok.kind === 'op' || tok.kind === 'ident' ? this.op(this.d.prefix, tok.text) : undefined;
+    if (spec) {
       this.next();
-      const arg = this.unary();
+      const arg = this.climb(this.unary(), spec.prec + 1);
       this.budget();
       return { t: 'unary', op: tok.text, arg };
     }

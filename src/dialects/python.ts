@@ -78,11 +78,16 @@ export const pythonFunctions: Record<string, FuncSpec> = {
   'trace/1': { latex: '\\operatorname{tr}\\left(#1\\right)' }
 };
 
-/** Prefix operators. `assoc` is meaningless for these, so it is omitted. */
+/**
+ * Prefix operators. `assoc` is meaningless for these, so it is omitted.
+ *
+ * They sit below `**` (60) and above `*` (30): Python binds a power tighter
+ * than a sign on its left, so `-x**2` is `-(x**2)`.
+ */
 const pythonPrefix: Record<string, OpSpec> = {
-  '-': { prec: 70, latex: '-#(1)' },
-  '+': { prec: 70, latex: '+#(1)' },
-  '~': { prec: 70, latex: '\\sim #(1)' }
+  '-': { prec: 50, latex: '-#(1)' },
+  '+': { prec: 50, latex: '+#(1)' },
+  '~': { prec: 50, latex: '\\sim #(1)' }
 };
 
 /**

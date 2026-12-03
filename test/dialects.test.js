@@ -164,6 +164,21 @@ eq('hpppl NOT prefix', render('hpppl', 'NOT A'), '\\lnot A');
 eq('hpppl COMB', render('hpppl', 'COMB(N,K)'), '\\binom{N}{K}');
 line('hpppl := assignment', 'hpppl', '  Y:=π*R^2;', 'Y = \\pi \\cdot R^{2}');
 
+// ---------------------------------------------------------------- Python
+console.log('python');
+// `**` binds tighter than a unary operator on its left: -x**2 is -(x**2).
+eq('python -x**2 negates the power', render('python', '-x**2'), '-\\left(x^{2}\\right)');
+eq('python -2**2 negates the power', render('python', '-2**2'), '-\\left(2^{2}\\right)');
+eq('python ~x**2 inverts the power', render('python', '~x**2'), '\\sim \\left(x^{2}\\right)');
+eq('python (-x)**2 keeps its group', render('python', '(-x)**2'), '\\left(-x\\right)^{2}');
+eq('python 2**-x', render('python', '2**-x'), '2^{-x}');
+eq('python 2**-x*y', render('python', '2**-x*y'), '2^{-x} \\cdot y');
+eq('python -a*b', render('python', '-a*b'), '-a \\cdot b');
+line('python y = -x**2', 'python', 'y = -x**2 + 1', 'y = -\\left(x^{2}\\right) + 1');
+// Prefix operators that bind tighter than every infix operator are unchanged.
+eq('rust -x as f64', render('rust', '-x as f64'), '-x');
+eq('c -a*b', render('c', '-a*b'), '-a \\cdot b');
+
 // ------------------------------------------------- regressions in old dialects
 console.log('existing dialects unchanged');
 eq('c ^ still xor', render('c', 'a ^ b'), 'a \\oplus b');
