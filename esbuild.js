@@ -9,7 +9,7 @@
 // Marking './render.js' external is what keeps that a runtime require instead
 // of esbuild inlining MathJax back into the activation bundle, so './render.js'
 // has to resolve, at runtime, next to dist/extension.js. That is the entire
-// reason the activation bundle stays around 19 KB.
+// reason the activation bundle stays under 40 KB while the renderer is 1.6 MB.
 
 const esbuild = require('esbuild');
 const fs = require('fs');
