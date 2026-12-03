@@ -36,8 +36,11 @@ All numbers from this machine, Node 22, production build.
 
 | | |
 |---|---|
-| Activation bundle | 39.0 KB, 11.1 KB gzipped |
+| Activation bundle | 25.0 KB, 9.6 KB gzipped |
+| Dialect tables (lazy) | 7 JSON files, 36.3 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 562 KB gzipped |
+| Heap after activation | 127 KB (Node 26, before any hover; was 269 KB) |
+| Heap after one C++ hover | 325 KB (Node 26, stub renderer; was 443 KB) |
 | Parse and emit, uncached | ~70 µs |
 | LaTeX to SVG, warm | ~1.3 ms |
 | LaTeX to SVG, cold | ~100 ms, once per session |
@@ -56,6 +59,17 @@ The extension scans only the visible lines plus 200 above them on each redraw, s
 Nothing on the activation path imports MathJax. `src/render.ts` is a separate
 esbuild entry point and is marked external so the dynamic import stays a real
 runtime require rather than being inlined back into the main bundle.
+
+The dialect tables are not on the activation path either. The production
+build writes each dialect to `dist/dialects/<id>.json` and puts only the
+`{ languageId: dialectId }` manifest into `dist/extension.js`. A table is read
+with `readFileSync` and `JSON.parse` the first time a document in one of its
+languages needs it, then kept. A language nobody opens costs its manifest
+entry and nothing else. One hover provider is registered for all languages,
+with an array selector.
+
+`scripts/memory-bench.js` measures all of this against the built `dist/`:
+run `node esbuild.js --production`, then `node scripts/memory-bench.js`.
 
 ## How it works
 
@@ -88,8 +102,12 @@ more accurate but costs one to three megabytes per grammar.
 
 ## Adding a language
 
-Write one file in `src/dialects/` implementing `Dialect`. No parser or emitter
-changes. Template placeholders:
+Write one file in `src/dialects/` implementing `Dialect`, list it in
+`src/dialects/all.ts`, and add an `onLanguage:<id>` activation event for each
+of its language ids. No parser, emitter or build changes: the build writes
+its JSON table and manifest entries. Tables are data only, and the build
+fails if one does not survive a JSON round trip or if two dialects claim the
+same language id. Template placeholders:
 
 | | |
 |---|---|

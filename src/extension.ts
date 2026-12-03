@@ -13,7 +13,7 @@
 import * as vscode from 'vscode';
 
 import { LruCache } from './cache';
-import { dialectByLanguage } from './dialects/index';
+import { dialectFor, hasDialect, languageIds } from './dialects/index';
 import { isMathematical, latexIdent, toLatex, wrapDisplay } from './emit';
 import {
   classifyRegion,
@@ -273,7 +273,7 @@ function computeLatex(
   position: vscode.Position
 ): string | undefined {
   const config = currentConfig();
-  const dialect = dialectByLanguage.get(document.languageId);
+  const dialect = dialectFor(document.languageId);
   if (!config.enable || !dialect) return undefined;
 
   const limits = limitsFor(config.maxLength);
@@ -550,7 +550,7 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   const transientBefore = transientRenderFailures;
 
   const config = currentConfig();
-  const dialect = dialectByLanguage.get(editor.document.languageId);
+  const dialect = dialectFor(editor.document.languageId);
   if (!config.enable || !config.inline || !dialect) {
     clearDecorations(editor);
     settled.set(editor, pass);
@@ -640,7 +640,7 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   if (!editor) return;
   const config = currentConfig();
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
-  if (!config.enable || !config.inline || !dialectByLanguage.has(editor.document.languageId)) {
+  if (!config.enable || !config.inline || !hasDialect(editor.document.languageId)) {
     if (!showsPreview) return;
   } else if (
     cursorOnly &&
@@ -680,10 +680,9 @@ export function activate(context: vscode.ExtensionContext): void {
   // One hover provider for every language id the dialect registry claims: a
   // single registration (one adapter, one RPC, one entry in the workbench's
   // hover registry) instead of one per id. Matching is the same, because an
-  // array selector scores each language id exactly as it would alone.
-  context.subscriptions.push(
-    vscode.languages.registerHoverProvider([...dialectByLanguage.keys()], hoverProvider)
-  );
+  // array selector scores each language id exactly as it would alone. No
+  // dialect table is read here; each is read on its language's first use.
+  context.subscriptions.push(vscode.languages.registerHoverProvider(languageIds(), hoverProvider));
 
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),

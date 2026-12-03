@@ -223,9 +223,17 @@ async function main() {
   const extBytes = Buffer.byteLength(extSrc);
 
   check(
-    'activation bundle stays small (< 60 KB)',
-    extBytes < 60 * 1024,
+    'activation bundle stays small (< 32 KB)',
+    extBytes < 32 * 1024,
     `${(extBytes / 1024).toFixed(1)} KB`
+  );
+  // The dialect tables ship as dist/dialects/<id>.json and are read on first
+  // use; only the language-id manifest belongs in the activation bundle.
+  // "hypot/2" is a function-table key that appears nowhere but the tables.
+  check(
+    'no dialect table in the activation bundle',
+    !extSrc.includes('hypot/2'),
+    'a function table was bundled into dist/extension.js'
   );
   check(
     'MathJax is NOT on the activation path',
@@ -249,9 +257,27 @@ async function main() {
   );
 
   // --- activation -----------------------------------------------------------
+  // Every read of a dialect table goes through here, so the tests below can
+  // see when tables are read, and make one read fail on purpose.
+  const DIALECT_DIR = path.join(DIST, 'dialects');
+  const readFileSync = fs.readFileSync;
+  const dialectReads = [];
+  let failDialectRead = null;
+  fs.readFileSync = function (file, ...rest) {
+    if (typeof file === 'string' && path.dirname(path.resolve(file)) === DIALECT_DIR) {
+      dialectReads.push(path.basename(file));
+      if (path.basename(file) === failDialectRead) throw new Error(`injected read failure: ${file}`);
+    }
+    return readFileSync.call(this, file, ...rest);
+  };
+  const consoleErrors = [];
+  const consoleError = console.error;
+  console.error = (...a) => consoleErrors.push(a.map(String).join(' '));
+
   const ext = require(extPath);
   const ctx = { subscriptions: [] };
   ext.activate(ctx);
+  check('activate() reads no dialect table', dialectReads.length === 0, dialectReads.join(', '));
 
   // One registration whose selector lists every language id: one adapter,
   // one RPC and one hover-registry entry in the workbench instead of one per id.
@@ -292,6 +318,31 @@ async function main() {
     unactivated.length === 0,
     `missing onLanguage for: ${unactivated.join(', ')}`
   );
+  // Every registered language must be claimed by exactly one dialect file,
+  // and every dialect file must claim only registered languages.
+  const dialectFiles = fs.existsSync(DIALECT_DIR) ? fs.readdirSync(DIALECT_DIR).sort() : [];
+  check('dist/dialects/ holds one JSON table per dialect', dialectFiles.length > 0 && dialectFiles.every((f) => f.endsWith('.json')), dialectFiles.join(', '));
+  const claimedBy = new Map();
+  let badFile = '';
+  for (const file of dialectFiles) {
+    let dialect;
+    try {
+      dialect = JSON.parse(readFileSync(path.join(DIALECT_DIR, file), 'utf8'));
+    } catch (e) {
+      badFile = `${file}: ${e.message}`;
+      continue;
+    }
+    if (dialect.id + '.json' !== file || !Array.isArray(dialect.languages)) badFile = `${file}: id or languages wrong`;
+    for (const l of dialect.languages || []) claimedBy.set(l, [...(claimedBy.get(l) || []), file]);
+  }
+  check('every dialect file parses and is named after its id', badFile === '', badFile);
+  const unclaimed = langs.filter((l) => (claimedBy.get(l) || []).length !== 1);
+  const unregistered = [...claimedBy.keys()].filter((l) => !langs.includes(l));
+  check(
+    'every registered language has exactly one dialect file, and no file claims more',
+    dialectFiles.length > 0 && unclaimed.length === 0 && unregistered.length === 0,
+    `unclaimed or doubly claimed: ${unclaimed.join(', ')}; not registered: ${unregistered.join(', ')}`
+  );
   check(
     'toggleInlinePreview command registered',
     typeof registered.commands['mathViewer.toggleInlinePreview'] === 'function'
@@ -315,6 +366,9 @@ async function main() {
 
   const onSin = await hoverAt(text.indexOf('sin'));
   check('hover on sin(x) returns a hover', !!onSin);
+  check('the first C++ hover reads the C table once', dialectReads.join(',') === 'c.json', dialectReads.join(', ') || 'no reads');
+  await hoverAt(text.indexOf('sin'));
+  check('a second hover reads no table again', dialectReads.length === 1, dialectReads.join(', '));
   const sinUri = imageUri(onSin);
   check('hover on sin(x) renders an SVG data URI', !!sinUri, onSin ? onSin.contents.value.slice(0, 120) : 'no hover');
 
@@ -538,6 +592,53 @@ async function main() {
 
   setConfig({});
   vscodeStub.window.activeTextEditor = undefined;
+
+  // --- a dialect table that cannot be read renders nothing -----------------
+  const provider0 = registered.hovers[0].provider;
+  const rustLine = ['    let y = (a * a + b * b).sqrt();'];
+  failDialectRead = 'rust.json';
+  let rustHover;
+  let rustThrew = null;
+  try {
+    rustHover = await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken);
+    rustHover = rustHover || (await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken));
+  } catch (e) {
+    rustThrew = e.message;
+  }
+  failDialectRead = null;
+  check('an unreadable dialect table gives no hover and no throw', rustHover === undefined && rustThrew === null, rustThrew || 'a hover was produced');
+  check(
+    'an unreadable dialect table is tried once and logged once',
+    dialectReads.filter((f) => f === 'rust.json').length === 1 && consoleErrors.length === 1,
+    `reads ${dialectReads.join(', ')}; errors ${consoleErrors.join(' | ')}`
+  );
+  const rustAgain = await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken);
+  check('the failed dialect stays silent afterwards', rustAgain === undefined);
+
+  // --- every language loads its table, and renders from it -----------------
+  const SAMPLE = {
+    python: '    y = math.sqrt(a * a + b * b)',
+    java: '    double y = Math.sqrt(a * a + b * b);',
+    csharp: '    double y = Math.Sqrt(a * a + b * b);',
+    javascript: '    const y = Math.sqrt(a * a + b * b);',
+    hpppl: '  Y:=SQRT(A*A+B*B);',
+  };
+  const errorsBefore = consoleErrors.length;
+  for (const lang of langs) {
+    const line = SAMPLE[lang] || '    double y = sqrt(a * a + b * b);';
+    const col = line.toLowerCase().indexOf('sqrt');
+    const h = await provider0.provideHover(makeDoc(lang, [line]), new Position(0, col), liveToken);
+    if (lang in SAMPLE) check(`a ${lang} hover renders from its JSON table`, !!imageUri(h));
+  }
+  const readOnce = dialectFiles.every((f) => dialectReads.filter((r) => r === f).length === 1);
+  check(
+    'every dialect table is read exactly once across all languages',
+    dialectFiles.length > 0 && readOnce && dialectReads.length === dialectFiles.length,
+    `reads: ${dialectReads.join(', ')}`
+  );
+  check('no dialect failed to load', consoleErrors.length === errorsBefore, consoleErrors.slice(errorsBefore).join(' | '));
+  console.error = consoleError;
+  fs.readFileSync = readFileSync;
 
   // --- nothing was silently swallowed --------------------------------------
   const realErrors = outputLines.filter((l) => !/previewInComments|enable=false/.test(l));
