@@ -318,6 +318,13 @@ eq('java hypot', render('java', 'Math.hypot(a+b, c)'), '\\sqrt{\\left(a + b\\rig
 eq('c fdim of a difference', render('c', 'fdim(a, b-c)'), '\\max\\left(a-\\left(b - c\\right),\\;0\\right)');
 eq('rust abs_diff of a difference', render('rust', 'a.abs_diff(b - c)'), '\\left|a-\\left(b - c\\right)\\right|');
 
+eq('python sum of a sum', render('python', 'np.sum(a + b)'), '\\textstyle\\sum \\left(a + b\\right)');
+eq('python sum of a name', render('python', 'np.sum(x)'), '\\textstyle\\sum x');
+// A big operator takes everything after it: the product needs the group.
+eq('rust sum times two', render('rust', 'v.sum() * 2'), '\\left(\\textstyle\\sum v\\right) \\cdot 2');
+eq('python sum plus one', render('python', 'sum(x) + 1'), '\\textstyle\\sum x + 1');
+eq('hpppl PRODUCT of a sum', render('hpppl', 'PRODUCT(A + B)'), '\\textstyle\\prod \\left(A + B\\right)');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
