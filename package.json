@@ -1,0 +1,126 @@
+{
+  "name": "math-formula-viewer",
+  "displayName": "Math Formula Viewer",
+  "description": "Renders math expressions in source code as formulas.",
+  "version": "0.3.1",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:c",
+    "onLanguage:cpp",
+    "onLanguage:cuda",
+    "onLanguage:cuda-cpp",
+    "onLanguage:python",
+    "onLanguage:rust",
+    "onLanguage:java",
+    "onLanguage:csharp",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:hpppl",
+    "onLanguage:hp-ppl",
+    "onLanguage:hpprime",
+    "onLanguage:hpprgm"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "mathViewer.toggleInlinePreview",
+        "title": "Math Formula Viewer: Toggle inline preview"
+      },
+      {
+        "command": "mathViewer.showOutput",
+        "title": "Math Formula Viewer: Show log"
+      }
+    ],
+    "configuration": {
+      "title": "Math Formula Viewer",
+      "properties": {
+        "mathViewer.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turn the extension on or off. When off, no hover and no inline formula is produced."
+        },
+        "mathViewer.inlinePreview": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also show rendered formulas inline, at the end of the line, instead of only on hover."
+        },
+        "mathViewer.inlineScope": {
+          "type": "string",
+          "default": "visibleRange",
+          "enum": [
+            "visibleRange",
+            "cursorLine"
+          ],
+          "enumDescriptions": [
+            "Render every formula currently on screen, whether or not the cursor is on it.",
+            "Render only the formula on the line the cursor is on."
+          ],
+          "description": "Which lines get an inline formula when mathViewer.inlinePreview is on."
+        },
+        "mathViewer.maxInlineFormulas": {
+          "type": "number",
+          "default": 60,
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Most formulas drawn in one pass when mathViewer.inlineScope is visibleRange. Keeps a very tall window bounded."
+        },
+        "mathViewer.debounceMs": {
+          "type": "number",
+          "default": 120,
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "How long the cursor must be idle, in milliseconds, before the inline preview is redrawn."
+        },
+        "mathViewer.previewInComments": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also render expressions that sit inside comments or string literals, not just in code."
+        },
+        "mathViewer.maxExpressionLength": {
+          "type": "number",
+          "default": 400,
+          "minimum": 20,
+          "maximum": 2000,
+          "description": "Longest expression, in characters, that will be scanned out from the cursor and rendered. Anything longer is skipped."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.js --production",
+    "watch": "node esbuild.js",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node test/smoke.js && npm run test:probe",
+    "test:probe": "esbuild test/probe.ts --bundle --platform=node --format=cjs --outfile=out/probe.js --external:../dist/render.js --log-level=error && node out/probe.js",
+    "why-not": "esbuild test/why-not.ts --bundle --platform=node --format=cjs --outfile=out/why-not.js --log-level=error && node out/why-not.js",
+    "vscode:prepublish": "node esbuild.js --production"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "mathjax-full": "^3.2.2"
+  },
+  "author": "Nub-04",
+  "publisher": "Nub-04"
+}

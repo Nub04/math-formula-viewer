@@ -1,0 +1,26 @@
+# Everything the extension needs at runtime is bundled into dist/ by esbuild,
+# so the sources, the toolchain and the 296-package dependency tree stay out of
+# the VSIX. Shipping node_modules would add ~90 MB for no benefit.
+
+.vscode/**
+node_modules/**
+src/**
+test/**
+out/**
+
+esbuild.js
+tsconfig.json
+package-lock.json
+
+# VSIX debris from earlier hand-unpacked builds
+extension/**
+nubayat.*/**
+*.vsix
+# brackets are a minimatch character class, so this name has to be escaped
+\[Content_Types\].xml
+extension.vsixmanifest
+.old-vsix-unpacked/**
+
+**/*.ts
+**/*.map
+**/.DS_Store

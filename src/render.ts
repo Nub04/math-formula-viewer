@@ -1,0 +1,236 @@
+/**
+ * LaTeX -> SVG rendering.
+ *
+ * This module is a separate esbuild entry point (`dist/render.js`) because it
+ * pulls in the whole of MathJax. `extension.ts` reaches it through a dynamic
+ * `await import('./render.js')` so that activation never pays for MathJax
+ * unless a formula actually has to be drawn.
+ *
+ * The output of MathJax is not trusted blindly: everything that comes back is
+ * pushed through `unwrapSvg` -> `sanitizeSvg` -> colour injection before it is
+ * turned into a `data:` URI, and both the input LaTeX and the resulting SVG are
+ * size-capped.
+ *
+ * Must not import 'vscode'.
+ */
+
+import { mathjax } from 'mathjax-full/js/mathjax.js';
+import { TeX } from 'mathjax-full/js/input/tex.js';
+import { SVG } from 'mathjax-full/js/output/svg.js';
+import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
+import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
+import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
+import type { LiteElement } from 'mathjax-full/js/adaptors/lite/Element.js';
+
+import type { RenderResult } from './types';
+
+/**
+ * The one thing the initialised MathJax pipeline is used for: LaTeX in,
+ * serialized HTML (containing the `<svg>`) out.
+ */
+interface RenderEngine {
+  convert(latex: string): string;
+}
+
+/** Lazily built on first render, then reused for the life of the process. */
+let engine: RenderEngine | undefined;
+
+/**
+ * The font metrics MathJax renders against, in pixels. `EX_PX` is also the
+ * factor that converts the ex-unit sizes MathJax puts on the root `<svg>` tag
+ * into the absolute pixel sizes baked into the data URI.
+ */
+const EM_PX = 14;
+const EX_PX = 7;
+
+/**
+ * The TeX packages this renderer is willing to load.
+ *
+ * `html` is deliberately absent: it is the package that defines `\href`,
+ * `\class`, `\style` and `\data`, i.e. everything that lets a formula reach
+ * back out into the host document. Leaving it out is the first line of
+ * defence; `sanitizeSvg` is the second.
+ */
+const ALLOWED_PACKAGES = ['base', 'ams', 'newcommand', 'configmacros', 'noundefined'];
+
+/**
+ * Build (or return the already-built) MathJax pipeline.
+ *
+ * Everything here is done exactly once. The adaptor is the lite (no DOM)
+ * adaptor, the input jax is TeX restricted to `ALLOWED_PACKAGES`, and the
+ * output jax is SVG with a local font cache so that each rendered formula is
+ * self-contained and can stand alone inside a data URI.
+ */
+async function getEngine(): Promise<RenderEngine> {
+  if (engine) {
+    return engine;
+  }
+
+  const adaptor = liteAdaptor();
+  RegisterHTMLHandler(adaptor);
+
+  const tex = new TeX({
+    packages: ALLOWED_PACKAGES.filter((name) => AllPackages.includes(name)),
+    maxMacros: 200,
+    maxBuffer: 32 * 1024,
+    // Do not let MathJax swallow a TeX error into a rendered error box; the
+    // caller wants to know that nothing was produced.
+    formatError: (_jax: unknown, error: unknown): never => {
+      throw error;
+    }
+  });
+  const svg = new SVG({ fontCache: 'local' });
+  const doc = mathjax.document('', { InputJax: tex, OutputJax: svg });
+
+  engine = {
+    convert(latex: string): string {
+      const node: LiteElement = doc.convert(latex, {
+        display: true,
+        em: EM_PX,
+        ex: EX_PX,
+        containerWidth: 640
+      });
+      return adaptor.outerHTML(node);
+    }
+  };
+  return engine;
+}
+
+/**
+ * Remove everything from an SVG that could execute, fetch, or navigate.
+ *
+ * In order: paired active elements, self-closing active elements, `on*` event
+ * handler attributes, any `href`/`xlink:href` that is not a same-document
+ * fragment, and any `url(...)` reference that points off-document.
+ */
+export function sanitizeSvg(svg: string): string {
+  return svg
+    .replace(/<\s*(script|foreignObject|iframe|image)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|foreignObject|iframe|image)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(
+      /(\s(?:xlink:)?href\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+      (
+        _match: string,
+        prefix: string,
+        doubleQuoted: string | undefined,
+        singleQuoted: string | undefined,
+        bare: string | undefined
+      ): string => {
+        const value = doubleQuoted ?? singleQuoted ?? bare ?? '';
+        return value.startsWith('#') && /^#[A-Za-z0-9_.:-]+$/.test(value)
+          ? `${prefix}"${value}"`
+          : '';
+      }
+    )
+    .replace(/url\(\s*['"]?\s*(?:https?:|data:|file:)[^)]*\)/gi, 'none');
+}
+
+/**
+ * Assert that a sanitized SVG really is inert, and throw if it is not.
+ *
+ * {@link sanitizeSvg} is a set of regexes over serialized markup, and regexes
+ * over markup are exactly the kind of defence that fails quietly when the
+ * input takes a shape they did not anticipate. This is the audit *after* the
+ * fact: it does not try to clean anything, it only refuses to emit a document
+ * that still contains something executable. A throw here surfaces in the
+ * extension's log and costs the user a formula; a miss would put an active
+ * SVG into a webview.
+ */
+export function assertInert(svg: string): void {
+  const offences: Array<[RegExp, string]> = [
+    // `use` is deliberately absent: the local font cache emits `<use>` against
+    // same-document `<path>` ids, and that is the mechanism that makes each
+    // formula self-contained. Its href is already fragment-only by the time
+    // this runs, which the external-reference rule below re-checks.
+    [/<\s*(script|foreignObject|iframe|image|set|animate)\b/i, 'active element'],
+    [/\son[a-z]+\s*=/i, 'event handler attribute'],
+    [/javascript\s*:/i, 'javascript: URL'],
+    [/<!\s*ENTITY/i, 'entity declaration'],
+    // Any href that is not a same-document fragment; sanitizeSvg strips these,
+    // so one surviving means a shape it did not match.
+    [/\s(?:xlink:)?href\s*=\s*(?!"#)/i, 'external reference']
+  ];
+  for (const [pattern, what] of offences) {
+    if (pattern.test(svg)) throw new Error(`sanitized svg still contains ${what}`);
+  }
+}
+
+/**
+ * Pull the bare `<svg>...</svg>` out of whatever wrapper markup MathJax
+ * serialized around it.
+ */
+export function unwrapSvg(html: string): string {
+  const start = html.indexOf('<svg');
+  const end = html.lastIndexOf('</svg>');
+  if (start < 0 || end < 0) {
+    throw new Error('renderer produced no svg');
+  }
+  return html.slice(start, end + 6);
+}
+
+/**
+ * Stamp the caller's colour onto the root `<svg>` tag. Anything that is not a
+ * plain 3-to-8 digit hex colour is rejected outright so that nothing can be
+ * smuggled into the tag through this parameter.
+ */
+function injectColor(svg: string, color: string): string {
+  const safe = /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : '#cccccc';
+  return svg.replace('<svg ', `<svg color="${safe}" fill="${safe}" `);
+}
+
+/**
+ * Render one LaTeX string to a `data:image/svg+xml;base64,...` URI.
+ *
+ * @param latex the formula, already emitted by `emit.ts`
+ * @param color a `#rrggbb` (or `#rgb`/`#rrggbbaa`) colour for the glyphs
+ */
+export async function renderToDataUri(latex: string, color: string): Promise<RenderResult> {
+  if (latex.length > 4000) {
+    throw new Error('formula too long');
+  }
+  const active = await getEngine();
+  const started = Date.now();
+  const html = active.convert(latex);
+  if (Date.now() - started > 250) {
+    throw new Error('render exceeded time budget');
+  }
+  let svg = injectColor(sanitizeSvg(unwrapSvg(html)), color);
+  // Rewrite the root tag MathJax produced. Two of its habits break the image
+  // outright once it is a `data:` URI, which Chromium parses as strict XML:
+  //
+  //   - it puts its own `style="vertical-align: ..."` on the tag, so appending
+  //     a second style attribute makes the tag invalid XML and every consumer
+  //     shows a broken-image icon instead of the formula;
+  //   - it sizes the tag in `ex` units, which scale with whatever font the
+  //     host happens to use — but the size cannot simply be dropped, because
+  //     decoration icons (`content: url(...)`) refuse to draw an SVG that has
+  //     no intrinsic size at all.
+  //
+  // So: MathJax's style goes away entirely, and the ex-unit width/height are
+  // re-expressed as absolute pixels using the same ex metric the `convert`
+  // call declared. A width/height in any other form is left untouched — still
+  // valid XML, still an intrinsic size.
+  svg = svg.replace(/<svg\b([^>]*)>/, (_match, attributes: string) => {
+    let rest = attributes;
+    let pixelSize = '';
+    for (const name of ['width', 'height']) {
+      const exAttr = new RegExp(`\\s${name}="([0-9.]+)ex"`, 'i');
+      const found = rest.match(exAttr);
+      if (found) {
+        pixelSize += ` ${name}="${(parseFloat(found[1]) * EX_PX).toFixed(1)}"`;
+        rest = rest.replace(exAttr, '');
+      }
+    }
+    rest = rest.replace(/\sstyle\s*=\s*"[^"]*"/gi, '').replace(/\spreserveAspectRatio="[^"]*"/gi, '');
+    return `<svg${rest}${pixelSize} preserveAspectRatio="xMinYMin meet">`;
+  });
+  if (svg.length > 524288) {
+    throw new Error('rendered output too large');
+  }
+  assertInert(svg);
+  return {
+    dataUri: `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`,
+    bytes: svg.length
+  };
+}

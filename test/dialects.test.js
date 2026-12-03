@@ -1,0 +1,203 @@
+'use strict';
+
+// Per-dialect pipeline tests: source text -> extract -> parse -> emit -> LaTeX.
+//
+// These run against the TypeScript sources through esbuild (see the npm
+// script), not against the built bundle, so a failure points at the dialect
+// table rather than at the packaging.
+//
+// Every case states the LaTeX it expects in full. Asserting "something was
+// produced" would pass for a formula rendered wrongly, which is the failure
+// mode that actually matters here: a wrong table entry still renders, it just
+// renders a lie.
+
+const { dialectFor } = require('../src/dialects/index');
+const { Parser } = require('../src/parser');
+const { toLatex, latexIdent } = require('../src/emit');
+const { extractLineStatements } = require('../src/extract');
+const { DEFAULT_LIMITS } = require('../src/types');
+
+let passed = 0;
+const failures = [];
+
+/** Render `expr` the way the extension would, for `languageId`. */
+function render(languageId, expr) {
+  const dialect = dialectFor(languageId);
+  if (!dialect) throw new Error(`no dialect for ${languageId}`);
+  return toLatex(Parser.parse(expr, dialect, DEFAULT_LIMITS), dialect);
+}
+
+function eq(label, actual, expected) {
+  if (actual === expected) {
+    passed++;
+    console.log(`  ok   ${label}`);
+  } else {
+    failures.push(label);
+    console.log(`  FAIL ${label}\n         got      ${actual}\n         expected ${expected}`);
+  }
+}
+
+/** The whole statement path, as the inline preview drives it. */
+function line(label, languageId, source, expected) {
+  const dialect = dialectFor(languageId);
+  const statements = extractLineStatements(source, DEFAULT_LIMITS);
+  if (statements.length === 0) {
+    failures.push(label);
+    console.log(`  FAIL ${label}\n         no statement extracted from: ${source}`);
+    return;
+  }
+  const s = statements[0];
+  let body;
+  try {
+    body = toLatex(Parser.parse(s.text, dialect, DEFAULT_LIMITS), dialect);
+  } catch (e) {
+    failures.push(label);
+    console.log(`  FAIL ${label}\n         parse error: ${e.message}  (text: ${s.text})`);
+    return;
+  }
+  const full = s.assignedTo ? `${latexIdent(s.assignedTo)} = ${body}` : body;
+  eq(label, full, expected);
+}
+
+/** A parse that must fail, so a non-formula line stays silent. */
+function rejects(label, languageId, expr) {
+  let threw = false;
+  try {
+    render(languageId, expr);
+  } catch {
+    threw = true;
+  }
+  eq(label, threw, true);
+}
+
+console.log('dialects: source -> LaTeX\n');
+
+// ---------------------------------------------------------------- Rust
+console.log('rust');
+eq('rust method sqrt', render('rust', 'x.sqrt()'), '\\sqrt{x}');
+// Multi-character names go through \mathit{}; single characters stay bare.
+eq(
+  'rust method sqrt on a group',
+  render('rust', '(dx * dx + dy * dy).sqrt()'),
+  '\\sqrt{\\mathit{dx} \\cdot \\mathit{dx} + \\mathit{dy} \\cdot \\mathit{dy}}'
+);
+eq('rust powi', render('rust', 'x.powi(2)'), 'x^{2}');
+eq('rust hypot receiver promotion', render('rust', 'x.hypot(y)'), '\\sqrt{x^{2}+y^{2}}');
+eq('rust free function', render('rust', 'f64::sqrt(x)'), '\\sqrt{x}');
+eq('rust consts', render('rust', 'std::f64::consts::PI'), '\\pi');
+eq('rust as cast is transparent', render('rust', 'n as f64'), 'n');
+eq(
+  'rust as inside arithmetic',
+  render('rust', 'total as f64 / count as f64'),
+  '\\frac{\\mathit{total}}{\\mathit{count}}'
+);
+eq('rust reference is transparent', render('rust', '&v'), 'v');
+eq('rust mul_add', render('rust', 'a.mul_add(b, c)'), 'a \\cdot b + c');
+eq('rust ^ stays xor', render('rust', 'a ^ b'), 'a \\oplus b');
+line(
+  'rust let statement',
+  'rust',
+  '    let d = (x * x + y * y).sqrt();',
+  'd = \\sqrt{x \\cdot x + y \\cdot y}'
+);
+
+// ---------------------------------------------------------------- Java
+console.log('java');
+eq('java Math.sqrt', render('java', 'Math.sqrt(x)'), '\\sqrt{x}');
+eq('java Math.pow', render('java', 'Math.pow(x, 2)'), 'x^{2}');
+eq('java Math.PI', render('java', 'Math.PI'), '\\pi');
+eq('java Math.hypot', render('java', 'Math.hypot(a, b)'), '\\sqrt{a^{2}+b^{2}}');
+eq('java StrictMath', render('java', 'StrictMath.log(x)'), '\\ln\\left(x\\right)');
+eq('java floorMod', render('java', 'Math.floorMod(a, b)'), 'a\\bmod b');
+eq('java ^ stays xor', render('java', 'a ^ b'), 'a \\oplus b');
+line(
+  'java assignment',
+  'java',
+  '        double h = Math.sqrt(a * a + b * b);',
+  'h = \\sqrt{a \\cdot a + b \\cdot b}'
+);
+
+// ---------------------------------------------------------------- C#
+console.log('csharp');
+eq('csharp PascalCase Sqrt', render('csharp', 'Math.Sqrt(x)'), '\\sqrt{x}');
+eq('csharp PascalCase Pow', render('csharp', 'Math.Pow(x, 3)'), 'x^{3}');
+eq('csharp MathF', render('csharp', 'MathF.Abs(v)'), '\\left|v\\right|');
+eq('csharp System.Math', render('csharp', 'System.Math.Atan2(y, x)'), '\\operatorname{atan2}\\left(y,\\;x\\right)');
+eq('csharp Math.PI', render('csharp', 'Math.PI'), '\\pi');
+eq('csharp Log with base', render('csharp', 'Math.Log(x, 2)'), '\\log_{2}\\left(x\\right)');
+line(
+  'csharp assignment',
+  'csharp',
+  '            var r = Math.Sqrt(dx * dx + dy * dy);',
+  'r = \\sqrt{\\mathit{dx} \\cdot \\mathit{dx} + \\mathit{dy} \\cdot \\mathit{dy}}'
+);
+
+// ---------------------------------------------------------------- JavaScript
+console.log('javascript');
+eq('js Math.sqrt', render('javascript', 'Math.sqrt(x)'), '\\sqrt{x}');
+eq('js ** is a power', render('javascript', 'x ** 2'), 'x^{2}');
+eq('js ** is right associative', render('javascript', '2 ** 3 ** 2'), '2^{3^{2}}');
+eq('js ^ stays xor', render('javascript', 'a ^ b'), 'a \\oplus b');
+eq('js Math.PI', render('javascript', 'Math.PI'), '\\pi');
+eq('js Math.hypot', render('javascript', 'Math.hypot(a, b)'), '\\sqrt{a^{2}+b^{2}}');
+eq('typescript shares the dialect', render('typescript', 'Math.cbrt(v)'), '\\sqrt[3]{v}');
+line(
+  'js const assignment',
+  'javascript',
+  '  const area = Math.PI * r ** 2;',
+  '\\mathit{area} = \\pi \\cdot r^{2}'
+);
+
+// ---------------------------------------------------------------- HP PPL
+console.log('hpppl');
+eq('hpppl ^ is exponentiation', render('hpppl', 'X^2'), 'X^{2}');
+eq('hpppl ^ is right associative', render('hpppl', '2^3^2'), '2^{3^{2}}');
+eq('hpppl SIN', render('hpppl', 'SIN(X)'), '\\sin\\left(X\\right)');
+eq('hpppl lower case sin', render('hpppl', 'sin(X)'), '\\sin\\left(X\\right)');
+eq('hpppl LN is natural log', render('hpppl', 'LN(X)'), '\\ln\\left(X\\right)');
+eq('hpppl LOG is base ten', render('hpppl', 'LOG(X)'), '\\log_{10}\\left(X\\right)');
+eq('hpppl pi symbol', render('hpppl', 'π'), '\\pi');
+eq('hpppl root symbol', render('hpppl', '√(9)'), '\\sqrt{9}');
+eq('hpppl MOD as a word operator', render('hpppl', 'A MOD B'), 'A \\bmod B');
+eq('hpppl AND as a word operator', render('hpppl', 'A AND B'), 'A \\land B');
+eq('hpppl NOT prefix', render('hpppl', 'NOT A'), '\\lnot A');
+eq('hpppl COMB', render('hpppl', 'COMB(N,K)'), '\\binom{N}{K}');
+line('hpppl := assignment', 'hpppl', '  Y:=π*R^2;', 'Y = \\pi \\cdot R^{2}');
+
+// ------------------------------------------------- regressions in old dialects
+console.log('existing dialects unchanged');
+eq('c ^ still xor', render('c', 'a ^ b'), 'a \\oplus b');
+eq('c sqrt', render('cpp', 'sqrt(x)'), '\\sqrt{x}');
+eq('c log is natural', render('c', 'log(x)'), '\\ln\\left(x\\right)');
+eq('python ** power', render('python', 'x ** 2'), 'x^{2}');
+eq('python log is natural', render('python', 'math.log(x)'), '\\ln\\left(x\\right)');
+
+// ------------------------------------------------- prototype-chain safety
+console.log('prototype safety');
+// A plain `table[key]` would find Object.prototype members here and splice
+// "undefined" into the TeX, in every dialect.
+for (const [lang, name] of [
+  ['c', 'constructor'],
+  ['python', 'toString'],
+  ['rust', 'valueOf'],
+  ['javascript', 'hasOwnProperty']
+]) {
+  const out = render(lang, name);
+  eq(`${lang}: '${name}' is an ordinary identifier`, out.includes('undefined'), false);
+}
+eq(
+  'constructor renders as a name',
+  render('c', 'constructor'),
+  '\\mathit{constructor}'
+);
+// A word operator must not be inherited from the prototype either.
+rejects('rust: toString is not an operator', 'rust', 'a toString b');
+rejects('c: word operators do not exist', 'c', 'a as b');
+
+console.log('');
+if (failures.length) {
+  console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
+  for (const f of failures) console.log(`  - ${f}`);
+  process.exit(1);
+}
+console.log(`dialects: ${passed} passed, 0 failed`);

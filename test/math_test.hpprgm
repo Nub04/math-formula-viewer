@@ -1,0 +1,27 @@
+// Math Formula Viewer - HP Prime (HP PPL) fixture.
+// If nothing renders here, VS Code has not assigned this file the `hpppl`
+// language id - check the language shown in the status bar and see the
+// "HP Prime" section of readme.md.
+
+EXPORT AREA(R)
+BEGIN
+  LOCAL Y;
+  // ^ is exponentiation on an HP Prime, not XOR.
+  Y:=π*R^2;
+  RETURN Y;
+END;
+
+EXPORT HYP(A,B)
+BEGIN
+  RETURN √(A^2+B^2);
+END;
+
+EXPORT DEMO(X,N,K)
+BEGIN
+  LOCAL L1,L2,M,C;
+  L1:=LN(X);        // natural log
+  L2:=LOG(X);       // base 10 on this platform
+  M:=X MOD N;       // word operator
+  C:=COMB(N,K);
+  RETURN L1+L2+M+C;
+END;
