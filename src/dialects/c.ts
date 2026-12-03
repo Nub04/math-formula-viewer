@@ -37,8 +37,8 @@ export const cFunctions: Record<string, FuncSpec> = {
   'sqrt/1': { latex: '\\sqrt{#1}' },
   'cbrt/1': { latex: '\\sqrt[3]{#1}' },
   'rsqrt/1': { latex: '\\frac{1}{\\sqrt{#1}}' },
-  'hypot/2': { latex: '\\sqrt{#1^{2}+#2^{2}}' },
-  'hypot/3': { latex: '\\sqrt{#1^{2}+#2^{2}+#3^{2}}' },
+  'hypot/2': { latex: '\\sqrt{#(1)^{2}+#(2)^{2}}' },
+  'hypot/3': { latex: '\\sqrt{#(1)^{2}+#(2)^{2}+#(3)^{2}}' },
   'pow/2': { latex: '#(1)^{#2}', prec: 60 },
   'exp/1': { latex: 'e^{#1}', prec: 60 },
   'exp2/1': { latex: '2^{#1}', prec: 60 },
@@ -77,7 +77,7 @@ export const cFunctions: Record<string, FuncSpec> = {
   'fmin/2': { latex: '\\min\\left(#1,\\;#2\\right)' },
   'fmax/2': { latex: '\\max\\left(#1,\\;#2\\right)' },
   'fma/3': { latex: '#(1) \\cdot #(2) + #3', prec: 20 },
-  'fdim/2': { latex: '\\max\\left(#1-#2,\\;0\\right)' },
+  'fdim/2': { latex: '\\max\\left(#1-#(2),\\;0\\right)' },
   'copysign/2': { latex: '\\operatorname{sgn}\\left(#2\\right)\\left|#1\\right|' },
   '__fdividef/2': { latex: '\\frac{#1}{#2}' },
   '__sinf/1': { latex: '\\sin\\left(#1\\right)' },
@@ -90,8 +90,8 @@ export const cFunctions: Record<string, FuncSpec> = {
   '__log10f/1': { latex: '\\log_{10}\\left(#1\\right)' },
   '__powf/2': { latex: '#(1)^{#2}', prec: 60 },
   '__saturatef/1': { latex: '\\operatorname{clamp}\\left(#1,\\;0,\\;1\\right)' },
-  'norm3d/3': { latex: '\\sqrt{#1^{2}+#2^{2}+#3^{2}}' },
-  'rnorm3d/3': { latex: '\\frac{1}{\\sqrt{#1^{2}+#2^{2}+#3^{2}}}' }
+  'norm3d/3': { latex: '\\sqrt{#(1)^{2}+#(2)^{2}+#(3)^{2}}' },
+  'rnorm3d/3': { latex: '\\frac{1}{\\sqrt{#(1)^{2}+#(2)^{2}+#(3)^{2}}}' }
 };
 
 /** Prefix operators. `assoc` is meaningless for these, so it is omitted. */

@@ -305,6 +305,19 @@ eq('c a % b == 0', render('c', 'a % b == 0'), 'a \\bmod b = 0');
 eq('c i % n', render('c', 'i % n'), 'i \\bmod n');
 eq('javascript i % n', render('javascript', 'i % n'), 'i \\bmod n');
 
+// ------------------------------------------------- arguments inside templates
+console.log('compound arguments keep their group inside a template');
+eq('python hypot of differences', render('python', 'math.hypot(x - x0, y - y0)'), '\\sqrt{\\left(x - x_{0}\\right)^{2}+\\left(y - y_{0}\\right)^{2}}');
+eq('c hypot of a negation', render('c', 'hypot(-x, y)'), '\\sqrt{\\left(-x\\right)^{2}+y^{2}}');
+eq('c hypot of names', render('c', 'hypot(dx, dy)'), '\\sqrt{\\mathit{dx}^{2}+\\mathit{dy}^{2}}');
+eq('c hypot/3', render('c', 'hypot(a-b, y, z)'), '\\sqrt{\\left(a - b\\right)^{2}+y^{2}+z^{2}}');
+eq('c norm3d', render('c', 'norm3d(a-b, y, z)'), '\\sqrt{\\left(a - b\\right)^{2}+y^{2}+z^{2}}');
+eq('c rnorm3d', render('c', 'rnorm3d(a-b, y, z)'), '\\frac{1}{\\sqrt{\\left(a - b\\right)^{2}+y^{2}+z^{2}}}');
+eq('javascript hypot/4', render('javascript', 'Math.hypot(a+b, c, d, e)'), '\\sqrt{\\left(a + b\\right)^{2}+c^{2}+d^{2}+e^{2}}');
+eq('java hypot', render('java', 'Math.hypot(a+b, c)'), '\\sqrt{\\left(a + b\\right)^{2}+c^{2}}');
+eq('c fdim of a difference', render('c', 'fdim(a, b-c)'), '\\max\\left(a-\\left(b - c\\right),\\;0\\right)');
+eq('rust abs_diff of a difference', render('rust', 'a.abs_diff(b - c)'), '\\left|a-\\left(b - c\\right)\\right|');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

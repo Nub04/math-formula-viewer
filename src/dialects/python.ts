@@ -34,7 +34,7 @@ export const pythonFunctions: Record<string, FuncSpec> = {
   'abs/1': { latex: '\\left|#1\\right|' },
   'sqrt/1': { latex: '\\sqrt{#1}' },
   'cbrt/1': { latex: '\\sqrt[3]{#1}' },
-  'hypot/2': { latex: '\\sqrt{#1^{2}+#2^{2}}' },
+  'hypot/2': { latex: '\\sqrt{#(1)^{2}+#(2)^{2}}' },
   'pow/2': { latex: '#(1)^{#2}', prec: 60 },
   'exp/1': { latex: 'e^{#1}', prec: 60 },
   'exp2/1': { latex: '2^{#1}', prec: 60 },

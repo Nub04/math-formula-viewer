@@ -23,7 +23,7 @@ const jsFunctions: Record<string, FuncSpec> = {
   'fround/1': { latex: '\\operatorname{fround}\\left(#1\\right)' },
   'imul/2': { latex: '#[1] \\cdot #[2]', prec: 30 },
   'clz32/1': { latex: '\\operatorname{clz32}\\left(#1\\right)' },
-  'hypot/4': { latex: '\\sqrt{#1^{2}+#2^{2}+#3^{2}+#4^{2}}' }
+  'hypot/4': { latex: '\\sqrt{#(1)^{2}+#(2)^{2}+#(3)^{2}+#(4)^{2}}' }
 };
 
 /** `**` is the one operator JavaScript adds to the shared brace set. */
