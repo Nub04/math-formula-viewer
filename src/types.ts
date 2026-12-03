@@ -181,6 +181,12 @@ export interface FuncSpec {
   latex: string;
   /** Precedence of the rendered result. Defaults to 100 (atomic) when absent. */
   prec?: number;
+  /**
+   * The template ends in an operand that runs on, as a big operator's does:
+   * `\sum x \cdot 2` reads as the sum of `x \cdot 2`. The result is grouped
+   * wherever a product, a power or a factorial is written after it.
+   */
+  open?: boolean;
 }
 
 /** One entry in a dialect's `constants` table, keyed by identifier. */
@@ -261,6 +267,13 @@ export interface Emitted {
   tex: string;
   /** Effective binding power of `tex`; 100 means atomic. */
   prec: number;
+  /**
+   * Present when `tex` ends in a big operator's operand, which would take in
+   * anything written after it: the same LaTeX with that operator grouped,
+   * for a parent to use in place of `tex` wherever something follows it.
+   * `2 \cdot \sum x` has the open form `2 \cdot \left(\sum x\right)`.
+   */
+  open?: string;
 }
 
 /** The renderer's result for one formula. */

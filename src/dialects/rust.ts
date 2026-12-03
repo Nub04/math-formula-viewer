@@ -47,7 +47,7 @@ const rustFunctions: Record<string, FuncSpec> = {
   'norm/1': { latex: '\\left\\|#1\\right\\|' },
   'dot/2': { latex: '#(1)\\cdot #(2)', prec: 30 },
   'cross/2': { latex: '#(1)\\times #(2)', prec: 30 },
-  'sum/1': { latex: '\\textstyle\\sum #(1)', prec: 25 },
+  'sum/1': { latex: '\\textstyle\\sum #<1>', open: true },
   'abs_diff/2': { latex: '\\left|#1-#<2>\\right|' }
 };
 

@@ -342,8 +342,42 @@ export const termOrParen = (child: Emitted): string =>
     ? paren(child.tex)
     : child.tex;
 
+/** A trailing `#(n)`, `#[n]`, `#<n>` or `#n` placeholder: the template's last child. */
+const TRAILING_PLACEHOLDER = /#(?:\((\d+)\)|\[(\d+)\]|<(\d+)>|(\d))$/;
+
 /**
- * Expand a dialect template against three pre-rendered forms of the children.
+ * The child a template ends with, as its index and the index of its form in
+ * {@link applyTemplate}'s order (raw, paren, prec, term); `undefined` when
+ * text follows the last placeholder.
+ */
+function trailingChild(template: string): { child: number; form: number } | undefined {
+  const m = TRAILING_PLACEHOLDER.exec(template);
+  if (!m) return undefined;
+  const form = m[1] !== undefined ? 1 : m[2] !== undefined ? 2 : m[3] !== undefined ? 3 : 0;
+  return { child: Number(m[form === 0 ? 4 : form]) - 1, form };
+}
+
+/**
+ * The open form of an expansion (see {@link Emitted.open}): when the template
+ * ends with a child placed bare and that child is open, the same expansion
+ * with the child's open form in its place. Undefined otherwise.
+ *
+ * `forms` are the four arrays handed to {@link applyTemplate}, in its order.
+ */
+function openForm(template: string, children: Emitted[], forms: string[][]): string | undefined {
+  const tail = trailingChild(template);
+  if (!tail) return undefined;
+  const child = children[tail.child];
+  if (child?.open === undefined || forms[tail.form][tail.child] !== child.tex) return undefined;
+  const open = child.open;
+  const [raw, parened, prec, term] = forms.map(form =>
+    form.map((text, j) => (j === tail.child && text === child.tex ? open : text))
+  );
+  return applyTemplate(template, raw, parened, prec, term);
+}
+
+/**
+ * Expand a dialect template against four pre-rendered forms of the children.
  *
  * The template is walked once, left to right, and dispatches on the two
  * characters after a `#`:
@@ -444,9 +478,11 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       const byPrec = arg.prec < spec.prec ? paren(arg.tex) : arg.tex;
       // A sign in front of a literal never needs a group, scientific or not.
       const guarded = node.arg.t === 'num' ? arg.tex : atomOrParen(arg);
+      const forms = [[arg.tex], [guarded], [byPrec], [termOrParen(arg)]];
       return {
-        tex: applyTemplate(spec.latex, [arg.tex], [guarded], [byPrec], [termOrParen(arg)]),
-        prec: spec.prec
+        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3]),
+        prec: spec.prec,
+        open: openForm(spec.latex, [arg], forms)
       };
     }
 
@@ -467,18 +503,24 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // precedence before it can go unparenthesized.
       const leftFloor = spec.assoc === 'left' ? spec.prec : spec.prec + 1;
       const rightFloor = spec.assoc === 'left' ? spec.prec + 1 : spec.prec;
-      const leftByPrec = left.prec < leftFloor ? paren(left.tex) : left.tex;
+      // An operator that binds tighter than `+` and `-` would be read into an
+      // open left operand's big operator, so that operand takes its open form.
+      // A `+` or `-` after a sum ends it, as convention reads it.
+      const leftBare = left.open !== undefined && spec.prec > ADDITIVE ? left.open : left.tex;
+      const unlessBare = (text: string): string => (text === left.tex ? leftBare : text);
+      const leftByPrec = left.prec < leftFloor ? paren(left.tex) : leftBare;
       const rightByPrec = right.prec < rightFloor ? paren(right.tex) : right.tex;
+      const forms = [
+        [left.tex, right.tex],
+        [unlessBare(atomOrParen(left)), atomOrParen(right)],
+        [leftByPrec, rightByPrec],
+        [unlessBare(termOrParen(left)), termOrParen(right)]
+      ];
 
       return {
-        tex: applyTemplate(
-          spec.latex,
-          [left.tex, right.tex],
-          [atomOrParen(left), atomOrParen(right)],
-          [leftByPrec, rightByPrec],
-          [termOrParen(left), termOrParen(right)]
-        ),
-        prec: spec.bindsAs ?? spec.prec
+        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3]),
+        prec: spec.bindsAs ?? spec.prec,
+        open: openForm(spec.latex, [left, right], forms)
       };
     }
 
@@ -523,11 +565,20 @@ export function emitCall(
   args: Emitted[]
 ): Emitted {
   if (resolved) {
+    const { latex } = resolved.spec;
+    const last = trailingChild(latex)?.child;
     const raw = args.map(arg => arg.tex);
-    const guarded = args.map(atomOrParen);
+    // An argument that must be atomic (`#(n)`: a power's base, a factorial's
+    // operand) takes its open form when the template writes something after it.
+    const guarded = args.map((arg, i) =>
+      arg.prec < 100 ? paren(arg.tex) : i !== last && arg.open !== undefined ? arg.open : arg.tex
+    );
+    const forms = [raw, guarded, guarded, args.map(termOrParen)];
+    const tex = applyTemplate(latex, forms[0], forms[1], forms[2], forms[3]);
     return {
-      tex: applyTemplate(resolved.spec.latex, raw, guarded, guarded, args.map(termOrParen)),
-      prec: resolved.spec.prec ?? 100
+      tex,
+      prec: resolved.spec.prec ?? 100,
+      open: resolved.spec.open ? paren(tex) : openForm(latex, args, forms)
     };
   }
 

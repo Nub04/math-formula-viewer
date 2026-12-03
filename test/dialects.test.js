@@ -339,10 +339,32 @@ eq('rust abs_diff of a negation', render('rust', 'a.abs_diff(-b)'), '\\left|a-\\
 
 eq('python sum of a sum', render('python', 'np.sum(a + b)'), '\\textstyle\\sum \\left(a + b\\right)');
 eq('python sum of a name', render('python', 'np.sum(x)'), '\\textstyle\\sum x');
-// A big operator takes everything after it: the product needs the group.
+// A big operator takes in a product, a power or a factorial written after
+// it, so the sum is grouped before one. A sum or a difference after it ends
+// it, and a factor or a sign in front of it needs no group.
 eq('rust sum times two', render('rust', 'v.sum() * 2'), '\\left(\\textstyle\\sum v\\right) \\cdot 2');
 eq('python sum plus one', render('python', 'sum(x) + 1'), '\\textstyle\\sum x + 1');
 eq('hpppl PRODUCT of a sum', render('hpppl', 'PRODUCT(A + B)'), '\\textstyle\\prod \\left(A + B\\right)');
+eq('python sum of a product', render('python', 'np.sum(a * b)'), '\\textstyle\\sum a \\cdot b');
+eq('python sum of a power', render('python', 'np.sum(x**2)'), '\\textstyle\\sum x^{2}');
+eq('python sum of a fraction', render('python', 'np.sum(a / b)'), '\\textstyle\\sum \\frac{a}{b}');
+eq('python sum of a negation', render('python', 'np.sum(-x)'), '\\textstyle\\sum \\left(-x\\right)');
+eq('python two times a sum', render('python', '2 * np.sum(x)'), '2 \\cdot \\textstyle\\sum x');
+eq('hpppl two times SUM', render('hpppl', '2 * SUM(A)'), '2 \\cdot \\textstyle\\sum A');
+eq('python negated sum', render('python', '-np.sum(x)'), '-\\textstyle\\sum x');
+eq('python sum over n', render('python', 'np.sum(x) / n'), '\\frac{\\textstyle\\sum x}{n}');
+eq('python sum squared', render('python', 'sum(x)**2'), '\\left(\\textstyle\\sum x\\right)^{2}');
+eq('hpppl SUM squared', render('hpppl', 'SUM(A)^2'), '\\left(\\textstyle\\sum A\\right)^{2}');
+eq('rust sum powi', render('rust', 'v.sum().powi(2)'), '\\left(\\textstyle\\sum v\\right)^{2}');
+eq('python factorial of a sum', render('python', 'math.factorial(sum(x))'), '\\left(\\textstyle\\sum x\\right)!');
+eq('python sum times sum', render('python', 'sum(x) * sum(y)'), '\\left(\\textstyle\\sum x\\right) \\cdot \\textstyle\\sum y');
+// The sum stays open at the end of a product or after a sign, so a factor
+// written after that still needs the sum grouped.
+eq('python two times sum times three', render('python', '2 * sum(x) * 3'), '2 \\cdot \\left(\\textstyle\\sum x\\right) \\cdot 3');
+eq('python negated sum times y', render('python', '-sum(x) * y'), '-\\left(\\textstyle\\sum x\\right) \\cdot y');
+eq('python a times sum times sum', render('python', 'a * sum(x) * sum(y)'), 'a \\cdot \\left(\\textstyle\\sum x\\right) \\cdot \\textstyle\\sum y');
+eq('python sum mod n', render('python', 'sum(x) % n'), '\\left(\\textstyle\\sum x\\right) \\bmod n');
+eq('python double sum', render('python', 'sum(sum(x))'), '\\textstyle\\sum \\textstyle\\sum x');
 
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');

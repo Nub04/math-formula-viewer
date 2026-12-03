@@ -69,7 +69,7 @@ export const pythonFunctions: Record<string, FuncSpec> = {
   'fmod/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'min/2': { latex: '\\min\\left(#1,\\;#2\\right)' },
   'max/2': { latex: '\\max\\left(#1,\\;#2\\right)' },
-  'sum/1': { latex: '\\textstyle\\sum #(1)', prec: 25 },
+  'sum/1': { latex: '\\textstyle\\sum #<1>', open: true },
   'mean/1': { latex: '\\overline{#1}' },
   'dot/2': { latex: '#(1)\\cdot #(2)', prec: 30 },
   'cross/2': { latex: '#(1)\\times #(2)', prec: 30 },

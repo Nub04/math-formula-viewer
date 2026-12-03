@@ -80,7 +80,11 @@ const CASES: Array<[string, string, Expect]> = [
   ['rust', 'let f = (x as f64) / (n as f64);', 'math'],
   // a subtracted argument is grouped only where subtraction needs it
   ['c', 'double d = fdim(a, b * c) + fdim(a, -b) + fdim(a, b / c);', 'math'],
-  ['rust', 'let d = a.abs_diff(b * c) + a.abs_diff(b - c);', 'math']
+  ['rust', 'let d = a.abs_diff(b * c) + a.abs_diff(b - c);', 'math'],
+  // a big operator is grouped only where what follows would be read into it
+  ['python', 'y = 2 * np.sum(x) - np.sum(a * b) + sum(x)**2', 'math'],
+  ['python', 'y = -sum(x) * sum(y) * 3', 'math'],
+  ['hpppl', 'Y:=2*SUM(A)+PRODUCT(A+B)^2;', 'math']
 ];
 
 interface Rendered {
