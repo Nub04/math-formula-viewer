@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import { dialectFor } from '../../src/dialects/index';
 import {
+  classifyRegion,
   extractLineStatements,
   extractStatement,
   scanLine,
@@ -119,4 +120,29 @@ test('line scanners handle a 5 MB line in one pass', () => {
   const parts = splitLineComment(huge, c, false);
   assert.equal(parts.comment, ' tail');
   assert.equal(scanLine(huge, huge.length, c, false).region, 'comment');
+});
+
+test('python: lines inside a multi-line docstring are not code', () => {
+  const lines = ['def f(a, b, c):', '    """Return the scaled sum.', '', '    y = a*b + c', '    """', '    y = a*b + c'];
+  const region = (line: number, column: number) => classifyRegion(lines, line, column, python);
+  assert.equal(region(3, 10), 'comment');
+  assert.equal(region(5, 10), 'code');
+  const single = ["x = '''", 'z = p*q', "'''", 'w = p*q'];
+  assert.equal(classifyRegion(single, 1, 4, python), 'comment');
+  assert.equal(classifyRegion(single, 3, 4, python), 'code');
+});
+
+test('python: one-line triple-quoted strings and ordinary strings are unchanged', () => {
+  assert.deepEqual(splitLineComment('s = """doc""" + t', python, false), {
+    code: 's =   + t',
+    comment: 'doc',
+    commentAt: 7,
+    endsInBlock: false
+  });
+  // As in C, a trailing line comment becomes the line's comment half.
+  assert.equal(splitLineComment('s = """doc""" + t  # note', python, false).comment, ' note');
+  assert.equal(scanLine('s = "a" + \'b\'; y = 1', 20, python, false).region, 'code');
+  assert.equal(scanLine('s = """', 7, python, false).inBlock, true);
+  assert.equal(scanLine('t = ""', 6, python, false).inBlock, false);
+  assert.equal(scanLine('u = "\'\'\'"', 9, python, false).inBlock, false);
 });
