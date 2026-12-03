@@ -48,7 +48,7 @@ const rustFunctions: Record<string, FuncSpec> = {
   'dot/2': { latex: '#(1)\\cdot #(2)', prec: 30 },
   'cross/2': { latex: '#(1)\\times #(2)', prec: 30 },
   'sum/1': { latex: '\\textstyle\\sum #(1)', prec: 25 },
-  'abs_diff/2': { latex: '\\left|#1-#(2)\\right|' }
+  'abs_diff/2': { latex: '\\left|#1-#<2>\\right|' }
 };
 
 /** `&` and `*` join the shared set as transparent prefixes. */

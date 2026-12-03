@@ -328,6 +328,20 @@ export const paren = (tex: string): string => `\\left(${tex}\\right)`;
 /** A child's LaTeX, parenthesized unless it is atomic (`prec === 100`). */
 export const atomOrParen = (child: Emitted): string => (child.prec < 100 ? paren(child.tex) : child.tex);
 
+/** The precedence of `+` and `-`, the same in every dialect. */
+const ADDITIVE = 20;
+
+/**
+ * A child's LaTeX as the operand after a minus sign needs it: parenthesized
+ * when it binds no tighter than `+` and `-` (a sum, a difference, a modulo, a
+ * comparison) or when it opens with a sign of its own, so `a-(b-c)` and
+ * `a-(-b)` keep their group while `a-b \cdot c` and `a-\frac{b}{c}` need none.
+ */
+export const termOrParen = (child: Emitted): string =>
+  child.prec <= ADDITIVE || child.tex.startsWith('-') || child.tex.startsWith('+')
+    ? paren(child.tex)
+    : child.tex;
+
 /**
  * Expand a dialect template against three pre-rendered forms of the children.
  *
@@ -337,6 +351,8 @@ export const atomOrParen = (child: Emitted): string => (child.prec < 100 ? paren
  *  - `#(n)` takes from `paren`: the child parenthesized unless atomic;
  *  - `#[n]` takes from `prec`: the child parenthesized by the ordinary
  *    precedence rule the caller already applied;
+ *  - `#<n>` takes from `term`: the child parenthesized only where a term
+ *    after a minus sign would need it (see {@link termOrParen});
  *  - `#n`   takes from `raw`: the template supplies its own grouping.
  *
  * An index that names a child which was not supplied expands to the empty
@@ -346,7 +362,8 @@ export function applyTemplate(
   template: string,
   raw: string[],
   paren: string[],
-  prec: string[]
+  prec: string[],
+  term: string[]
 ): string {
   let out = '';
   for (let i = 0; i < template.length; i++) {
@@ -362,6 +379,10 @@ export function applyTemplate(
     } else if (marker === '[') {
       const close = template.indexOf(']', i);
       out += prec[Number(template.slice(i + 2, close)) - 1] ?? '';
+      i = close;
+    } else if (marker === '<') {
+      const close = template.indexOf('>', i);
+      out += term[Number(template.slice(i + 2, close)) - 1] ?? '';
       i = close;
     } else {
       out += raw[Number(marker) - 1] ?? '';
@@ -424,7 +445,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // A sign in front of a literal never needs a group, scientific or not.
       const guarded = node.arg.t === 'num' ? arg.tex : atomOrParen(arg);
       return {
-        tex: applyTemplate(spec.latex, [arg.tex], [guarded], [byPrec]),
+        tex: applyTemplate(spec.latex, [arg.tex], [guarded], [byPrec], [termOrParen(arg)]),
         prec: spec.prec
       };
     }
@@ -454,7 +475,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
           spec.latex,
           [left.tex, right.tex],
           [atomOrParen(left), atomOrParen(right)],
-          [leftByPrec, rightByPrec]
+          [leftByPrec, rightByPrec],
+          [termOrParen(left), termOrParen(right)]
         ),
         prec: spec.bindsAs ?? spec.prec
       };
@@ -504,7 +526,7 @@ export function emitCall(
     const raw = args.map(arg => arg.tex);
     const guarded = args.map(atomOrParen);
     return {
-      tex: applyTemplate(resolved.spec.latex, raw, guarded, guarded),
+      tex: applyTemplate(resolved.spec.latex, raw, guarded, guarded, args.map(termOrParen)),
       prec: resolved.spec.prec ?? 100
     };
   }

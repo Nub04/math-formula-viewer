@@ -158,7 +158,10 @@ export interface OpSpec {
   prec: number;
   /** Associativity; infix entries only. */
   assoc?: 'left' | 'right';
-  /** LaTeX template. `#1`/`#2` raw, `#(n)` atomic-guarded, `#[n]` precedence-guarded. */
+  /**
+   * LaTeX template. `#1`/`#2` raw, `#(n)` atomic-guarded, `#[n]`
+   * precedence-guarded, `#<n>` guarded as a term after a minus sign.
+   */
   latex: string;
   /**
    * Precedence the rendered LaTeX binds at, when that differs from `prec`.

@@ -13,6 +13,8 @@
  *   `#n`    raw child; the template itself supplies whatever grouping it needs
  *   `#(n)`  child parenthesized unless it is atomic
  *   `#[n]`  child parenthesized by the ordinary precedence rule
+ *   `#<n>`  child parenthesized only as a term after a minus sign needs:
+ *           when it is a sum, a difference or a signed term
  */
 
 import type { ConstSpec, FuncSpec, OpSpec } from '../types';

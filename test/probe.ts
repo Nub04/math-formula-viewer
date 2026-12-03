@@ -77,7 +77,10 @@ const CASES: Array<[string, string, Expect]> = [
   // borrows and casts are parse aids, never evidence of mathematics
   ['rust', 'let back = crate::isosig::to_isosig(&mine);', 'noise'],
   ['rust', 'let c = my_nbrs.difference(&theirs).count();', 'noise'],
-  ['rust', 'let f = (x as f64) / (n as f64);', 'math']
+  ['rust', 'let f = (x as f64) / (n as f64);', 'math'],
+  // a subtracted argument is grouped only where subtraction needs it
+  ['c', 'double d = fdim(a, b * c) + fdim(a, -b) + fdim(a, b / c);', 'math'],
+  ['rust', 'let d = a.abs_diff(b * c) + a.abs_diff(b - c);', 'math']
 ];
 
 interface Rendered {

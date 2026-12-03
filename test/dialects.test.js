@@ -325,6 +325,17 @@ eq('javascript hypot/4', render('javascript', 'Math.hypot(a+b, c, d, e)'), '\\sq
 eq('java hypot', render('java', 'Math.hypot(a+b, c)'), '\\sqrt{\\left(a + b\\right)^{2}+c^{2}}');
 eq('c fdim of a difference', render('c', 'fdim(a, b-c)'), '\\max\\left(a-\\left(b - c\\right),\\;0\\right)');
 eq('rust abs_diff of a difference', render('rust', 'a.abs_diff(b - c)'), '\\left|a-\\left(b - c\\right)\\right|');
+// Only what subtraction itself needs: a sum, a difference, a modulo or a
+// signed term. A product, a fraction or a power after the minus is already
+// read as one term.
+eq('c fdim of a product', render('c', 'fdim(a, b*c)'), '\\max\\left(a-b \\cdot c,\\;0\\right)');
+eq('c fdim of a fraction', render('c', 'fdim(a, b/c)'), '\\max\\left(a-\\frac{b}{c},\\;0\\right)');
+eq('c fdim of a power', render('c', 'fdim(a, pow(b, 2))'), '\\max\\left(a-b^{2},\\;0\\right)');
+eq('rust abs_diff of a product', render('rust', 'a.abs_diff(b * c)'), '\\left|a-b \\cdot c\\right|');
+eq('c fdim of a negation', render('c', 'fdim(a, -b)'), '\\max\\left(a-\\left(-b\\right),\\;0\\right)');
+eq('c fdim of a signed product', render('c', 'fdim(a, -b*c)'), '\\max\\left(a-\\left(-b \\cdot c\\right),\\;0\\right)');
+eq('c fdim of a modulo', render('c', 'fdim(a, b % c)'), '\\max\\left(a-\\left(b \\bmod c\\right),\\;0\\right)');
+eq('rust abs_diff of a negation', render('rust', 'a.abs_diff(-b)'), '\\left|a-\\left(-b\\right)\\right|');
 
 eq('python sum of a sum', render('python', 'np.sum(a + b)'), '\\textstyle\\sum \\left(a + b\\right)');
 eq('python sum of a name', render('python', 'np.sum(x)'), '\\textstyle\\sum x');

@@ -9,6 +9,8 @@
  *   `#n`    raw child; the template itself supplies whatever grouping it needs
  *   `#(n)`  child parenthesized unless it is atomic
  *   `#[n]`  child parenthesized by the ordinary precedence rule
+ *   `#<n>`  child parenthesized only as a term after a minus sign needs:
+ *           when it is a sum, a difference or a signed term
  *
  * Deliberate, do not "correct":
  *   - `^` is bitwise XOR in C, so it maps to `\oplus`, never to exponentiation.
@@ -77,7 +79,7 @@ export const cFunctions: Record<string, FuncSpec> = {
   'fmin/2': { latex: '\\min\\left(#1,\\;#2\\right)' },
   'fmax/2': { latex: '\\max\\left(#1,\\;#2\\right)' },
   'fma/3': { latex: '#(1) \\cdot #(2) + #3', prec: 20 },
-  'fdim/2': { latex: '\\max\\left(#1-#(2),\\;0\\right)' },
+  'fdim/2': { latex: '\\max\\left(#1-#<2>,\\;0\\right)' },
   'copysign/2': { latex: '\\operatorname{sgn}\\left(#2\\right)\\left|#1\\right|' },
   '__fdividef/2': { latex: '\\frac{#1}{#2}' },
   '__sinf/1': { latex: '\\sin\\left(#1\\right)' },
