@@ -379,6 +379,16 @@ eq('python negated sum times y', render('python', '-sum(x) * y'), '-\\left(\\tex
 eq('python a times sum times sum', render('python', 'a * sum(x) * sum(y)'), 'a \\cdot \\left(\\textstyle\\sum x\\right) \\cdot \\textstyle\\sum y');
 eq('python sum mod n', render('python', 'sum(x) % n'), '\\left(\\textstyle\\sum x\\right) \\bmod n');
 eq('python double sum', render('python', 'sum(sum(x))'), '\\textstyle\\sum \\textstyle\\sum x');
+// A subscript after a sum is read into it too: `\sum x_{0}` sums x_0.
+eq('python sum indexed', render('python', 'sum(x)[0]'), '\\left(\\textstyle\\sum x\\right)_{0}');
+eq('python sum indexed times two', render('python', 'sum(x)[i] * 2'), '\\left(\\textstyle\\sum x\\right)_{i} \\cdot 2');
+eq('python np.sum indexed', render('python', 'np.sum(x)[0]'), '\\left(\\textstyle\\sum x\\right)_{0}');
+eq('python sum indexed twice', render('python', 'sum(x)[0][1]'), '{\\left(\\textstyle\\sum x\\right)_{0}}_{1}');
+eq('rust sum indexed', render('rust', 'v.sum()[0]'), '\\left(\\textstyle\\sum v\\right)_{0}');
+eq('hpppl SUM indexed', render('hpppl', 'SUM(A)[1]'), '\\left(\\textstyle\\sum A\\right)_{1}');
+eq('hpppl PRODUCT indexed', render('hpppl', 'PRODUCT(A)[1]'), '\\left(\\textstyle\\prod A\\right)_{1}');
+eq('python transpose of a sum', render('python', 'np.transpose(sum(x))'), '\\left(\\textstyle\\sum x\\right)^{\\mathsf{T}}');
+eq('python negated sum indexed', render('python', '(-sum(x))[0]'), '\\left(-\\textstyle\\sum x\\right)_{0}');
 
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');

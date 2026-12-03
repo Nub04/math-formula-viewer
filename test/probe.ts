@@ -85,6 +85,9 @@ const CASES: Array<[string, string, Expect]> = [
   ['python', 'y = 2 * np.sum(x) - np.sum(a * b) + sum(x)**2', 'math'],
   ['python', 'y = -sum(x) * sum(y) * 3', 'math'],
   ['hpppl', 'Y:=2*SUM(A)+PRODUCT(A+B)^2;', 'math'],
+  ['python', 'y = sum(x)[i] * 2 + np.sum(x)[0][1] + np.transpose(sum(x))', 'math'],
+  ['rust', 'let y = v.sum()[0];', 'math'],
+  ['hpppl', 'Y:=SUM(A)[1]*PRODUCT(A)[2];', 'math'],
   // a fraction or a power beside a modulo needs no group
   ['c', 'int r = a / b % c + a % pow(b, 2) + a * b % c;', 'math'],
   ['python', 'r = a // b % c + a % b**2 - (a % b) * c', 'math'],

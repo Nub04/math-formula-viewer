@@ -485,8 +485,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // A base that already carries a subscript has to be braced before it can
       // take another: `B_{64}` indexed again is `B_{64}_{i}`, which is not
       // ugly LaTeX but illegal LaTeX ("double subscript"), and MathJax refuses
-      // the whole formula. Same for a chained `a[i][j]`.
-      const base = atomOrParen(target);
+      // the whole formula. Same for a chained `a[i][j]`. An open big operator
+      // is grouped first, or its subscript reads as the operand's:
+      // `\sum x_{0}` sums `x_{0}`.
+      const base = target.prec < 100 ? paren(target.tex) : (target.open ?? target.tex);
       return { tex: `${base.includes('_') ? `{${base}}` : base}_{${subscript}}`, prec: 100 };
     }
 
