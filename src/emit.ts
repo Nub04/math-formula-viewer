@@ -62,6 +62,70 @@ export const GREEK_LETTERS = new Set<string>([
 ]);
 
 /**
+ * The non-ASCII letters a dialect can admit into an identifier (HP PPL's
+ * `identExtra`), each with the fixed LaTeX it stands for. Anything else
+ * outside ASCII is still deleted by {@link latexIdent}.
+ */
+const SYMBOL_LETTERS: ReadonlyMap<string, string> = new Map([
+  ['α', '\\alpha'],
+  ['β', '\\beta'],
+  ['γ', '\\gamma'],
+  ['Δ', '\\Delta'],
+  ['θ', '\\theta'],
+  ['μ', '\\mu'],
+  ['π', '\\pi'],
+  ['σ', '\\sigma'],
+  ['∞', '\\infty'],
+  ['√', '\\surd']
+]);
+
+/** True when `name` contains a character from {@link SYMBOL_LETTERS}. */
+function hasSymbol(name: string): boolean {
+  for (let i = 0; i < name.length; i++) {
+    if (name.charCodeAt(i) >= 128 && SYMBOL_LETTERS.has(name[i])) return true;
+  }
+  return false;
+}
+
+/**
+ * {@link latexIdent} for a name that mixes symbols and ASCII, such as HP
+ * PPL's `Δx` or `θ1`. Deleting the symbol, as the ASCII filter would, turns
+ * `θ1 + 1` into `1 + 1`.
+ *
+ * Each symbol becomes its fixed command; every run between symbols goes
+ * through {@link latexIdent} and its filter as usual. A run of digits, or a
+ * run behind `_`, straight after a symbol is its subscript (`θ1` is
+ * `\theta_{1}`, `σ_x` is `\sigma_{x}`), as `x1` and `a_b` are for ASCII.
+ */
+function latexSymbolIdent(name: string): string {
+  const parts: string[] = [];
+  let afterSymbol = false;
+  let i = 0;
+  while (i < name.length) {
+    const symbol = SYMBOL_LETTERS.get(name[i]);
+    if (symbol) {
+      parts.push(symbol);
+      afterSymbol = true;
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < name.length && !SYMBOL_LETTERS.has(name[j])) j++;
+    const run = name.slice(i, j);
+    i = j;
+    const sub = run.startsWith('_') ? run.slice(1) : /^[0-9]+$/.test(run) ? run : undefined;
+    if (afterSymbol && sub) {
+      parts[parts.length - 1] += `_{${latexIdent(sub)}}`;
+    } else {
+      const tex = latexIdent(run);
+      if (tex !== '\\square') parts.push(tex);
+    }
+    afterSymbol = false;
+  }
+  return parts.join(' ') || '\\square';
+}
+
+/**
  * Render an identifier as LaTeX.
  *
  * The first thing this does - before any structural decision - is delete
@@ -75,6 +139,7 @@ export const GREEK_LETTERS = new Set<string>([
  * character is emitted bare, and anything longer is wrapped in `\mathit{}`.
  */
 export function latexIdent(name: string): string {
+  if (hasSymbol(name)) return latexSymbolIdent(name);
   const cleaned = name.replace(/[^A-Za-z0-9_]/g, '');
   if (!cleaned) return '\\square';
 

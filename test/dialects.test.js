@@ -183,6 +183,14 @@ eq('hpppl AND as a word operator', render('hpppl', 'A AND B'), 'A \\land B');
 eq('hpppl NOT prefix', render('hpppl', 'NOT A'), '\\lnot A');
 eq('hpppl COMB', render('hpppl', 'COMB(N,K)'), '\\binom{N}{K}');
 line('hpppl := assignment', 'hpppl', '  Y:=π*R^2;', 'Y = \\pi \\cdot R^{2}');
+// Symbols inside a longer name are kept, not silently deleted.
+eq('hpppl θ1 keeps its theta', render('hpppl', 'θ1 + 1'), '\\theta_{1} + 1');
+eq('hpppl Δx/Δt keeps its deltas', render('hpppl', 'Δx/Δt'), '\\frac{\\Delta x}{\\Delta t}');
+eq('hpppl σ_x', render('hpppl', 'σ_x'), '\\sigma_{x}');
+eq('hpppl πr', render('hpppl', '2*πr'), '2 \\cdot \\pi r');
+eq('hpppl xμ', render('hpppl', 'xμ'), 'x \\mu');
+eq('hpppl √x keeps its radical sign', render('hpppl', '√x'), '\\surd x');
+line('hpppl assigned Greek name', 'hpppl', '  Δv:=a*Δt;', '\\Delta v = a \\cdot \\Delta t');
 
 // ---------------------------------------------------------------- Python
 console.log('python');

@@ -40,6 +40,7 @@ const CASES: Array<[string, string, Expect]> = [
   ['python', 'z = a[i][j] + 1', 'math'],
   ['c', 'double x1_new = x1_old + dx1_dt * h;', 'math'],
   ['python', 'v2_rel = v2_abs - u1_x', 'math'],
+  ['hpppl', 'Δv:=a*Δt + θ1 + σ_x + √x;', 'math'],
   // --- numeric literals must not be mangled ---
   ['rust', 'let x = 1.0f64 + 2.5f32;', 'math'],
   ['rust', 'let n = 1_000_000 * 2;', 'math'],

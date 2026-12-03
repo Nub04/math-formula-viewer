@@ -402,6 +402,14 @@ export interface StatementExtraction {
   assignedTo?: string;
 }
 
+/**
+ * A character of an assigned name. Wider than {@link isWordCode}: HP PPL names
+ * such as `Δv` carry symbols, and cutting the name at the symbol labelled the
+ * formula `v`. The name only ever reaches `latexIdent`, which renders the
+ * symbols it knows and deletes everything else outside ASCII.
+ */
+const isNameCode = (c: number): boolean => c >= 128 || isWordCode(c);
+
 /** Operator characters that make a neighbouring `=` part of a longer operator. */
 const COMPOUND_LEAD = new Set(['=', '!', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^']);
 
@@ -585,9 +593,9 @@ function statementInSegment(
     // Python), and the name is the last identifier before *that* instead.
     let e = opensBlock(line, segStart, eq) ? -1 : annotationColon(line, segStart, eq);
     if (e < 0) e = eq;
-    while (e > segStart && !isWordCode(line.charCodeAt(e - 1))) e--;
+    while (e > segStart && !isNameCode(line.charCodeAt(e - 1))) e--;
     let s = e;
-    while (s > segStart && isWordCode(line.charCodeAt(s - 1))) s--;
+    while (s > segStart && isNameCode(line.charCodeAt(s - 1))) s--;
     if (e > s) assignedTo = line.slice(s, e);
     exprStart = eq + 1;
   }
