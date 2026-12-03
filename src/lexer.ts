@@ -13,6 +13,21 @@
 
 import { DEFAULT_LIMITS, Limits, Token } from './types';
 
+/**
+ * An Error for input the lexer or parser rejects. Most lines are not
+ * expressions, so these are thrown and caught all the time; only the message
+ * is ever read, so no stack trace is captured for them.
+ */
+export function syntaxError(message: string): Error {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 0;
+  try {
+    return new Error(message);
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
+}
+
 /** True for the ASCII decimal digits. */
 export const isDigit = (ch: string): boolean => ch >= '0' && ch <= '9';
 
@@ -77,9 +92,31 @@ export const NUMERIC_SUFFIXES: readonly string[] = [
   'm'
 ];
 
+/**
+ * Lists bucketed by the char code of their first character, list order kept
+ * inside each bucket. Only entries that start with that character can match,
+ * so the first match in a bucket is the first match in the whole list.
+ */
+function byLead(list: readonly string[]): { ascii: (readonly string[])[]; other: readonly string[] } {
+  const ascii: string[][] = [];
+  for (let c = 0; c < 128; c++) ascii.push([]);
+  const other: string[] = [];
+  for (const item of list) {
+    const c = item.charCodeAt(0);
+    if (c < 128) ascii[c].push(item);
+    else other.push(item);
+  }
+  return { ascii, other };
+}
+
+const SUFFIXES_BY_LEAD = byLead(NUMERIC_SUFFIXES);
+
 /** Longest numeric suffix at `index`, or `''` when there is none. */
 export function numericSuffixAt(input: string, index: number): string {
-  for (const suffix of NUMERIC_SUFFIXES) {
+  const c = input.charCodeAt(index);
+  // NaN (index out of range) keeps the full list, so odd indexes behave as before.
+  const candidates = c < 128 ? SUFFIXES_BY_LEAD.ascii[c] : c >= 128 ? SUFFIXES_BY_LEAD.other : NUMERIC_SUFFIXES;
+  for (const suffix of candidates) {
     if (!input.startsWith(suffix, index)) continue;
     // A suffix must end the literal; `1.0f64x` is an identifier collision, not
     // a suffixed number, and `2.0forward` must not lex as `2.0f` + `orward`.
@@ -167,6 +204,32 @@ export const PUNCTUATION: ReadonlySet<string> = new Set([
   ';'
 ]);
 
+const OPERATORS_BY_LEAD = byLead(OPERATORS);
+
+// Character classes for ASCII, one bit each.
+const C_DIGIT = 1;
+const C_IDENT_START = 2;
+const C_SPACE = 4;
+const C_PUNCT = 8;
+
+const CHAR_CLASS = (() => {
+  const table = new Uint8Array(128);
+  for (let c = 0; c < 128; c++) {
+    const ch = String.fromCharCode(c);
+    if (isDigit(ch)) table[c] |= C_DIGIT;
+    if (isIdentStart(ch)) table[c] |= C_IDENT_START;
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') table[c] |= C_SPACE;
+    if (PUNCTUATION.has(ch)) table[c] |= C_PUNCT;
+  }
+  return table;
+})();
+
+/** Class bits of char code `c`; 0 for non-ASCII and for NaN past the end. */
+const classOf = (c: number): number => (c < 128 ? CHAR_CLASS[c] : 0);
+
+/** True when char code `c` is an ASCII digit. NaN (past the end) is not. */
+const isDigitCode = (c: number): boolean => c >= 48 && c <= 57;
+
 /**
  * Turn `input` into a flat token list terminated by a single `eof` token.
  *
@@ -182,34 +245,35 @@ export function tokenize(
   limits: Limits = DEFAULT_LIMITS,
   identExtra = ''
 ): Token[] {
-  if (input.length > limits.maxChars) throw new Error('input too long');
+  if (input.length > limits.maxChars) throw syntaxError('input too long');
 
-  const extra = (ch: string): boolean => identExtra.length > 0 && identExtra.indexOf(ch) >= 0;
-  const startsIdent = (ch: string): boolean => isIdentStart(ch) || extra(ch);
-  const continuesIdent = (ch: string): boolean => isIdentChar(ch) || extra(ch);
+  const hasExtra = identExtra.length > 0;
+  const extra = (at: number): boolean => hasExtra && identExtra.indexOf(input[at]) >= 0;
 
   const tokens: Token[] = [];
+  const length = input.length;
   let index = 0;
 
-  while (index < input.length) {
-    if (tokens.length >= limits.maxTokens) throw new Error('token budget exceeded');
+  while (index < length) {
+    if (tokens.length >= limits.maxTokens) throw syntaxError('token budget exceeded');
 
-    const ch = input[index];
+    const c = input.charCodeAt(index);
+    const cls = classOf(c);
 
     // Whitespace: skipped, never emitted.
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+    if (cls & C_SPACE) {
       index++;
       continue;
     }
 
-    if (PUNCTUATION.has(ch)) {
-      tokens.push({ kind: 'punct', text: ch, pos: index });
+    if (cls & C_PUNCT) {
+      tokens.push({ kind: 'punct', text: input[index], pos: index });
       index++;
       continue;
     }
 
     // A number starts with a digit, or with '.' immediately followed by a digit.
-    if (isDigit(ch) || (ch === '.' && isDigit(input[index + 1] ?? ''))) {
+    if (cls & C_DIGIT || (c === 46 && isDigitCode(input.charCodeAt(index + 1)))) {
       const start = index;
 
       // Digits, dots, and digit-group separators. A separator only counts
@@ -217,13 +281,14 @@ export function tokenize(
       // the number and a `'` after it still opens a C++ char literal.
       // Malformed literals like `1.2.3` are accepted here and dealt with (or
       // not) downstream.
-      while (index < input.length) {
-        const c = input[index];
-        if (isDigit(c) || c === '.') {
+      while (index < length) {
+        const d = input.charCodeAt(index);
+        if (isDigitCode(d) || d === 46) {
           index++;
           continue;
         }
-        if (isDigitSeparator(c) && isDigit(input[index + 1] ?? '')) {
+        // `_` or `'` followed by a digit
+        if ((d === 95 || d === 39) && isDigitCode(input.charCodeAt(index + 1))) {
           index++;
           continue;
         }
@@ -232,12 +297,14 @@ export function tokenize(
 
       // Optional exponent. If what follows `e`/`E` is not a valid exponent the
       // index is restored to the 'e' itself, which then lexes as an identifier.
-      if (input[index] === 'e' || input[index] === 'E') {
+      const e = input.charCodeAt(index);
+      if (e === 101 || e === 69) {
         const beforeExponent = index;
         index++;
-        if (input[index] === '+' || input[index] === '-') index++;
-        if (isDigit(input[index] ?? '')) {
-          while (index < input.length && isDigit(input[index])) index++;
+        const sign = input.charCodeAt(index);
+        if (sign === 43 || sign === 45) index++;
+        if (isDigitCode(input.charCodeAt(index))) {
+          while (index < length && isDigitCode(input.charCodeAt(index))) index++;
         } else {
           index = beforeExponent;
         }
@@ -252,9 +319,9 @@ export function tokenize(
       continue;
     }
 
-    if (startsIdent(ch)) {
+    if (cls & C_IDENT_START || extra(index)) {
       const start = index;
-      while (index < input.length && continuesIdent(input[index])) index++;
+      while (index < length && (classOf(input.charCodeAt(index)) & (C_IDENT_START | C_DIGIT) || extra(index))) index++;
       tokens.push({ kind: 'ident', text: input.slice(start, index), pos: start });
       continue;
     }
@@ -262,7 +329,7 @@ export function tokenize(
     // Operators: first prefix match wins, which is why OPERATORS is
     // longest-first.
     let matched = '';
-    for (const op of OPERATORS) {
+    for (const op of c < 128 ? OPERATORS_BY_LEAD.ascii[c] : OPERATORS_BY_LEAD.other) {
       if (input.startsWith(op, index)) {
         matched = op;
         break;
@@ -274,7 +341,7 @@ export function tokenize(
       continue;
     }
 
-    throw new Error(`unexpected character at ${index}`);
+    throw syntaxError(`unexpected character at ${index}`);
   }
 
   tokens.push({ kind: 'eof', text: '', pos: input.length });

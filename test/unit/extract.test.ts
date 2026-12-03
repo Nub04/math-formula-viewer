@@ -20,14 +20,28 @@ const c = dialectFor('c')!;
 const python = dialectFor('python')!;
 
 /**
- * A string stand-in that counts indexed character reads. Work done by the
- * extractor is almost entirely `line[i]`, so this measures it without a clock.
+ * A string stand-in that counts character reads: `line[i]`, `charCodeAt` and
+ * the characters an `indexOf` passes over. Work done by the extractor is
+ * almost entirely those, so this measures it without a clock.
  */
 function counted(text: string): { line: string; reads: () => number } {
   let reads = 0;
   const proxy = new Proxy(new String(text), {
     get(target, key, receiver) {
       if (typeof key === 'string' && key.length > 0 && key >= '0' && key <= '9' && /^\d+$/.test(key)) reads++;
+      if (key === 'charCodeAt') {
+        return (i: number) => {
+          reads++;
+          return text.charCodeAt(i);
+        };
+      }
+      if (key === 'indexOf') {
+        return (search: string, from = 0) => {
+          const at = text.indexOf(search, from);
+          reads += Math.max(0, (at < 0 ? text.length : at + 1) - from);
+          return at;
+        };
+      }
       const value = Reflect.get(target, key, receiver);
       return typeof value === 'function' ? value.bind(text) : value;
     }
@@ -42,6 +56,8 @@ test('extractLineStatements does linear work on a line of many statements', () =
   const { line, reads } = counted(source);
   const found = extractLineStatements(line, DEFAULT_LIMITS);
   assert.deepEqual(found, []);
+  // A floor too, so the count cannot pass by counting nothing.
+  assert.ok(reads() >= source.length / 2, `${reads()} character reads counted; the line was not read`);
   assert.ok(reads() < 10 * source.length, `${reads()} character reads for ${source.length} characters`);
 });
 
@@ -149,4 +165,52 @@ test('line scanners probe for markers only where one can start', () => {
       assert.ok(b.probes() < 10, `splitLineComment: ${b.probes()} probes (${dialect.id}, inBlock ${inBlock})`);
     }
   }
+});
+
+test('scanners classify around non-ASCII text and the ASCII edge as before', () => {
+  assert.deepEqual(splitLineComment('\u00e9 = "\u00fc // x" // \u00f1', c, false), {
+    code: '\u00e9 = "\u00fc // x" ',
+    comment: ' \u00f1',
+    commentAt: 15,
+    endsInBlock: false
+  });
+  assert.deepEqual(splitLineComment('\u007f/\u0080/* \uD83D\uDE00 */x', c, false), {
+    code: '\u007f/\u0080 x',
+    comment: ' \uD83D\uDE00 ',
+    commentAt: 5,
+    endsInBlock: false
+  });
+  assert.deepEqual(scanLine('s = "a\\"b" + 1', 14, c, false), { region: 'code', inBlock: false });
+  assert.deepEqual(scanLine('s = "a\\"b', 10, c, false), { region: 'string', inBlock: false });
+  assert.deepEqual(scanLine('t = `x` # y', 11, python, false), { region: 'comment', inBlock: false });
+});
+
+test('scanners still find markers that start outside ASCII', () => {
+  // No shipped dialect has one, but the lead lookup must not assume ASCII.
+  const odd = { ...c, lineComment: ['\u00b6'], blockComment: [['\u00ab', '\u00bb']] as [string, string][], stringDelims: ['\u00a4'] };
+  assert.deepEqual(splitLineComment('a \u00a4\u00b6\u00a4 \u00abb\u00bb c \u00b6 d', odd, false), {
+    code: 'a \u00a4\u00b6\u00a4   c ',
+    comment: ' d',
+    commentAt: 13,
+    endsInBlock: false
+  });
+  assert.deepEqual(scanLine('x \u00ab y', 5, odd, false), { region: 'comment', inBlock: true });
+  assert.deepEqual(scanLine('y \u00bb z', 5, odd, true), { region: 'code', inBlock: false });
+});
+
+test('statement extraction keeps its boundaries', () => {
+  const at = (line: string) => extractLineStatements(line, DEFAULT_LIMITS);
+  assert.deepEqual(at('=a+b'), [{ text: 'a+b', start: 1, end: 4, assignedTo: undefined }]);
+  assert.deepEqual(at('x =a+b='), []);
+  assert.deepEqual(at('let v: f64 = a * b;'), [{ text: 'a * b', start: 13, end: 18, assignedTo: 'v' }]);
+  assert.deepEqual(at('std::vector<int> v = a + b'), [{ text: 'a + b', start: 21, end: 26, assignedTo: 'v' }]);
+  // `a = b` is a bare name, so only the other two count.
+  assert.deepEqual(at('a = b; c += d; e = f(g)'), [
+    { text: 'c += d', start: 7, end: 13, assignedTo: undefined },
+    { text: 'f(g)', start: 19, end: 23, assignedTo: 'e' }
+  ]);
+  assert.deepEqual(at("y = a * 'b'"), []);
+  assert.deepEqual(at('if (a) { b = c * d'), []);
+  assert.deepEqual(at(' \t y = \t a\u00e9 * 2 \t'), [{ text: 'a\u00e9 * 2', start: 9, end: 15, assignedTo: 'y' }]);
+  assert.deepEqual(at(';;;'), []);
 });

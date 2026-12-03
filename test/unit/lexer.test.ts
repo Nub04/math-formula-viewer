@@ -1,0 +1,78 @@
+/**
+ * Lexer boundary tests for the char-class and first-character tables.
+ *
+ * Bundled by esbuild and run with `node --test` (see `npm run test:unit`).
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { dialectFor } from '../../src/dialects/index';
+import { NUMERIC_SUFFIXES, OPERATORS, numericSuffixAt, tokenize } from '../../src/lexer';
+import { Parser } from '../../src/parser';
+
+const lex = (input: string, extra = ''): string =>
+  tokenize(input, undefined, extra)
+    .map((t) => `${t.kind}:${t.text}@${t.pos}`)
+    .join(' ');
+
+test('numbers end exactly where they did', () => {
+  const cases: [string, string][] = [
+    ['1_', 'num:1@0 ident:_@1 eof:@2'],
+    ['1_000', 'num:1_000@0 eof:@5'],
+    ["1'000", "num:1'000@0 eof:@5"],
+    ['1e+', 'num:1@0 ident:e@1 op:+@2 eof:@3'],
+    ['1e5', 'num:1e5@0 eof:@3'],
+    ['1E-3f', 'num:1E-3f@0 eof:@5'],
+    ['.5', 'num:.5@0 eof:@2'],
+    ['1.', 'num:1.@0 eof:@2'],
+    ['2.0forward', 'num:2.0@0 ident:forward@3 eof:@10'],
+    ['1.0f64x', 'num:1.0@0 ident:f64x@3 eof:@7'],
+    ['1.0f64', 'num:1.0f64@0 eof:@6'],
+    ['3usize', 'num:3usize@0 eof:@6'],
+    ['10ULL', 'num:10ULL@0 eof:@5'],
+    ['0xFF', 'num:0@0 ident:xFF@1 eof:@4']
+  ];
+  for (const [input, expected] of cases) assert.equal(lex(input), expected, input);
+});
+
+test('every numeric suffix is still found, at the end of input too', () => {
+  for (const suffix of NUMERIC_SUFFIXES) {
+    assert.equal(numericSuffixAt(`1${suffix}`, 1), suffix, suffix);
+    assert.equal(lex(`1${suffix}`), `num:1${suffix}@0 eof:@${1 + suffix.length}`, suffix);
+  }
+  assert.equal(numericSuffixAt('1', 1), '');
+  assert.equal(numericSuffixAt('1', 5), '');
+});
+
+test('every operator lexes as itself, longest first', () => {
+  for (const op of OPERATORS) {
+    assert.equal(lex(`a${op}b`), `ident:a@0 op:${op}@1 ident:b@${1 + op.length} eof:@${2 + op.length}`, op);
+  }
+  assert.equal(lex('a<<=b'), 'ident:a@0 op:<<=@1 ident:b@4 eof:@5');
+});
+
+test('characters outside ASCII and at the ASCII edge are rejected as before', () => {
+  for (const [input, at] of [['a\u007f', 1], ['a\u0080', 1], ['é', 0], ['x😀', 1], ["1'", 1]] as const) {
+    assert.throws(() => tokenize(input), { message: `unexpected character at ${at}` }, JSON.stringify(input));
+  }
+  assert.equal(lex(' \t\r\n'), 'eof:@4');
+  assert.equal(lex('$a_1'), 'ident:$a_1@0 eof:@4');
+});
+
+test('dialect identifier extras still start and continue identifiers', () => {
+  const extra = dialectFor('hpppl')!.identExtra ?? '';
+  assert.equal(lex('π*r', extra), 'ident:π@0 op:*@1 ident:r@2 eof:@3');
+  assert.equal(lex('2θ', extra), 'num:2@0 ident:θ@1 eof:@2');
+});
+
+test('parse failures still throw Errors with the same messages', () => {
+  const c = dialectFor('c')!;
+  assert.throws(() => Parser.parse('a b', c), (err: unknown) => err instanceof Error && err.message === 'trailing input at 2');
+  assert.throws(() => Parser.parse('(a', c), { message: 'unbalanced parenthesis' });
+  assert.throws(() => tokenize('a'.repeat(401)), { message: 'input too long' });
+  // The stack trace limit is restored after a parse error.
+  const limit = Error.stackTraceLimit;
+  assert.throws(() => Parser.parse('a b', c));
+  assert.equal(Error.stackTraceLimit, limit);
+});

@@ -10,7 +10,7 @@
  * nodes and `expr()` caps recursion depth.
  */
 
-import { tokenize } from './lexer';
+import { syntaxError, tokenize } from './lexer';
 import {
   DEFAULT_LIMITS,
   Dialect,
@@ -59,7 +59,7 @@ export class Parser {
     const parser = new Parser(input, dialect, limits);
     const node = parser.expr(0);
     if (parser.peek().kind !== 'eof') {
-      throw new Error(`trailing input at ${parser.peek().pos}`);
+      throw syntaxError(`trailing input at ${parser.peek().pos}`);
     }
     return node;
   }
@@ -105,7 +105,7 @@ export class Parser {
   /** Charge one AST node against the node budget. */
   private budget(): void {
     if (++this.nodes > this.limits.maxNodes) {
-      throw new Error('node budget exceeded');
+      throw syntaxError('node budget exceeded');
     }
   }
 
@@ -120,7 +120,7 @@ export class Parser {
   private expr(minPrec: number): Node {
     if (++this.depth > this.limits.maxDepth) {
       this.depth--;
-      throw new Error('nesting too deep');
+      throw syntaxError('nesting too deep');
     }
     try {
       return this.exprInner(minPrec);
@@ -190,12 +190,12 @@ export class Parser {
       if (tok.kind === 'punct' && tok.text === '(') {
         const inner = this.expr(0);
         if (!this.eat(')')) {
-          throw new Error('unbalanced parenthesis');
+          throw syntaxError('unbalanced parenthesis');
         }
         this.budget();
         return { t: 'group', inner };
       }
-      throw new Error(`unexpected token '${tok.text}'`);
+      throw syntaxError(`unexpected token '${tok.text}'`);
     }
   }
 
@@ -261,7 +261,7 @@ export class Parser {
         if (this.eat(close)) {
           break;
         }
-        throw new Error('malformed argument list');
+        throw syntaxError('malformed argument list');
       }
     }
     return args;

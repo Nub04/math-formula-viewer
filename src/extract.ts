@@ -26,6 +26,16 @@ import { DEFAULT_LIMITS, type Dialect, type Extraction, type Limits, type Region
 export const isWordChar = (c: string): boolean =>
   (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '$';
 
+/** {@link isWordChar} by char code, for the statement scanners. */
+const WORD_CODE = (() => {
+  const table = new Uint8Array(128);
+  for (let c = 0; c < 128; c++) if (isWordChar(String.fromCharCode(c))) table[c] = 1;
+  return table;
+})();
+
+/** {@link isWordChar} on a char code; NaN (past either end) is not one. */
+const isWordCode = (c: number): boolean => c < 128 && WORD_CODE[c] === 1;
+
 /**
  * The characters that can start something the line scanners care about.
  *
@@ -40,6 +50,16 @@ interface ScanLeads {
   close: string;
   /** First characters of line-comment markers, block openers and string delimiters. */
   code: string;
+  /** ASCII lookup of the two strings above: bit LEAD_CODE and bit LEAD_CLOSE. */
+  ascii: Uint8Array;
+}
+
+const LEAD_CODE = 1;
+const LEAD_CLOSE = 2;
+
+/** True when char code `c` is in `chars`; `ascii` holds the same set under `bit`. */
+function isLead(c: number, chars: string, ascii: Uint8Array, bit: number): boolean {
+  return c < 128 ? (ascii[c] & bit) !== 0 : chars.indexOf(String.fromCharCode(c)) >= 0;
 }
 
 const scanLeadCache = new WeakMap<Dialect, ScanLeads>();
@@ -47,13 +67,21 @@ const scanLeadCache = new WeakMap<Dialect, ScanLeads>();
 function scanLeads(dialect: Dialect): ScanLeads {
   let leads = scanLeadCache.get(dialect);
   if (!leads) {
-    leads = {
-      close: dialect.blockComment.map(([, c]) => c[0] ?? '').join(''),
-      code:
-        dialect.lineComment.map((m) => m[0] ?? '').join('') +
-        dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
-        dialect.stringDelims.join('')
-    };
+    const close = dialect.blockComment.map(([, c]) => c[0] ?? '').join('');
+    const code =
+      dialect.lineComment.map((m) => m[0] ?? '').join('') +
+      dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
+      dialect.stringDelims.join('');
+    const ascii = new Uint8Array(128);
+    for (let k = 0; k < code.length; k++) {
+      const c = code.charCodeAt(k);
+      if (c < 128) ascii[c] |= LEAD_CODE;
+    }
+    for (let k = 0; k < close.length; k++) {
+      const c = close.charCodeAt(k);
+      if (c < 128) ascii[c] |= LEAD_CLOSE;
+    }
+    leads = { close, code, ascii };
     scanLeadCache.set(dialect, leads);
   }
   return leads;
@@ -99,17 +127,19 @@ export function classifyRegion(
  */
 export function scanLine(line: string, column: number, dialect: Dialect, inBlock: boolean): LineScan {
   const leads = scanLeads(dialect);
+  const ascii = leads.ascii;
   let i = 0;
-  let quote = '';
+  // Char code of the open string's delimiter, -1 when outside a string.
+  let quote = -1;
   while (i < line.length) {
-    const ch = line[i];
     if (i >= column) break;
+    const c = line.charCodeAt(i);
     if (inBlock) {
-      if (leads.close.indexOf(ch) < 0) {
+      if (!isLead(c, leads.close, ascii, LEAD_CLOSE)) {
         i++;
         continue;
       }
-      const close = dialect.blockComment.find(([, c]) => line.startsWith(c, i));
+      const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
       if (close) {
         inBlock = false;
         i += close[1].length;
@@ -118,16 +148,17 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i++;
       continue;
     }
-    if (quote) {
-      if (ch === '\\') {
+    if (quote >= 0) {
+      if (c === 92) {
+        // backslash
         i += 2;
         continue;
       }
-      if (ch === quote) quote = '';
+      if (c === quote) quote = -1;
       i++;
       continue;
     }
-    if (leads.code.indexOf(ch) < 0) {
+    if (!isLead(c, leads.code, ascii, LEAD_CODE)) {
       i++;
       continue;
     }
@@ -140,15 +171,15 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i += open[0].length;
       continue;
     }
-    if (dialect.stringDelims.includes(ch)) {
-      quote = ch;
+    if (dialect.stringDelims.includes(line[i])) {
+      quote = c;
       i++;
       continue;
     }
     i++;
   }
   if (inBlock) return { region: 'comment', inBlock };
-  if (quote) return { region: 'string', inBlock };
+  if (quote >= 0) return { region: 'string', inBlock };
   return { region: 'code', inBlock };
 }
 
@@ -186,18 +217,20 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
   let comment: string | undefined;
   let commentAt: number | undefined;
   let bodyStart = inBlock ? 0 : -1;
-  let quote = '';
+  // Char code of the open string's delimiter, -1 when outside a string.
+  let quote = -1;
   let i = 0;
   const leads = scanLeads(dialect);
+  const ascii = leads.ascii;
 
   while (i < line.length) {
-    const ch = line[i];
+    const c = line.charCodeAt(i);
     if (inBlock) {
-      if (leads.close.indexOf(ch) < 0) {
+      if (!isLead(c, leads.close, ascii, LEAD_CLOSE)) {
         i++;
         continue;
       }
-      const close = dialect.blockComment.find(([, c]) => line.startsWith(c, i));
+      const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
       if (close) {
         if (comment === undefined && bodyStart >= 0) {
           comment = line.slice(bodyStart, i);
@@ -212,16 +245,17 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       i++;
       continue;
     }
-    if (quote) {
-      if (ch === '\\') {
+    if (quote >= 0) {
+      if (c === 92) {
+        // backslash
         i += 2;
         continue;
       }
-      if (ch === quote) quote = '';
+      if (c === quote) quote = -1;
       i++;
       continue;
     }
-    if (leads.code.indexOf(ch) < 0) {
+    if (!isLead(c, leads.code, ascii, LEAD_CODE)) {
       i++;
       continue;
     }
@@ -241,8 +275,8 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       bodyStart = i;
       continue;
     }
-    if (dialect.stringDelims.includes(ch)) {
-      quote = ch;
+    if (dialect.stringDelims.includes(line[i])) {
+      quote = c;
       i++;
       continue;
     }
@@ -276,8 +310,9 @@ export function extractLineStatements(
   if (line.length > 20000) return [];
   const found: StatementExtraction[] = [];
   let from = 0;
-  for (let i = 0; i <= line.length && found.length < cap; i++) {
-    if (i !== line.length && line[i] !== ';') continue;
+  while (found.length < cap) {
+    let i = line.indexOf(';', from);
+    if (i < 0) i = line.length;
     if (i > from) {
       // The segment is already known to be [from, i). Handing it over directly
       // matters: asking extractStatement to find it again rescans the line from
@@ -286,6 +321,7 @@ export function extractLineStatements(
       const statement = statementInSegment(line, from, i, limits);
       if (statement) found.push(statement);
     }
+    if (i === line.length) break;
     from = i + 1;
   }
   return found;
@@ -369,6 +405,13 @@ export interface StatementExtraction {
 /** Operator characters that make a neighbouring `=` part of a longer operator. */
 const COMPOUND_LEAD = new Set(['=', '!', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^']);
 
+/** {@link COMPOUND_LEAD} by char code. */
+const COMPOUND_LEAD_CODE = (() => {
+  const table = new Uint8Array(128);
+  for (const ch of COMPOUND_LEAD) table[ch.charCodeAt(0)] = 1;
+  return table;
+})();
+
 /**
  * Offset of a type-annotation `:` in a declaration's left-hand side, or `-1`.
  *
@@ -377,18 +420,19 @@ const COMPOUND_LEAD = new Set(['=', '!', '<', '>', '+', '-', '*', '/', '%', '&',
  * colon nested in `<>`, `()` or `[]` belongs to something else — a map type,
  * a lambda, a slice.
  */
-function annotationColon(lhs: string): number {
+function annotationColon(line: string, from: number, to: number): number {
   let depth = 0;
-  for (let i = 0; i < lhs.length; i++) {
-    const ch = lhs[i];
-    if (ch === '<' || ch === '(' || ch === '[') depth++;
-    else if (ch === '>' || ch === ')' || ch === ']') depth--;
-    else if (ch === ':' && depth === 0) {
-      if (lhs[i + 1] === ':') {
+  for (let i = from; i < to; i++) {
+    const c = line.charCodeAt(i);
+    if (c === 60 || c === 40 || c === 91) depth++; // < ( [
+    else if (c === 62 || c === 41 || c === 93) depth--; // > ) ]
+    else if (c === 58 && depth === 0) {
+      // ':'
+      if (i + 1 < to && line.charCodeAt(i + 1) === 58) {
         i++; // a '::' path separator; step over both characters
         continue;
       }
-      if (lhs[i - 1] === ':') continue;
+      if (i > from && line.charCodeAt(i - 1) === 58) continue;
       return i;
     }
   }
@@ -396,20 +440,21 @@ function annotationColon(lhs: string): number {
 }
 
 /**
- * True once `text` contains something worth rendering as a formula: an
- * operator or a call. A bare identifier or a lone literal renders to itself,
- * which is just visual noise.
+ * True once `line.slice(from, to)` contains something worth rendering as a
+ * formula: an operator or a call. A bare identifier or a lone literal renders
+ * to itself, which is just visual noise.
  */
-function isInteresting(text: string): boolean {
+function isInteresting(line: string, from: number, to: number): boolean {
   let sawWord = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '(') return true;
-    if (!isWordChar(ch) && ch !== ' ' && ch !== '\t' && ch !== '.') {
+  for (let i = from; i < to; i++) {
+    const c = line.charCodeAt(i);
+    if (c === 40) return true; // '('
+    const word = isWordCode(c);
+    if (!word && c !== 32 && c !== 9 && c !== 46) {
       // '.' alone is a decimal point or a qualifier, not an operator.
       if (sawWord) return true;
     }
-    if (isWordChar(ch)) sawWord = true;
+    if (word) sawWord = true;
   }
   return false;
 }
@@ -464,22 +509,24 @@ function statementInSegment(
 ): StatementExtraction | undefined {
   if (segEnd - segStart > limits.maxChars) return;
 
-  let segment = line.slice(segStart, segEnd);
-  if (segment.includes('"') || segment.includes("'")) return;
-  // Braces mean this is a block header, not an expression.
-  if (segment.includes('{') || segment.includes('}')) return;
+  // Quotes mean a string literal; braces mean a block header, not an expression.
+  for (let i = segStart; i < segEnd; i++) {
+    const c = line.charCodeAt(i);
+    if (c === 34 || c === 39 || c === 123 || c === 125) return; // " ' { }
+  }
 
   // A single top-level '=' splits declaration/target from expression.
   let eq = -1;
   let depth = 0;
-  for (let i = 0; i < segment.length; i++) {
-    const ch = segment[i];
-    if (ch === '(' || ch === '[') depth++;
-    else if (ch === ')' || ch === ']') depth--;
-    else if (ch === '=' && depth === 0) {
-      const before = segment[i - 1] ?? '';
-      const after = segment[i + 1] ?? '';
-      if (COMPOUND_LEAD.has(before) || after === '=') {
+  for (let i = segStart; i < segEnd; i++) {
+    const c = line.charCodeAt(i);
+    if (c === 40 || c === 91) depth++; // ( [
+    else if (c === 41 || c === 93) depth--; // ) ]
+    else if (c === 61 && depth === 0) {
+      // '='
+      const before = i > segStart ? line.charCodeAt(i - 1) : -1;
+      const after = i + 1 < segEnd ? line.charCodeAt(i + 1) : -1;
+      if ((before >= 0 && before < 128 && COMPOUND_LEAD_CODE[before] === 1) || after === 61) {
         // ==, <=, >=, !=, +=, ... none of which is a plain assignment.
         eq = -1;
         break;
@@ -500,30 +547,25 @@ function statementInSegment(
     // is the generic argument `Canon`, so the formula gets labelled with a
     // type name. A top-level ':' means annotation syntax (Rust, TypeScript,
     // Python), and the name is the last identifier before *that* instead.
-    const lhs = segment.slice(0, eq);
-    let e = annotationColon(lhs);
-    if (e < 0) e = lhs.length;
-    while (e > 0 && !isWordChar(lhs[e - 1])) e--;
+    let e = annotationColon(line, segStart, eq);
+    if (e < 0) e = eq;
+    while (e > segStart && !isWordCode(line.charCodeAt(e - 1))) e--;
     let s = e;
-    while (s > 0 && isWordChar(lhs[s - 1])) s--;
-    if (e > s) assignedTo = lhs.slice(s, e);
-    exprStart = segStart + eq + 1;
+    while (s > segStart && isWordCode(line.charCodeAt(s - 1))) s--;
+    if (e > s) assignedTo = line.slice(s, e);
+    exprStart = eq + 1;
   }
 
-  let text = line.slice(exprStart, segEnd);
-
   // Trim, and record where the trimmed text actually starts.
-  let lead = 0;
-  while (lead < text.length && (text[lead] === ' ' || text[lead] === '\t')) lead++;
-  let trail = text.length;
-  while (trail > lead && (text[trail - 1] === ' ' || text[trail - 1] === '\t')) trail--;
-  const start = exprStart + lead;
-  const end = exprStart + trail;
-  text = text.slice(lead, trail);
+  let start = exprStart;
+  while (start < segEnd && (line.charCodeAt(start) === 32 || line.charCodeAt(start) === 9)) start++;
+  let end = segEnd;
+  while (end > start && (line.charCodeAt(end - 1) === 32 || line.charCodeAt(end - 1) === 9)) end--;
 
-  if (!text) return;
-  if (text.length > limits.maxChars) return;
-  if (!isInteresting(text)) return;
+  if (end === start) return;
+  if (end - start > limits.maxChars) return;
+  if (!isInteresting(line, start, end)) return;
+  const text = line.slice(start, end);
 
   // The cursor is inside the segment by construction, and that is the right
   // bound: hovering the declared name, or even the type, should still show the
