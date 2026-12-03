@@ -80,7 +80,11 @@ export function latexIdent(name: string): string {
 
   const underscore = cleaned.indexOf('_');
   if (underscore > 0 && underscore < cleaned.length - 1) {
-    return `${latexIdent(cleaned.slice(0, underscore))}_{${latexIdent(cleaned.slice(underscore + 1))}}`;
+    // The base can carry a subscript of its own (`x1` is `x_{1}`), and a
+    // second `_` straight after it is a TeX "double subscript" error, so a
+    // subscripted base is braced first, as for a chained index.
+    const base = latexIdent(cleaned.slice(0, underscore));
+    return `${base.includes('_') ? `{${base}}` : base}_{${latexIdent(cleaned.slice(underscore + 1))}}`;
   }
 
   const bare = cleaned.replace(/_/g, '');

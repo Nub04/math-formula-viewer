@@ -249,6 +249,15 @@ line('python annotation', 'python', 'total: float = a + b', '\\mathit{total} = a
 line('rust annotation', 'rust', '    let v: f64 = a * b;', 'v = a \\cdot b');
 line('typescript annotation', 'typescript', '  const area: number = w * h;', '\\mathit{area} = w \\cdot h');
 
+// ------------------------------------------------- identifiers
+console.log('identifiers');
+eq('a_b subscript', latexIdent('a_b'), 'a_{b}');
+eq('x1 digit subscript', latexIdent('x1'), 'x_{1}');
+// A base that already carries a subscript is braced before it takes another.
+eq('x1_new is not a double subscript', latexIdent('x1_new'), '{x_{1}}_{\\mathit{new}}');
+eq('dx1_dt is not a double subscript', latexIdent('dx1_dt'), '{\\mathit{dx}_{1}}_{\\mathit{dt}}');
+eq('a_b_c nests', latexIdent('a_b_c'), 'a_{b_{c}}');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
