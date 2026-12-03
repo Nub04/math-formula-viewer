@@ -450,13 +450,15 @@ function annotationColon(line: string, from: number, to: number): number {
 /**
  * Words that, leading a statement, make its first top-level `:` the end of a
  * block header or label rather than a type annotation.
+ *
+ * Only words that can never begin an annotated declaration belong here.
+ * `public`/`private`/`protected` are TypeScript field modifiers
+ * (`private area: number = w * h`) and `default` is an ordinary Python name
+ * (`default: float = a * b`), so those stay out, though in C++ and in a C
+ * `switch` they can end in a label colon too.
  */
 const BLOCK_LEADS: ReadonlySet<string> = new Set([
   'case',
-  'default',
-  'public',
-  'private',
-  'protected',
   'if',
   'elif',
   'else',
