@@ -221,6 +221,19 @@ silent('javascript await', 'javascript', '    await (a + b);');
 eq('a keyword argument does not hide a real call', isMathematical(Parser.parse('sqrt(x)', dialectFor('c'), DEFAULT_LIMITS), dialectFor('c')), true);
 line('a name that merely starts with a keyword', 'c', 'y = iffy(x) + returned;', 'y = \\operatorname{iffy}\\left(x\\right) + \\mathit{returned}');
 
+// ------------------------------------------------- generic arguments
+console.log('generic arguments are not comparisons');
+silent('cpp vector declaration', 'cpp', '    std::vector<int> v;');
+silent('java list declaration', 'java', '    List<Double> xs;');
+silent('java nested generic', 'java', '    List<List<Integer>> rows;');
+silent('cpp static_cast', 'cpp', '    double r = static_cast<double>(n) / d;');
+silent('rust turbofish-free generic', 'rust', '    let v = Vec<f64> x;');
+silent('csharp generic', 'csharp', '    List<double> xs;');
+line('c single comparison', 'c', 'ok = a < b;', '\\mathit{ok} = a < b');
+line('c comparisons joined by a logical operator', 'c', 'ok = a < b && c > d;', '\\mathit{ok} = a < b \\land c > d');
+// Python chains comparisons, so there a chain is mathematics.
+eq('python chained comparison', isMathematical(Parser.parse('0 <= i < n', dialectFor('python'), DEFAULT_LIMITS), dialectFor('python')), true);
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

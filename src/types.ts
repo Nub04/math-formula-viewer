@@ -216,6 +216,15 @@ export interface Dialect {
    * formula, so each dialect opts in to exactly the characters it needs.
    */
   identExtra?: string;
+  /**
+   * Whether `a < b < c` means `a < b and b < c` here, as it does in Python.
+   *
+   * Where it does not, an unparenthesized chain of `<`/`>` is never
+   * mathematics: it is a generic argument list (`std::vector<int> v`,
+   * `List<Double> xs`) that happens to parse as two comparisons, and it is
+   * not drawn.
+   */
+  chainsComparisons?: boolean;
 }
 
 /** What kind of text a source offset falls in. */

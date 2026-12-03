@@ -136,5 +136,8 @@ export const hppplDialect: Dialect = {
   infix: hpInfix,
   functions: withCaseVariants(hpFunctions),
   constants: hpConstants,
-  identExtra: 'π√∞θαβγΔσμ'
+  identExtra: 'π√∞θαβγΔσμ',
+  // Nothing in HP PPL is spelled with angle brackets, so a chain there can
+  // only be a comparison and is drawn as written.
+  chainsComparisons: true
 };

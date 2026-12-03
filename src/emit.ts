@@ -477,7 +477,41 @@ function isOperation(spec: OpSpec | undefined): boolean {
  * (`B64[i]` is an array read) and unresolved calls.
  */
 export function isMathematical(node: Node, dialect: Dialect): boolean {
-  return !callsKeyword(node) && hasMathematics(node, dialect);
+  return (
+    !callsKeyword(node) &&
+    (dialect.chainsComparisons === true || !hasRelationalChain(node)) &&
+    hasMathematics(node, dialect)
+  );
+}
+
+/** The ordering comparisons, which are also the angle brackets of a generic. */
+const RELATIONAL: ReadonlySet<string> = new Set(['<', '>', '<=', '>=']);
+
+/**
+ * True when an ordering comparison has another one as its unparenthesized
+ * left operand: `vector < int > v`, `List < List < Integer >> rows`.
+ *
+ * Outside Python this is how a generic type parses, never how anyone writes a
+ * comparison. A group (`(a < b) > c`) is a `group` node and does not count.
+ */
+function hasRelationalChain(node: Node): boolean {
+  switch (node.t) {
+    case 'binary':
+      if (RELATIONAL.has(node.op) && node.l.t === 'binary' && RELATIONAL.has(node.l.op)) return true;
+      return hasRelationalChain(node.l) || hasRelationalChain(node.r);
+    case 'unary':
+      return hasRelationalChain(node.arg);
+    case 'group':
+      return hasRelationalChain(node.inner);
+    case 'call':
+      return node.args.some(hasRelationalChain);
+    case 'method':
+      return hasRelationalChain(node.recv) || node.args.some(hasRelationalChain);
+    case 'index':
+      return hasRelationalChain(node.target) || node.args.some(hasRelationalChain);
+    default:
+      return false;
+  }
 }
 
 /**

@@ -134,5 +134,6 @@ export const pythonDialect: Dialect = {
   prefix: pythonPrefix,
   infix: pythonInfix,
   functions: pythonFunctions,
-  constants: pythonConstants
+  constants: pythonConstants,
+  chainsComparisons: true
 };
