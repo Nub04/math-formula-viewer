@@ -258,6 +258,21 @@ eq('x1_new is not a double subscript', latexIdent('x1_new'), '{x_{1}}_{\\mathit{
 eq('dx1_dt is not a double subscript', latexIdent('dx1_dt'), '{\\mathit{dx}_{1}}_{\\mathit{dt}}');
 eq('a_b_c nests', latexIdent('a_b_c'), 'a_{b_{c}}');
 
+// ------------------------------------------------- scientific literals
+console.log('scientific literals');
+// `1 \times 10^{-3}` is a product: raised to a power it needs its own group,
+// or TeX sees a double exponent and squares only the ten.
+eq('c pow of a scientific literal', render('c', 'pow(1e-3, 2)'), '\\left(1 \\times 10^{-3}\\right)^{2}');
+eq('python ** on a scientific literal', render('python', '2.5e3**n'), '\\left(2.5 \\times 10^{3}\\right)^{n}');
+eq('python factorial of a scientific literal', render('python', 'factorial(1e3)'), '\\left(1 \\times 10^{3}\\right)!');
+// Everywhere else it reads as before.
+eq('c negative scientific literal', render('c', '-1e-6'), '-1 \\times 10^{-6}');
+eq('c scientific times x', render('c', '1e-3 * x'), '1 \\times 10^{-3} \\cdot x');
+eq('c x times scientific', render('c', 'x * 1e-3'), 'x \\cdot 1 \\times 10^{-3}');
+eq('c x over scientific', render('c', 'x / 1e3'), '\\frac{x}{1 \\times 10^{3}}');
+eq('c x to a scientific power', render('c', 'pow(x, 1e-3)'), 'x^{1 \\times 10^{-3}}');
+eq('c plain literal base', render('c', 'pow(2.5, 2)'), '2.5^{2}');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

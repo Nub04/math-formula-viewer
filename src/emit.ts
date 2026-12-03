@@ -314,8 +314,14 @@ export function applyTemplate(
  */
 export function emitNode(node: Node, dialect: Dialect): Emitted {
   switch (node.t) {
-    case 'num':
-      return { tex: latexNumber(node.v), prec: 100 };
+    case 'num': {
+      // A scientific literal renders as the product `m \times 10^{k}`. It
+      // binds like an atom against every operator, but a template that
+      // attaches a superscript or a `!` to it (`#(n)`) must group it, or
+      // `pow(1e-3, 2)` becomes `10^{-3}^{2}`, which TeX rejects.
+      const tex = latexNumber(node.v);
+      return { tex, prec: tex.includes('\\times') ? 99 : 100 };
+    }
 
     case 'name': {
       const qualified = splitQualified(node.v);
@@ -347,8 +353,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       const arg = emitNode(node.arg, dialect);
       if (!spec) return { tex: `${node.op}${atomOrParen(arg)}`, prec: 0 };
       const byPrec = arg.prec < spec.prec ? paren(arg.tex) : arg.tex;
+      // A sign in front of a literal never needs a group, scientific or not.
+      const guarded = node.arg.t === 'num' ? arg.tex : atomOrParen(arg);
       return {
-        tex: applyTemplate(spec.latex, [arg.tex], [atomOrParen(arg)], [byPrec]),
+        tex: applyTemplate(spec.latex, [arg.tex], [guarded], [byPrec]),
         prec: spec.prec
       };
     }

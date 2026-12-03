@@ -45,6 +45,8 @@ const CASES: Array<[string, string, Expect]> = [
   ['rust', 'let n = 1_000_000 * 2;', 'math'],
   ['c', 'double d = 1.5e-3 * 2.0f;', 'math'],
   ['java', 'long big = 1_000L + 2;', 'math'],
+  ['c', 'double v = pow(1e-3, 2);', 'math'],
+  ['python', 'y = 2.5e3**n', 'math'],
   // --- genuine mathematics must keep working ---
   ['rust', 'let d = (x*x + y*y).sqrt();', 'math'],
   ['rust', 'let h = x.hypot(y);', 'math'],
