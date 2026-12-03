@@ -4,7 +4,7 @@
  * This is the only module that is allowed to import `vscode`, and the only one
  * that is allowed to reach the renderer. Everything MathJax lives behind a
  * single `await import('./render.js')`, which esbuild is told to treat as
- * external (see `esbuild.js`), so the activation bundle stays under 40 KB and
+ * external (see `esbuild.js`), so the activation bundle stays near 40 KB and
  * MathJax is paid for only when a formula actually has to be drawn.
  *
  * Nothing on this path may statically import `./render` or `mathjax-full`.
