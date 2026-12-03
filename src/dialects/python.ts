@@ -122,16 +122,7 @@ export const pythonDialect: Dialect = {
   id: 'python',
   languages: ['python'],
   lineComment: ['#'],
-  // Triple-quoted strings span lines, and the line scanner carries only
-  // block-comment state from one line to the next, not quote state. Without
-  // these pairs every line inside a docstring after the first was classed as
-  // code, so `y = a*b + c` in a docstring rendered with previewInComments off.
-  // Limitation: the state is one flag, so a `'''` inside a `"""` string
-  // also ends it.
-  blockComment: [
-    ['"""', '"""'],
-    ["'''", "'''"]
-  ],
+  blockComment: [],
   stringDelims: ['"', "'"],
   docMarkers: ['"""', "'''"],
   namespaces: ['math.', 'np.', 'numpy.', 'cmath.', 'torch.', 'jnp.', 'sp.', 'scipy.', 'linalg.'],
