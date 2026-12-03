@@ -120,3 +120,33 @@ test('line scanners handle a 5 MB line in one pass', () => {
   assert.equal(parts.comment, ' tail');
   assert.equal(scanLine(huge, huge.length, c, false).region, 'comment');
 });
+
+/** Counts `startsWith` calls on a line, the marker probes the scanners make. */
+function probed(text: string): { line: string; probes: () => number } {
+  let probes = 0;
+  const proxy = new Proxy(new String(text), {
+    get(target, key, receiver) {
+      if (key === 'startsWith') probes++;
+      const value = Reflect.get(target, key, receiver);
+      return typeof value === 'function' ? value.bind(text) : value;
+    }
+  });
+  return { line: proxy as unknown as string, probes: () => probes };
+}
+
+test('line scanners probe for markers only where one can start', () => {
+  // A long line with no comment or string marker in it. The old scanners
+  // probed every marker list at every character; this line gives them
+  // nothing to probe.
+  const source = 'alpha + beta - gamma + delta '.repeat(400);
+  for (const dialect of [c, python]) {
+    for (const inBlock of [false, true]) {
+      const a = probed(source);
+      scanLine(a.line, source.length, dialect, inBlock);
+      const b = probed(source);
+      splitLineComment(b.line, dialect, inBlock);
+      assert.ok(a.probes() < 10, `scanLine: ${a.probes()} probes (${dialect.id}, inBlock ${inBlock})`);
+      assert.ok(b.probes() < 10, `splitLineComment: ${b.probes()} probes (${dialect.id}, inBlock ${inBlock})`);
+    }
+  }
+});
