@@ -175,7 +175,7 @@ approximation of intent, not a proof.
 
 ```
 npm install
-npm run build       # dist/extension.js + dist/render.js
+npm run build       # dist/extension.js, dist/render.js, dist/dialects/*.json
 npm run test        # 34 assertions covering parsing, emission, limits
 npm run typecheck
 ```
