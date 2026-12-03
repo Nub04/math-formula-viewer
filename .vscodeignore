@@ -11,6 +11,7 @@ out/**
 esbuild.js
 tsconfig.json
 package-lock.json
+.gitignore
 
 # VSIX debris from earlier hand-unpacked builds
 extension/**
