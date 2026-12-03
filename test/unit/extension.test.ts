@@ -68,7 +68,7 @@ const vscode: any = {
     onDidChangeActiveColorTheme: on('theme')
   },
   languages: {
-    registerHoverProvider: (_language: string, provider: unknown) => {
+    registerHoverProvider: (_selector: unknown, provider: unknown) => {
       hoverProvider = provider;
       return { dispose() {} };
     }

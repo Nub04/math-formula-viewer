@@ -677,10 +677,13 @@ function onSettingsChanged(): void {
 export function activate(context: vscode.ExtensionContext): void {
   extensionSubscriptions = context.subscriptions;
 
-  // One hover provider per language id the dialect registry claims.
-  for (const language of dialectByLanguage.keys()) {
-    context.subscriptions.push(vscode.languages.registerHoverProvider(language, hoverProvider));
-  }
+  // One hover provider for every language id the dialect registry claims: a
+  // single registration (one adapter, one RPC, one entry in the workbench's
+  // hover registry) instead of one per id. Matching is the same, because an
+  // array selector scores each language id exactly as it would alone.
+  context.subscriptions.push(
+    vscode.languages.registerHoverProvider([...dialectByLanguage.keys()], hoverProvider)
+  );
 
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),

@@ -253,7 +253,15 @@ async function main() {
   const ctx = { subscriptions: [] };
   ext.activate(ctx);
 
-  const langs = registered.hovers.map((h) => h.sel);
+  // One registration whose selector lists every language id: one adapter,
+  // one RPC and one hover-registry entry in the workbench instead of one per id.
+  check(
+    'one hover registration covers every language',
+    registered.hovers.length === 1 && Array.isArray(registered.hovers[0].sel),
+    `${registered.hovers.length} registrations`
+  );
+  const selectorOf = (h) => (Array.isArray(h.sel) ? h.sel : [h.sel]);
+  const langs = registered.hovers.flatMap(selectorOf);
   for (const lang of [
     'c',
     'cpp',
@@ -289,7 +297,7 @@ async function main() {
     typeof registered.commands['mathViewer.toggleInlinePreview'] === 'function'
   );
 
-  const cppProvider = registered.hovers.find((h) => h.sel === 'cpp');
+  const cppProvider = registered.hovers.find((h) => selectorOf(h).includes('cpp'));
   if (!cppProvider) return finish();
   const provider = cppProvider.provider;
   const doc = makeDoc('cpp', LINES);
