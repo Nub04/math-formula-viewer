@@ -21,7 +21,8 @@ import {
   extractLineStatements,
   extractStatement,
   scanLine,
-  splitLineComment
+  splitLineComment,
+  type LineParts
 } from './extract';
 import { Parser } from './parser';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
@@ -375,13 +376,11 @@ function stripCommentDecor(text: string): string {
  * comment half.
  */
 function formulaOnLine(
-  text: string,
-  inBlockAtStart: boolean,
+  parts: LineParts,
   dialect: Dialect,
   config: ViewerConfig,
   limits: Limits
 ): string | undefined {
-  const parts = splitLineComment(text, dialect, inBlockAtStart);
   const halves: string[] = [];
   if (parts.code.length > 0) halves.push(parts.code);
   if (config.inComments && parts.comment) halves.push(stripCommentDecor(parts.comment));
@@ -426,12 +425,16 @@ function scanVisibleFormulas(
 
     const last = Math.min(range.end.line, document.lineCount - 1);
     for (let line = range.start.line; line <= last; line++) {
-      const text = document.lineAt(line).text;
-      const startedInBlock = inBlock;
-      inBlock = scanLine(text, text.length, dialect, inBlock).inBlock;
       if (found.length >= config.maxInline) return found;
+      const text = document.lineAt(line).text;
+      // One scan per line: the split reports the block-comment state at the
+      // end of the line as well, which is all a separate `scanLine` pass
+      // here used to compute. On a 5 MB minified line that pass alone cost
+      // about 50 ms per redraw.
+      const parts = splitLineComment(text, dialect, inBlock);
+      inBlock = parts.endsInBlock;
       if (seen.has(line)) continue;
-      const latex = formulaOnLine(text, startedInBlock, dialect, config, limits);
+      const latex = formulaOnLine(parts, dialect, config, limits);
       if (latex) {
         seen.add(line);
         found.push({ line, latex });
