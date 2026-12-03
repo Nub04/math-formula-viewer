@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+'use strict';
+
+// Bundle size and heap benchmark for the built extension in dist/.
+//
+// Usage (from the repo root, after a production build):
+//
+//   nice -n 19 node esbuild.js --production
+//   nice -n 19 node scripts/memory-bench.js [--runs 11] [--json out.json]
+//
+// It reports
+//   - the size of dist/extension.js (raw and gzip) and of dist/dialects/;
+//   - heap used after forced GC, as a delta from a baseline taken in the same
+//     fresh `node --expose-gc` process, median over --runs processes:
+//       act   after require('extension.js') + activate() with a stub vscode
+//       use1  after one hover on a formula line in a C++ document
+//       use3  after hovers in Python and Rust documents as well
+//       all   after a hover in a document of every activation language
+//
+// The hover runs the whole pipeline (dialect lookup, extract, parse, emit,
+// LaTeX cache) but MathJax is replaced by a two-line stub renderer, so the
+// heap figures leave out the renderer: one real render adds several MB.
+// The absolute figures are Node's; the extension host runs Electron's V8.
+//
+// Nothing is written inside the repo. dist/ is copied to a temporary
+// directory, the stub renderer is written there, and the directory is
+// removed afterwards.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
+const { spawnSync } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+
+// One formula line per language, and the column the hover is made at (on the
+// function name, so the dialect's function table is used). Languages not
+// listed get the C line.
+const C_LINE = 'double y = sqrt(a * a + b * b);';
+const LINES = {
+  python: 'y = math.sqrt(a * a + b * b)',
+  rust: 'let y = (a * a + b * b).sqrt();',
+  java: 'double y = Math.sqrt(a * a + b * b);',
+  csharp: 'double y = Math.Sqrt(a * a + b * b);',
+  javascript: 'const y = Math.sqrt(a * a + b * b);',
+  javascriptreact: 'const y = Math.sqrt(a * a + b * b);',
+  typescript: 'const y = Math.sqrt(a * a + b * b);',
+  typescriptreact: 'const y = Math.sqrt(a * a + b * b);',
+  hpppl: 'Y:=SQRT(A*A+B*B);',
+  'hp-ppl': 'Y:=SQRT(A*A+B*B);',
+  hpprime: 'Y:=SQRT(A*A+B*B);',
+  hpprgm: 'Y:=SQRT(A*A+B*B);'
+};
+function lineFor(languageId) {
+  const text = Object.prototype.hasOwnProperty.call(LINES, languageId) ? LINES[languageId] : C_LINE;
+  const at = text.toLowerCase().indexOf('sqrt');
+  return { text, column: at };
+}
+
+if (process.argv[2] === '--child') {
+  child(JSON.parse(process.argv[3]));
+} else {
+  main();
+}
+
+// ---------------------------------------------------------------- parent
+function main() {
+  const args = process.argv.slice(2);
+  const opt = (name, dflt) => {
+    const i = args.indexOf(name);
+    return i < 0 ? dflt : args[i + 1];
+  };
+  const runs = Number(opt('--runs', 11));
+  const jsonOut = opt('--json', '');
+  if (!Number.isInteger(runs) || runs < 1) fail('--runs must be a positive integer');
+
+  const dist = path.join(ROOT, 'dist');
+  const extFile = path.join(dist, 'extension.js');
+  if (!fs.existsSync(extFile)) fail('dist/extension.js not found: run `node esbuild.js --production` first');
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const languages = pkg.activationEvents
+    .filter((e) => e.startsWith('onLanguage:'))
+    .map((e) => e.slice('onLanguage:'.length));
+
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mfv-bench-'));
+  try {
+    fs.copyFileSync(extFile, path.join(work, 'extension.js'));
+    const dialectDir = path.join(dist, 'dialects');
+    const dialectFiles = fs.existsSync(dialectDir) ? fs.readdirSync(dialectDir) : [];
+    if (dialectFiles.length) fs.cpSync(dialectDir, path.join(work, 'dialects'), { recursive: true });
+    fs.writeFileSync(
+      path.join(work, 'render.js'),
+      "exports.renderToDataUri = async () => ({ dataUri: 'data:image/svg+xml;base64,AA==', bytes: 2 });\n"
+    );
+    fs.writeFileSync(path.join(work, 'warm.js'), 'module.exports = 1;\n');
+
+    const bundle = fs.readFileSync(extFile);
+    const dialectBytes = dialectFiles.reduce((n, f) => n + fs.statSync(path.join(dialectDir, f)).size, 0);
+
+    const samples = [];
+    for (let r = 0; r < runs; r++) {
+      const res = spawnSync(
+        process.execPath,
+        ['--expose-gc', __filename, '--child', JSON.stringify({ dir: work, languages })],
+        { encoding: 'utf8' }
+      );
+      if (res.status !== 0) fail(`measurement process failed:\n${res.stderr || res.stdout}`);
+      samples.push(JSON.parse(res.stdout.trim().split('\n').pop()));
+    }
+
+    const first = samples[0];
+    if (!first.cppRendered) fail('the C++ hover rendered nothing, so use1 would measure a no-op');
+
+    const stat = (key) => {
+      const xs = samples.map((s) => s[key]).sort((a, b) => a - b);
+      return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs[xs.length - 1] };
+    };
+    const result = {
+      node: process.version,
+      runs,
+      bundleBytes: bundle.length,
+      bundleGzipBytes: zlib.gzipSync(bundle, { level: 9 }).length,
+      dialectFiles: dialectFiles.length,
+      dialectBytes,
+      registrations: first.registrations,
+      hovers: `${first.shown}/${first.attempted}`,
+      heap: {
+        act: stat('act'),
+        actSettled: stat('actSettled'),
+        use1: stat('use1'),
+        use3: stat('use3'),
+        all: stat('all')
+      }
+    };
+
+    const kb = (s) => `${(s.median / 1024).toFixed(1)} KB [${(s.min / 1024).toFixed(1)}..${(s.max / 1024).toFixed(1)}]`;
+    console.log(`node ${result.node}, ${runs} runs, heap after forced GC, median [min..max], stub renderer`);
+    console.log(`  bundle dist/extension.js   ${result.bundleBytes} B (gzip ${result.bundleGzipBytes} B)`);
+    console.log(
+      `  dist/dialects/             ${result.dialectFiles ? `${result.dialectFiles} files, ${result.dialectBytes} B, read on first use` : 'none'}`
+    );
+    console.log(`  hover registrations        ${result.registrations}`);
+    console.log(`  heap after activate()      ${kb(result.heap.act)}`);
+    console.log(`  heap after activate(), settled ${kb(result.heap.actSettled)}`);
+    console.log(`  heap after one C++ hover   ${kb(result.heap.use1)}`);
+    console.log(`  heap after C++, Python, Rust hovers ${kb(result.heap.use3)}`);
+    console.log(`  heap after a hover in every language ${kb(result.heap.all)}  (hovers rendered ${result.hovers})`);
+    if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(result, null, 2) + '\n');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function fail(message) {
+  console.error(`memory-bench: ${message}`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------- child
+function child({ dir, languages }) {
+  const Module = require('module');
+  const disposable = { dispose() {} };
+  const sub = () => disposable;
+  const hovers = new Map();
+  let registrations = 0;
+  class Position {
+    constructor(line, character) {
+      this.line = line;
+      this.character = character;
+    }
+  }
+  const vscode = {
+    ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
+    DecorationRangeBehavior: { OpenOpen: 0, ClosedClosed: 1 },
+    Position,
+    Range: class {
+      constructor(start, end) {
+        this.start = start;
+        this.end = end;
+      }
+    },
+    MarkdownString: class {
+      constructor() {
+        this.value = '';
+      }
+      appendMarkdown(s) {
+        this.value += s;
+        return this;
+      }
+      appendCodeblock(s) {
+        this.value += s;
+        return this;
+      }
+    },
+    Hover: class {
+      constructor(contents) {
+        this.contents = contents;
+      }
+    },
+    Uri: { parse: (s) => ({ toString: () => s }) },
+    workspace: {
+      getConfiguration: () => ({ get: (_k, dflt) => dflt, update: () => Promise.resolve() }),
+      onDidChangeConfiguration: sub,
+      onDidChangeTextDocument: sub
+    },
+    window: {
+      activeColorTheme: { kind: 2 },
+      activeTextEditor: undefined,
+      visibleTextEditors: [],
+      createTextEditorDecorationType: () => disposable,
+      createOutputChannel: () => ({ appendLine() {}, append() {}, show() {}, clear() {}, dispose() {} }),
+      onDidChangeTextEditorSelection: sub,
+      onDidChangeActiveTextEditor: sub,
+      onDidChangeTextEditorVisibleRanges: sub,
+      onDidChangeActiveColorTheme: sub
+    },
+    languages: {
+      // Accepts one language id or an array selector.
+      registerHoverProvider(selector, provider) {
+        registrations++;
+        for (const s of Array.isArray(selector) ? selector : [selector]) {
+          hovers.set(typeof s === 'string' ? s : s.language, provider);
+        }
+        return disposable;
+      }
+    },
+    commands: { registerCommand: () => disposable }
+  };
+  const origLoad = Module._load;
+  Module._load = function (request) {
+    if (request === 'vscode') return vscode;
+    return origLoad.apply(this, arguments);
+  };
+
+  // Warm the CommonJS loader with a throwaway module from the same
+  // directory, so its first-use allocations are not billed to the bundle.
+  require(path.join(dir, 'warm.js'));
+
+  const token = { isCancellationRequested: false };
+  let shown = 0;
+  let attempted = 0;
+  const hover = async (languageId) => {
+    attempted++;
+    const provider = hovers.get(languageId);
+    if (!provider) return false;
+    const { text, column } = lineFor(languageId);
+    const doc = {
+      languageId,
+      lineCount: 1,
+      version: 1,
+      lineAt: () => ({ text, range: { start: new Position(0, 0), end: new Position(0, text.length) } })
+    };
+    const h = await provider.provideHover(doc, new Position(0, column), token);
+    if (h) shown++;
+    return !!h;
+  };
+  const gc = (n) => {
+    for (let i = 0; i < n; i++) global.gc();
+  };
+
+  (async () => {
+    // A dozen GCs before the baseline so start-up garbage is not in it.
+    gc(12);
+    const base = process.memoryUsage().heapUsed;
+    const at = () => process.memoryUsage().heapUsed - base;
+
+    const ext = require(path.join(dir, 'extension.js'));
+    const ctx = { subscriptions: [] };
+    ext.activate(ctx);
+    gc(4);
+    const act = at();
+    // V8 flushes bytecode a function has not run for 6 major GCs.
+    gc(12);
+    const actSettled = at();
+    const cppRendered = await hover('cpp');
+    gc(4);
+    const use1 = at();
+    await hover('python');
+    await hover('rust');
+    gc(4);
+    const use3 = at();
+    for (const l of languages) await hover(l);
+    gc(4);
+    const all = at();
+    console.log(
+      JSON.stringify({ act, actSettled, use1, use3, all, cppRendered, shown, attempted, registrations, keep: !!ext && !!ctx })
+    );
+  })().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
