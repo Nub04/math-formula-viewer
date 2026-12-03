@@ -160,6 +160,13 @@ export interface OpSpec {
   assoc?: 'left' | 'right';
   /** LaTeX template. `#1`/`#2` raw, `#(n)` atomic-guarded, `#[n]` precedence-guarded. */
   latex: string;
+  /**
+   * Precedence the rendered LaTeX binds at, when that differs from `prec`.
+   * Only the emitter reads it. `\bmod` is set with wide spaces and reads
+   * looser than `+`, so `%` parses at `*`'s precedence but renders like
+   * something below `+`, and gets a group wherever it meets other arithmetic.
+   */
+  bindsAs?: number;
 }
 
 /**

@@ -64,7 +64,7 @@ export const pythonFunctions: Record<string, FuncSpec> = {
   'factorial/1': { latex: '#(1)!', prec: 60 },
   'floor/1': { latex: '\\left\\lfloor #1 \\right\\rfloor' },
   'ceil/1': { latex: '\\left\\lceil #1 \\right\\rceil' },
-  'fmod/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
+  'fmod/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'min/2': { latex: '\\min\\left(#1,\\;#2\\right)' },
   'max/2': { latex: '\\max\\left(#1,\\;#2\\right)' },
   'sum/1': { latex: '\\textstyle\\sum #1' },
@@ -109,7 +109,7 @@ const pythonInfix: Record<string, OpSpec> = {
   '@': { prec: 30, assoc: 'left', latex: '#[1] #[2]' },
   '/': { prec: 30, assoc: 'left', latex: '\\frac{#1}{#2}' },
   '//': { prec: 30, assoc: 'left', latex: '\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor' },
-  '%': { prec: 30, assoc: 'left', latex: '#[1] \\bmod #[2]' },
+  '%': { prec: 30, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' },
   '**': { prec: 60, assoc: 'right', latex: '#(1)^{#2}' }
 };
 

@@ -446,7 +446,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
           [atomOrParen(left), atomOrParen(right)],
           [leftByPrec, rightByPrec]
         ),
-        prec: spec.prec
+        prec: spec.bindsAs ?? spec.prec
       };
     }
 

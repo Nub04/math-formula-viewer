@@ -281,6 +281,23 @@ eq('c x over scientific', render('c', 'x / 1e3'), '\\frac{x}{1 \\times 10^{3}}')
 eq('c x to a scientific power', render('c', 'pow(x, 1e-3)'), 'x^{1 \\times 10^{-3}}');
 eq('c plain literal base', render('c', 'pow(2.5, 2)'), '2.5^{2}');
 
+// ------------------------------------------------- modulo
+console.log('modulo is grouped where it meets other arithmetic');
+// `\bmod` is set with wide spaces and reads looser than `+` and `\cdot`:
+// `i \bmod n \cdot s` reads as i mod (n s), the opposite of what C computes.
+eq('c (i % n) * stride', render('c', '(i % n) * stride'), '\\left(i \\bmod n\\right) \\cdot \\mathit{stride}');
+eq('c a * b % c', render('c', 'a * b % c'), '\\left(a \\cdot b\\right) \\bmod c');
+eq('c a % b + c', render('c', 'a % b + c'), '\\left(a \\bmod b\\right) + c');
+eq('c a + b % c', render('c', 'a + b % c'), 'a + \\left(b \\bmod c\\right)');
+eq('c fmod(a, b) * c', render('c', 'fmod(a, b) * c'), '\\left(a\\bmod b\\right) \\cdot c');
+eq('python (i % n) * s', render('python', '(i % n) * s'), '\\left(i \\bmod n\\right) \\cdot s');
+eq('rust rem_euclid times s', render('rust', 'x.rem_euclid(n) * s'), '\\left(x\\bmod n\\right) \\cdot s');
+eq('hpppl A MOD B * C', render('hpppl', 'A MOD B * C'), '\\left(A \\bmod B\\right) \\cdot C');
+// A comparison or a bare assignment needs no group.
+eq('c a % b == 0', render('c', 'a % b == 0'), 'a \\bmod b = 0');
+eq('c i % n', render('c', 'i % n'), 'i \\bmod n');
+eq('javascript i % n', render('javascript', 'i % n'), 'i \\bmod n');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

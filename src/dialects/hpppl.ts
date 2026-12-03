@@ -57,7 +57,7 @@ const hpFunctions: Record<string, FuncSpec> = {
   'SIGN/1': { latex: '\\operatorname{sgn}\\left(#1\\right)' },
   'MIN/2': { latex: '\\min\\left(#1,\\;#2\\right)' },
   'MAX/2': { latex: '\\max\\left(#1,\\;#2\\right)' },
-  'MOD/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
+  'MOD/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'COMB/2': { latex: '\\binom{#1}{#2}' },
   'PERM/2': { latex: '\\operatorname{P}\\left(#1,\\;#2\\right)' },
   'SUM/1': { latex: '\\textstyle\\sum #1' },
@@ -99,8 +99,8 @@ const hpInfix: Record<string, OpSpec> = {
   '-': { prec: 20, assoc: 'left', latex: '#[1] - #[2]' },
   '*': { prec: 30, assoc: 'left', latex: '#[1] \\cdot #[2]' },
   '/': { prec: 30, assoc: 'left', latex: '\\frac{#1}{#2}' },
-  MOD: { prec: 40, assoc: 'left', latex: '#[1] \\bmod #[2]' },
-  mod: { prec: 40, assoc: 'left', latex: '#[1] \\bmod #[2]' },
+  MOD: { prec: 40, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' },
+  mod: { prec: 40, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' },
   '^': { prec: 60, assoc: 'right', latex: '#(1)^{#2}' }
 };
 

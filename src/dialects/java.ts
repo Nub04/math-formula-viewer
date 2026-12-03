@@ -18,7 +18,7 @@ import { bracePrefix, braceInfix, elementary, mathConstants } from './common';
 const javaFunctions: Record<string, FuncSpec> = {
   ...elementary,
   'floorDiv/2': { latex: '\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor' },
-  'floorMod/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
+  'floorMod/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'nextUp/1': { latex: '\\operatorname{nextUp}\\left(#1\\right)' },
   'nextDown/1': { latex: '\\operatorname{nextDown}\\left(#1\\right)' },
   'ulp/1': { latex: '\\operatorname{ulp}\\left(#1\\right)' },

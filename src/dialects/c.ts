@@ -72,8 +72,8 @@ export const cFunctions: Record<string, FuncSpec> = {
   'erfc/1': { latex: '\\operatorname{erfc}\\left(#1\\right)' },
   'tgamma/1': { latex: '\\Gamma\\left(#1\\right)' },
   'lgamma/1': { latex: '\\ln\\Gamma\\left(#1\\right)' },
-  'fmod/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
-  'remainder/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
+  'fmod/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
+  'remainder/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'fmin/2': { latex: '\\min\\left(#1,\\;#2\\right)' },
   'fmax/2': { latex: '\\max\\left(#1,\\;#2\\right)' },
   'fma/3': { latex: '#(1) \\cdot #(2) + #3', prec: 20 },
@@ -126,7 +126,7 @@ const cInfix: Record<string, OpSpec> = {
   '-': { prec: 20, assoc: 'left', latex: '#[1] - #[2]' },
   '*': { prec: 30, assoc: 'left', latex: '#[1] \\cdot #[2]' },
   '/': { prec: 30, assoc: 'left', latex: '\\frac{#1}{#2}' },
-  '%': { prec: 30, assoc: 'left', latex: '#[1] \\bmod #[2]' }
+  '%': { prec: 30, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' }
 };
 
 /** The `<math.h>` / `<cmath>` / CUDA constants recognised as bare identifiers. */

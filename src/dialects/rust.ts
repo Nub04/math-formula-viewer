@@ -39,7 +39,7 @@ const rustFunctions: Record<string, FuncSpec> = {
   'recip/1': { latex: '\\frac{1}{#1}' },
   'sqrt/1': { latex: '\\sqrt{#1}' },
   'mul_add/3': { latex: '#(1) \\cdot #(2) + #3', prec: 20 },
-  'rem_euclid/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
+  'rem_euclid/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'div_euclid/2': { latex: '\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor' },
   'clamp/3': { latex: '\\operatorname{clamp}\\left(#1,\\;#2,\\;#3\\right)' },
   'to_radians/1': { latex: '#(1)\\cdot\\frac{\\pi}{180}', prec: 30 },

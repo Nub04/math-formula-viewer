@@ -51,7 +51,7 @@ export const braceInfix: Record<string, OpSpec> = {
   '-': { prec: 20, assoc: 'left', latex: '#[1] - #[2]' },
   '*': { prec: 30, assoc: 'left', latex: '#[1] \\cdot #[2]' },
   '/': { prec: 30, assoc: 'left', latex: '\\frac{#1}{#2}' },
-  '%': { prec: 30, assoc: 'left', latex: '#[1] \\bmod #[2]' }
+  '%': { prec: 30, bindsAs: 19, assoc: 'left', latex: '#(1) \\bmod #(2)' }
 };
 
 /**

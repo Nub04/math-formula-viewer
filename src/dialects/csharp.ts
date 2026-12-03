@@ -23,7 +23,7 @@ const csharpExtras: Record<string, FuncSpec> = {
   // rather than the shared table.
   'truncate/1': { latex: '\\operatorname{trunc}\\left(#1\\right)' },
   'clamp/3': { latex: '\\operatorname{clamp}\\left(#1,\\;#2,\\;#3\\right)' },
-  'ieeeRemainder/2': { latex: '#(1)\\bmod #(2)', prec: 40 },
+  'ieeeRemainder/2': { latex: '#(1)\\bmod #(2)', prec: 19 },
   'copySign/2': { latex: '\\operatorname{sgn}\\left(#2\\right)\\left|#1\\right|' },
   'scaleB/2': { latex: '#(1)\\cdot 2^{#2}', prec: 30 },
   'reciprocalEstimate/1': { latex: '\\frac{1}{#1}' },
