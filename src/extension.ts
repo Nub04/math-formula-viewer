@@ -716,6 +716,11 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }
   );
+
+  // The editor that was already open when the extension started raises none
+  // of the events above until the user moves, so it gets its first pass now.
+  // With the preview off (the default) this returns before reading anything.
+  scheduleUpdate(vscode.window.activeTextEditor);
 }
 
 export function deactivate(): void {

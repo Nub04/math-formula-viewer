@@ -1,0 +1,116 @@
+/**
+ * A small fake `vscode` for tests that need a fresh activation of their own,
+ * with settings and an open editor in place before `activate` runs. Each
+ * test file is its own process, so each gets its own extension instance.
+ */
+
+import Module from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export class Position {
+  constructor(public line: number, public character: number) {}
+}
+export class Range {
+  constructor(public start: Position, public end: Position) {}
+}
+
+export const counts = { setDecorations: 0, renders: 0, lineAt: 0 };
+export const settings: Record<string, unknown> = {};
+
+const on = () => () => ({ dispose() {} });
+
+export const vscode: any = {
+  ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
+  DecorationRangeBehavior: { ClosedClosed: 1 },
+  Position,
+  Range,
+  MarkdownString: class {
+    value = '';
+    appendMarkdown(s: string) { this.value += s; }
+    appendCodeblock(s: string) { this.value += s; }
+  },
+  Hover: class { constructor(public contents: unknown) {} },
+  Uri: { parse: (s: string) => ({ raw: s }) },
+  workspace: {
+    getConfiguration: () => ({
+      get: (key: string, fallback: unknown) => (key in settings ? settings[key] : fallback),
+      update: () => Promise.resolve()
+    }),
+    onDidChangeConfiguration: on(),
+    onDidChangeTextDocument: on()
+  },
+  window: {
+    activeColorTheme: { kind: 2 },
+    activeTextEditor: undefined,
+    visibleTextEditors: [],
+    createTextEditorDecorationType: () => ({ dispose() {} }),
+    createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
+    onDidChangeTextEditorSelection: on(),
+    onDidChangeActiveTextEditor: on(),
+    onDidChangeTextEditorVisibleRanges: on(),
+    onDidChangeActiveColorTheme: on()
+  },
+  languages: { registerHoverProvider: () => ({ dispose() {} }) },
+  commands: { registerCommand: () => ({ dispose() {} }) }
+};
+
+const originalLoad = (Module as any)._load;
+(Module as any)._load = function (request: string, ...rest: unknown[]) {
+  if (request === 'vscode') return vscode;
+  return originalLoad.call(this, request, ...rest);
+};
+
+// The extension's real `import('./render.js')` bypasses Module._load, so a
+// stand-in is written next to the bundle (out/unit/, not tracked). It is the
+// same file extension.test.ts writes, and test files run in parallel, so it
+// is written only when it is not already there.
+(globalThis as any).__fakeRenderer = {
+  async renderToDataUri(latex: string) {
+    counts.renders++;
+    return { dataUri: `data:image/svg+xml;base64,${Buffer.from(latex).toString('base64')}`, bytes: latex.length };
+  }
+};
+writeStub(path.join(__dirname, 'render.js'));
+
+export function writeStub(file: string): void {
+  const stub = 'exports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== stub) fs.writeFileSync(file, stub);
+}
+
+export function makeEditor(lines: string[], languageId = 'cpp') {
+  const editor = {
+    decorations: [] as unknown[][],
+    document: {
+      languageId,
+      version: 1,
+      get lineCount() {
+        return lines.length;
+      },
+      lineAt(n: number | Position) {
+        counts.lineAt++;
+        const i = typeof n === 'number' ? n : n.line;
+        const text = lines[i] ?? '';
+        return { text, range: { start: new Position(i, 0), end: new Position(i, text.length) } };
+      }
+    },
+    selection: { active: new Position(0, 0) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(lines.length - 1, 0))],
+    setDecorations(_type: unknown, decorations: unknown[]) {
+      counts.setDecorations++;
+      editor.decorations.push(decorations);
+    }
+  };
+  return editor;
+}
+
+/** Let a debounce timer fire and the pass it starts run to the end. */
+export const settle = () => new Promise<void>((r) => setTimeout(() => setImmediate(() => setImmediate(r)), 20));
+
+export const FORMULAS = [
+  'int main() {',
+  '    double y = a * b + sin(x) / pow(r, 2);',
+  '    double d = sqrt(dx*dx + dy*dy);',
+  '    return 0;',
+  '}'
+];

@@ -114,10 +114,11 @@ const originalLoad = (Module as any)._load;
 // which does not go through Module._load, so a stand-in file is written next
 // to this bundle (out/unit/, which is not tracked) and forwards to the fake.
 (globalThis as any).__fakeRenderer = fakeRenderer;
-fs.writeFileSync(
-  path.join(__dirname, 'render.js'),
-  'exports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n'
-);
+// Test files run in parallel and activation.test.ts writes the same file, so
+// it is written only when it is not already there.
+const stub = 'exports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
+const stubFile = path.join(__dirname, 'render.js');
+if (!fs.existsSync(stubFile) || fs.readFileSync(stubFile, 'utf8') !== stub) fs.writeFileSync(stubFile, stub);
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const extension = require('../../src/extension');
