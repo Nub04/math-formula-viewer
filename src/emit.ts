@@ -669,6 +669,15 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   const surelyValue = valueReceiver && (dialect.dotIsValue === true || isValueQualifier(path));
   const recvName = path.join(sep);
   refusedCall(recvName, sep, last, written, dialect);
+  // A random generator's method draws a sample: `np.random.binomial(n, p)`
+  // and `rng.beta(a, b)` are a Binomial and a Beta variate, never the
+  // binomial coefficient or the Beta function. Drawn by name only.
+  if (path.some(isSamplerName)) {
+    stringsInGeneric(last, args, named, dialect);
+    if (!isDrawableName(name)) throw syntaxError('a receiver that cannot be drawn');
+    const emittedNamed = (named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
+    return emitGeneric(headOf(name), typed.map((a) => emitNode(a, dialect)), emittedNamed);
+  }
 
   // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
   if (valueReceiver && args.length === 0 && !named?.length) {
@@ -722,6 +731,12 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     return emitGeneric(head, emittedArgs, emittedNamed);
   }
   return emitGeneric(headOf(last), emittedArgs, emittedNamed);
+}
+
+/** True for a qualifier that names a random generator (`random`, `np.random`, `rng`, `Random`). */
+function isSamplerName(segment: string): boolean {
+  const lower = segment.toLowerCase();
+  return lower.includes('random') || lower.includes('rng');
 }
 
 /**

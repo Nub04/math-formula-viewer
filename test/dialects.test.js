@@ -1177,6 +1177,13 @@ line('python builtin max is still max', 'python', 'y = max(a, b)', 'y = \\max\\l
 line('python np.maximum is the elementwise max', 'python', 'y = np.maximum(a, b)', 'y = \\max\\left(a,\\;b\\right)');
 silent('sage np.max of one array', 'sage', 'y = np.max(x)');
 
+console.log('random generators');
+// A generator's method draws a sample, never the special function.
+line('python np.random.binomial is a sample', 'python', 'k = np.random.binomial(n, p)', 'k = \\operatorname{np.random.binomial}\\left(n,\\;p\\right)');
+line('python rng.beta is a sample', 'python', 'k = rng.beta(a, b)', 'k = \\operatorname{rng.beta}\\left(a,\\;b\\right)');
+line('python np.random.gamma is a sample', 'python', 'k = np.random.gamma(k)', 'k = \\operatorname{np.random.gamma}\\left(k\\right)');
+line('python scipy.special.beta is still the Beta function', 'python', 'k = scipy.special.beta(a, b)', 'k = \\mathrm{B}\\left(a,\\;b\\right)');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
