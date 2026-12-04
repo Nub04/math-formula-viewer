@@ -1,0 +1,196 @@
+/**
+ * Document math: which regions of a LaTeX or Markdown document are math,
+ * and the TeX each one hands to the renderer after the document's own
+ * macros are expanded. No renderer here; test/render-state.js and
+ * test/docmath.js check what MathJax does with the result.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { formulaAt, formulasIn, type DocKind, type ScanOptions } from '../../src/texmath';
+
+function doc(text: string) {
+  const lines = text.split('\n');
+  return { lineCount: lines.length, lineAt: (n: number) => ({ text: lines[n] ?? '' }) };
+}
+
+/** Every formula's TeX, in document order. */
+function all(kind: DocKind, text: string, options?: ScanOptions): string[] {
+  const d = doc(text);
+  return formulasIn(d, kind, 0, d.lineCount - 1, options).map((f) => f.tex.trim());
+}
+
+// ------------------------------------------------------------------ LaTeX
+
+test('latex: the four delimiters and the math environments are math', () => {
+  assert.deepEqual(all('latex', 'a $x+1$ b \\(y\\) c'), ['x+1', 'y']);
+  assert.deepEqual(all('latex', 'show\n\\[ z^2 \\]\nand $$ w $$'), ['z^2', 'w']);
+  assert.deepEqual(all('latex', '\\begin{align*}\na &= b \\\\\nc &= d\n\\end{align*}'), ['\\begin{align*}\na &= b \\\\\nc &= d\n\\end{align*}']);
+  assert.deepEqual(all('latex', '\\begin{displaymath} q \\end{displaymath}'), ['q']);
+});
+
+test('latex: display regions are marked display, inline ones are not', () => {
+  const d = doc('a $x$ b\n\\[ y \\]');
+  assert.deepEqual(formulasIn(d, 'latex', 0, 1).map((f) => f.display), [false, true]);
+});
+
+test('latex: comments, escaped signs and verbatim are not math', () => {
+  assert.deepEqual(all('latex', '% $a$\nprice \\$5 and \\$6 $b$'), ['b']);
+  assert.deepEqual(all('latex', '\\begin{verbatim}\n$c$\n\\end{verbatim}\n$d$'), ['d']);
+  assert.deepEqual(all('latex', '\\verb|$e$| \\url{x%$} \\lstinline{$f$} \\mintinline{c}{$g$} $h$'), ['h']);
+  // A comment inside math is dropped from the TeX.
+  assert.deepEqual(all('latex', '$a % note\n+ b$'), ['a \n+ b']);
+});
+
+test('latex: a malformed region renders nothing for the rest of its paragraph', () => {
+  assert.deepEqual(all('latex', 'a $x {$ and $y$\n\nnext $z$'), ['z']);
+  assert.deepEqual(all('latex', 'open $x\n\n$w$'), ['w']);
+  // An unclosed \verb leaves the rest of its paragraph unrendered.
+  assert.deepEqual(all('latex', '\\verb|a $x$\n\n$y$'), ['y']);
+});
+
+test('latex: \\newcommand with arguments and a default, \\DeclareMathOperator and \\def', () => {
+  const text = [
+    '\\newcommand{\\norm}[2][x]{\\lVert #2 \\rVert_{#1}}',
+    '\\DeclareMathOperator{\\tr}{tr}',
+    '\\def\\pair#1#2{(#1, #2)}',
+    '$\\norm{v} + \\norm[2]{w} = \\tr A + \\pair ab$'
+  ].join('\n');
+  assert.deepEqual(all('latex', text), ['\\lVert v \\rVert_{x} + \\lVert w \\rVert_{2} = \\operatorname{tr} A + (a, b)']);
+});
+
+test('latex: an expansion never glues onto a following letter', () => {
+  assert.deepEqual(all('latex', '\\newcommand{\\q}{q}\n$a \\le\\q b$'), ['a \\le q b']);
+  assert.deepEqual(all('latex', '\\newcommand{\\n}[1]{\\lVert #1\\rVert}\n$\\n{x}y$'), ['\\lVert x\\rVert y']);
+});
+
+test('latex: a definition inside math is local to that formula', () => {
+  assert.deepEqual(all('latex', '$\\newcommand{\\foo}{x} \\foo$ then $\\foo$'), ['x', '\\foo']);
+  assert.deepEqual(all('latex', '$\\renewcommand{\\cdot}{+} a \\cdot b$ $a \\cdot b$'), ['a + b', 'a \\cdot b']);
+});
+
+test('latex: \\let, \\edef and unknown definers make their name unrenderable', () => {
+  assert.deepEqual(all('latex', '\\let\\vect\\mathbf\n$\\vect{v}$ $w$'), ['w']);
+  assert.deepEqual(all('latex', '$\\let\\foo\\bar x$ $\\edef\\foo{abc} x$ $y$'), ['y']);
+});
+
+test('latex: \\providecommand of a name the document has not defined is unrenderable', () => {
+  // A built-in of that name would win in LaTeX, and which names are built in
+  // is not known here.
+  assert.deepEqual(all('latex', '\\providecommand{\\vec}[1]{\\mathbf{#1}}\n$\\vec{v}$ $u$'), ['u']);
+  assert.deepEqual(all('latex', '\\newcommand{\\R}{\\mathbb{R}}\\providecommand{\\R}{X}\n$\\R$'), ['\\mathbb{R}']);
+});
+
+test('latex: \\label is dropped, and commands that touch renderer state refuse the formula', () => {
+  assert.deepEqual(all('latex', '\\begin{equation} E = mc^2 \\label{eq:e} \\end{equation}'), ['\\begin{equation} E = mc^2  \\end{equation}']);
+  for (const word of ['begingroup', 'endgroup', 'global', 'require{x}', 'mmlToken{mi}[href="x"]{y}', 'ref{a}', 'eqref{a}']) {
+    assert.deepEqual(all('latex', `$\\${word} x$`), [], word);
+  }
+  // Also when a macro body produces one.
+  assert.deepEqual(all('latex', '\\newcommand{\\mk}{\\newcommand{\\z}{1}}\n$\\mk \\z$'), []);
+});
+
+test('latex: recursive and exploding macros render nothing', () => {
+  assert.deepEqual(all('latex', '\\newcommand{\\loop}{\\loop x}\n$\\loop$ $y$'), ['y']);
+  assert.deepEqual(all('latex', '\\def\\a{\\b\\b}\\def\\b{\\c\\c}\\def\\c{\\d\\d}\\def\\d{\\e\\e}\\def\\e{xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}\n$\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a$ $y$'), ['y']);
+});
+
+test('latex: the expansion budget is shared by every formula of one call', () => {
+  // 40 formulas of 100 expansions each: well inside the per-formula budget,
+  // far beyond what one call may spend in total.
+  const defs = '\\newcommand{\\o}{o}';
+  const formula = '$' + '\\o'.repeat(100) + '$';
+  const texts = all('latex', [defs, ...Array.from({ length: 40 }, () => formula)].join('\n'));
+  assert.ok(texts.length > 0 && texts.length < 40, `${texts.length} formulas`);
+});
+
+/** A distinct run of lower-case letters for each `i`: a, b, ..., z, ba, bb, ... */
+function letters(i: number): string {
+  let out = '';
+  do {
+    out = 'abcdefghijklmnopqrstuvwxyz'[i % 26] + out;
+    i = Math.floor(i / 26);
+  } while (i > 0);
+  return out;
+}
+
+test('latex: the definition table is bounded', () => {
+  const many = Array.from({ length: 2100 }, (_, i) => `\\let\\x${letters(i)}\\relax`).join('\n');
+  assert.deepEqual(all('latex', `${many}\n$y$`), []);
+  const bodies = Array.from({ length: 250 }, (_, i) => `\\newcommand{\\m${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'abcdefghijklmnopqrstuvwxyz'[Math.floor(i / 26)]}}{q}`).join('\n');
+  // Past 200 real definitions a name is recorded as unrenderable.
+  assert.deepEqual(all('latex', `${bodies}\n$\\maa$ $\\mzi$ $\\mpj$`), ['q']);
+});
+
+test('latex: a region is bounded in characters and lines', () => {
+  assert.deepEqual(all('latex', `$${'x'.repeat(3100)}$ $y$`), []);
+  assert.deepEqual(all('latex', `\\[${'\nx'.repeat(90)}\n\\] $y$`), []);
+});
+
+// ------------------------------------------------------------------ Markdown
+
+test('markdown: dollar rules follow the preview', () => {
+  assert.deepEqual(all('markdown', 'price $5 and $6 here'), []);
+  assert.deepEqual(all('markdown', 'word$x$ and $y$word and $z$.'), ['z']);
+  assert.deepEqual(all('markdown', 'escaped \\$a$ and $b\\$c$ ok'), ['b\\$c']);
+  assert.deepEqual(all('markdown', 'inline $$x^2$$ block'), ['x^2']);
+  assert.deepEqual(all('markdown', 'brackets \\[x\\] and \\(y\\) are text'), []);
+});
+
+test('markdown: code is not math', () => {
+  assert.deepEqual(all('markdown', 'code `$a$` and ``$b$ ` $c$`` then $d$'), ['d']);
+  assert.deepEqual(all('markdown', '```python\nx = $a$\n```\n$e$'), ['e']);
+  assert.deepEqual(all('markdown', 'para\n\n    $indented$\n\n$f$'), ['f']);
+  assert.deepEqual(all('markdown', '<!-- $g$ -->\n$h$ <!-- $i$ --> $j$'), ['h', 'j']);
+});
+
+test('markdown: $$ blocks and math fences are display math', () => {
+  const d = doc('$$\na^2 + b^2\n$$\n\n```math\nc^2\n```\n\n$$d$$');
+  const found = formulasIn(d, 'markdown', 0, d.lineCount - 1);
+  assert.deepEqual(found.map((f) => [f.tex.trim(), f.display]), [['a^2 + b^2', true], ['c^2', true], ['d', true]]);
+});
+
+test('markdown: an unclosed $$ block swallows the rest of the document, as in the preview', () => {
+  assert.deepEqual(all('markdown', '$$\na\n\nlater $b$'), []);
+});
+
+test('markdown: a heading or a new block ends inline math', () => {
+  assert.deepEqual(all('markdown', '# Title $\\alpha$\n$after$ heading'), ['\\alpha', 'after']);
+  assert.deepEqual(all('markdown', 'open $a\n- item b$'), []);
+});
+
+test('markdown: definitions persist to later formulas (KaTeX globalGroup)', () => {
+  assert.deepEqual(all('markdown', '$$\\newcommand{\\RR}{\\mathbb{R}}$$\n\nthen $\\RR^n$'), ['\\mathbb{R}^n']);
+});
+
+test('markdown: settings macros are used, and bounded', () => {
+  assert.deepEqual(all('markdown', '$\\RR \\f{x}$', { settingsMacros: { '\\RR': '\\mathbb{R}', '\\f': 'f(#1)' } }), ['\\mathbb{R} f(x)']);
+  // A name that is not a control sequence is ignored.
+  assert.deepEqual(all('markdown', '$a$', { settingsMacros: { a: 'b', '\\a b': 'c' } }), ['a']);
+  // Too many: the document renders nothing rather than some of them.
+  const many: Record<string, string> = {};
+  for (let i = 0; i < 300; i++) many[`\\m${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'abcdefghijklmnopqrstuvwxyz'[Math.floor(i / 26)]}`] = 'x';
+  assert.deepEqual(all('markdown', '$a$', { settingsMacros: many }), []);
+});
+
+test('notebook markdown cells also take a bare \\begin block after a blank line', () => {
+  const text = 'cell\n\n\\begin{align}\na &= b\n\\end{align}';
+  assert.deepEqual(all('markdown', text), []);
+  assert.deepEqual(all('notebook-markdown', text), ['\\begin{align}\na &= b\n\\end{align}']);
+});
+
+// ------------------------------------------------------------------ positions and bounds
+
+test('formulaAt finds the region under the cursor only', () => {
+  const d = doc('text $a+b$ more\n$$\nc\n$$');
+  assert.equal(formulaAt(d, 'markdown', 0, 7)?.tex, 'a+b');
+  assert.equal(formulaAt(d, 'markdown', 0, 2), undefined);
+  assert.equal(formulaAt(d, 'markdown', 2, 0)?.tex.trim(), 'c');
+});
+
+test('a document over a million characters renders nothing', () => {
+  const big = `$a$\n${'x'.repeat(1_000_001)}`;
+  assert.deepEqual(all('markdown', big), []);
+  assert.deepEqual(all('latex', big), []);
+});

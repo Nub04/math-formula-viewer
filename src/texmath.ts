@@ -1,0 +1,1172 @@
+/**
+ * Math in documents: LaTeX (`latex`) and Markdown (`markdown`, and the
+ * Markdown cells of a notebook).
+ *
+ * The math in these files is already TeX, so nothing here builds an AST. This
+ * module finds the math regions of a document, drops comments, expands the
+ * document's own macro definitions, and returns TeX for the renderer.
+ *
+ * It is a separate chunk (`dist/texmath.js`), required on the first hover or
+ * redraw in a LaTeX or Markdown document and released with the engine when
+ * idle, so a session with only code files never loads it.
+ *
+ * Rules kept from the rest of the extension:
+ *   - no regular expression is applied to document text: every scan is a
+ *     character loop, every loop is bounded, and every search either
+ *     consumes what it searched or is bounded by a fixed length, so a whole
+ *     scan is linear in the document;
+ *   - when unsure, render nothing: an unclosed region, a region that crosses
+ *     a paragraph break, unbalanced braces, a macro whose definition could
+ *     not be read, or any command that would change renderer state all make
+ *     the region render nothing.
+ *
+ * Why definitions never reach MathJax: the renderer keeps one pipeline for
+ * as long as it is loaded. It refuses definitions and resets what a formula
+ * can still change after every render (see `render.ts`), and this module
+ * reads, expands and strips every definition before the TeX gets there, so a
+ * document's macros cannot change a later formula in any other document or
+ * language. The TeX returned is self-contained: two documents with
+ * different macros give different TeX, so a render cache keyed by the TeX
+ * is keyed by the macros as well.
+ *
+ * Must not import 'vscode'.
+ */
+
+/** The three document flavours, which differ only in delimiters. */
+export type DocKind = 'latex' | 'markdown' | 'notebook-markdown';
+
+/** The slice of a VS Code TextDocument this module reads. */
+export interface LineSource {
+  readonly lineCount: number;
+  lineAt(line: number): { readonly text: string };
+}
+
+/** One math region of a document, ready to render. */
+export interface DocFormula {
+  startLine: number;
+  startCol: number;
+  endLine: number;
+  /** Exclusive. */
+  endCol: number;
+  /** Display math (`$$`, `\[`, an environment, a math fence) rather than inline. */
+  display: boolean;
+  /** TeX for the renderer; never empty. */
+  tex: string;
+}
+
+/** Options for one scan. */
+export interface ScanOptions {
+  /** `markdown.math.macros`, for Markdown: name (with backslash) to body. */
+  settingsMacros?: Readonly<Record<string, unknown>>;
+}
+
+/** Longest document scanned, in characters. Beyond it nothing renders. */
+const MAX_DOC_CHARS = 1_000_000;
+/** Longest region, in characters of source, and in lines. */
+const MAX_REGION_CHARS = 3000;
+const MAX_REGION_LINES = 80;
+/** Macro table: real definitions kept, and names tracked in all. */
+const MAX_MACROS = 200;
+const MAX_NAMES = 2000;
+/** Longest macro body kept. */
+const MAX_BODY = 1000;
+/** Expansion budget per formula, and for all the formulas of one call. */
+const MAX_EXPANSIONS = 500;
+const MAX_CALL_EXPANSIONS = 1000;
+/** The renderer's own input cap: no expansion may grow past it. */
+const MAX_TEX = 4000;
+/** Most regions returned by one call. */
+const MAX_RESULTS = 200;
+
+/** LaTeX environments whose body is math, and that MathJax's base/ams packages accept whole. */
+const MATH_ENVS = new Set([
+  'equation', 'equation*', 'align', 'align*', 'gather', 'gather*', 'multline', 'multline*',
+  'flalign', 'flalign*', 'alignat', 'alignat*', 'eqnarray', 'eqnarray*'
+]);
+/** LaTeX environments that are math but that MathJax does not know: their body is sent bare. */
+const BARE_MATH_ENVS = new Set(['math', 'displaymath']);
+/** Environments whose body is not TeX at all. */
+const VERBATIM_ENVS = new Set([
+  'verbatim', 'verbatim*', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim', 'lstlisting',
+  'minted', 'comment', 'filecontents', 'filecontents*'
+]);
+/** Commands that define something. */
+const DEFINERS = new Set([
+  'newcommand', 'renewcommand', 'providecommand', 'DeclareMathOperator', 'def', 'gdef', 'edef',
+  'xdef', 'let', 'futurelet', 'newenvironment', 'renewenvironment', 'DeclareRobustCommand'
+]);
+/** The definers `readDefinition` fully understands. */
+const MODELLED = new Set(['newcommand', 'renewcommand', 'providecommand', 'DeclareRobustCommand', 'DeclareMathOperator', 'def', 'gdef']);
+/**
+ * Commands refused in a formula after expansion: anything that would define
+ * or change renderer state, `\mmlToken` (which sets MathML attributes such
+ * as `href` and `style`), and references, whose number the renderer cannot
+ * know and would draw as `???`.
+ */
+const DENIED = new Set([...DEFINERS, 'begingroup', 'endgroup', 'global', 'require', 'mmlToken', 'ref', 'eqref']);
+
+/** A macro definition; `null` in the table marks a name that must not render. */
+interface Macro {
+  nargs: number;
+  /** Default for an optional first argument, when it has one. */
+  optional?: string;
+  body: string;
+}
+
+class MacroTable {
+  private readonly map = new Map<string, Macro | null>();
+  private real = 0;
+  /** Set when the table overflowed: from then on nothing renders. */
+  private broken = false;
+
+  constructor(private readonly parent?: MacroTable) {}
+
+  get(name: string): Macro | null | undefined {
+    const own = this.map.get(name);
+    return own !== undefined ? own : this.parent?.get(name);
+  }
+
+  set(name: string, macro: Macro | null): void {
+    if (this.map.size >= MAX_NAMES) {
+      this.broken = true;
+      return;
+    }
+    if (macro && this.real >= MAX_MACROS) macro = null;
+    if (macro) this.real++;
+    this.map.set(name, macro);
+  }
+
+  breakTable(): void {
+    this.broken = true;
+  }
+
+  isBroken(): boolean {
+    return this.broken || (this.parent?.isBroken() ?? false);
+  }
+}
+
+/** What one call may still spend on expansion, across all its formulas. */
+interface Budget {
+  expansions: number;
+}
+
+// ---------------------------------------------------------------- characters
+
+function isLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function isSpace(code: number): boolean {
+  return code === 32 || code === 9 || code === 13;
+}
+
+function isWordChar(code: number): boolean {
+  return isLetter(code) || (code >= 48 && code <= 57) || code === 95 || code > 127;
+}
+
+/** End of the control word starting at `i` (which is just after the backslash). */
+function wordEnd(s: string, i: number): number {
+  while (i < s.length && isLetter(s.charCodeAt(i))) i++;
+  return i;
+}
+
+/** Index of the `}` closing the group whose `{` is at `open`, or -1. Skips `\{` and `\}`. */
+function groupEnd(s: string, open: number, limit: number): number {
+  let depth = 0;
+  for (let i = open; i < s.length && i - open <= limit; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 92) {
+      i++;
+    } else if (c === 123) {
+      depth++;
+    } else if (c === 125) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Index of the `]` closing an optional argument at `open`, at brace depth zero, or -1. */
+function bracketEnd(s: string, open: number, limit: number): number {
+  let depth = 0;
+  for (let i = open + 1; i < s.length && i - open <= limit; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 92) i++;
+    else if (c === 123) depth++;
+    else if (c === 125) depth--;
+    else if (c === 93 && depth === 0) return i;
+  }
+  return -1;
+}
+
+/** First `needle` in `s[from, to)`, or -1. A bounded `indexOf`. */
+function findIn(s: string, needle: string, from: number, to: number): number {
+  const first = needle.charCodeAt(0);
+  const last = Math.min(to, s.length) - needle.length;
+  for (let i = from; i <= last; i++) {
+    if (s.charCodeAt(i) !== first) continue;
+    let k = 1;
+    while (k < needle.length && s.charCodeAt(i + k) === needle.charCodeAt(k)) k++;
+    if (k === needle.length) return i;
+  }
+  return -1;
+}
+
+/** True when `out[0, i)` ends in a control word (`\` and letters), so a letter at `i` would extend it. */
+function endsInControlWord(out: string, i: number): boolean {
+  let k = i - 1;
+  while (k >= 0 && isLetter(out.charCodeAt(k))) k--;
+  if (k === i - 1 || k < 0 || out.charCodeAt(k) !== 92) return false;
+  // `\\le` is a line break followed by text, not a control word.
+  let back = k - 1;
+  while (back >= 0 && out.charCodeAt(back) === 92) back--;
+  return (k - back) % 2 === 1;
+}
+
+function skipSpaces(s: string, i: number, newlines: boolean): number {
+  while (i < s.length) {
+    const c = s.charCodeAt(i);
+    if (isSpace(c) || (newlines && c === 10)) i++;
+    else break;
+  }
+  return i;
+}
+
+/** Remove `%` comments (to end of line) from LaTeX text; `\%` is kept. */
+function stripComments(s: string): string {
+  if (s.indexOf('%') < 0) return s;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 92) {
+      i++;
+    } else if (c === 37) {
+      out += s.slice(from, i);
+      while (i < s.length && s.charCodeAt(i) !== 10) i++;
+      from = i;
+    }
+  }
+  return out + s.slice(from);
+}
+
+/** True for `\` followed by letters only, or by one character that is not a letter. */
+function isControlSequence(name: string): boolean {
+  if (name.length < 2 || name.charCodeAt(0) !== 92) return false;
+  if (!isLetter(name.charCodeAt(1))) return name.length === 2;
+  return wordEnd(name, 1) === name.length;
+}
+
+// ---------------------------------------------------------------- definitions
+
+/**
+ * Read one definition whose command word ends at `at` (`\newcommand` and
+ * friends), record it in `table`, and return the index after it. Returns -1
+ * when the text is not a definition this reader understands; the name, when
+ * one could be read, is then recorded as unrenderable.
+ */
+function readDefinition(s: string, word: string, at: number, table: MacroTable, latex: boolean): number {
+  let i = at;
+  if (word === 'newcommand' || word === 'renewcommand' || word === 'providecommand' || word === 'DeclareRobustCommand' || word === 'DeclareMathOperator') {
+    let star = false;
+    if (s.charCodeAt(i) === 42) {
+      star = true;
+      i++;
+    }
+    i = skipSpaces(s, i, true);
+    // The name: {\name} or \name.
+    let name: string;
+    if (s.charCodeAt(i) === 123) {
+      const close = groupEnd(s, i, 200);
+      if (close < 0) return -1;
+      name = s.slice(i + 1, close).trim();
+      i = close + 1;
+    } else if (s.charCodeAt(i) === 92) {
+      const end = isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+      name = s.slice(i, end);
+      i = end;
+    } else {
+      return -1;
+    }
+    if (!isControlSequence(name)) return -1;
+    i = skipSpaces(s, i, true);
+
+    if (word === 'DeclareMathOperator') {
+      if (s.charCodeAt(i) !== 123) {
+        table.set(name, null);
+        return -1;
+      }
+      const close = groupEnd(s, i, MAX_BODY);
+      if (close < 0) {
+        table.set(name, null);
+        return -1;
+      }
+      const text = s.slice(i + 1, close);
+      table.set(name, { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` });
+      return close + 1;
+    }
+
+    let nargs = 0;
+    let optional: string | undefined;
+    if (s.charCodeAt(i) === 91) {
+      const close = bracketEnd(s, i, 10);
+      const n = close > 0 ? Number(s.slice(i + 1, close).trim()) : NaN;
+      if (!Number.isInteger(n) || n < 0 || n > 9) {
+        table.set(name, null);
+        return -1;
+      }
+      nargs = n;
+      i = skipSpaces(s, close + 1, true);
+      if (s.charCodeAt(i) === 91) {
+        const end = bracketEnd(s, i, MAX_BODY);
+        if (end < 0) {
+          table.set(name, null);
+          return -1;
+        }
+        optional = s.slice(i + 1, end);
+        i = skipSpaces(s, end + 1, true);
+      }
+    }
+    if (s.charCodeAt(i) !== 123) {
+      table.set(name, null);
+      return -1;
+    }
+    const close = groupEnd(s, i, MAX_BODY);
+    if (close < 0) {
+      table.set(name, null);
+      return -1;
+    }
+    const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
+    if (word === 'providecommand') {
+      // \providecommand keeps a meaning that already exists. A built-in
+      // meaning is unknowable here (MathJax is not loaded), so a name this
+      // table does not hold could be either: it renders nothing.
+      if (table.get(name) === undefined) table.set(name, null);
+      return close + 1;
+    }
+    table.set(name, { nargs, optional, body });
+    return close + 1;
+  }
+
+  if (word === 'def' || word === 'gdef') {
+    if (s.charCodeAt(i) !== 92) return -1;
+    const end = isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+    const name = s.slice(i, end);
+    i = end;
+    // Parameter text: only #1#2...#k is understood.
+    let nargs = 0;
+    while (s.charCodeAt(i) === 35 && s.charCodeAt(i + 1) === 49 + nargs) {
+      nargs++;
+      i += 2;
+    }
+    if (s.charCodeAt(i) !== 123) {
+      table.set(name, null);
+      return -1;
+    }
+    const close = groupEnd(s, i, MAX_BODY);
+    if (close < 0) {
+      table.set(name, null);
+      return -1;
+    }
+    const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
+    table.set(name, { nargs, body });
+    return close + 1;
+  }
+
+  // \let, \edef, \xdef, \futurelet, environments: not modelled. Mark the
+  // name, when there is one, so a formula that uses it renders nothing.
+  if (s.charCodeAt(i) === 92) {
+    const end = isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+    table.set(s.slice(i, end), null);
+    return end;
+  }
+  if (s.charCodeAt(i) === 123) {
+    const close = groupEnd(s, i, 200);
+    if (close > 0) table.set(`\\${s.slice(i + 1, close).trim()}`, null);
+  }
+  return -1;
+}
+
+/**
+ * Take every definition out of a formula body, recording each in `table`.
+ * Returns the body without them, or undefined when one could not be read.
+ */
+function takeDefinitions(tex: string, table: MacroTable, latex: boolean): string | undefined {
+  if (tex.indexOf('\\') < 0) return tex;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < tex.length; i++) {
+    if (tex.charCodeAt(i) !== 92) continue;
+    if (!isLetter(tex.charCodeAt(i + 1))) {
+      i++;
+      continue;
+    }
+    const end = wordEnd(tex, i + 1);
+    const word = tex.slice(i + 1, end);
+    if (DEFINERS.has(word)) {
+      // \let, \edef, \xdef, \futurelet and environments are not modelled:
+      // stripping only the command and the name would leave residue.
+      if (!MODELLED.has(word)) return undefined;
+      const after = readDefinition(tex, word, end, table, latex);
+      if (after < 0) return undefined;
+      out += tex.slice(from, i);
+      from = after;
+      i = after - 1;
+    } else {
+      i = end - 1;
+    }
+  }
+  return out + tex.slice(from);
+}
+
+/** Substitute arguments into a macro body: `#n` becomes argument n, `##` becomes `#`. */
+function substitute(body: string, args: string[]): string {
+  if (body.indexOf('#') < 0) return body;
+  let out = '';
+  for (let i = 0; i < body.length; i++) {
+    const c = body.charCodeAt(i);
+    if (c === 35) {
+      const d = body.charCodeAt(i + 1);
+      if (d >= 49 && d <= 57) {
+        out += args[d - 49] ?? '';
+        i++;
+        continue;
+      }
+      if (d === 35) {
+        out += '#';
+        i++;
+        continue;
+      }
+    }
+    out += body[i];
+  }
+  return out;
+}
+
+/**
+ * Expand the document's macros in `tex`, drop `\label{...}`, and refuse
+ * anything that would change renderer state. Undefined when the formula must
+ * not render.
+ */
+function expand(tex: string, table: MacroTable, budget: Budget): string | undefined {
+  if (table.isBroken()) return undefined;
+  let out = tex;
+  let expansions = 0;
+  let i = 0;
+  while (i < out.length) {
+    if (out.charCodeAt(i) !== 92) {
+      i++;
+      continue;
+    }
+    const letter = isLetter(out.charCodeAt(i + 1));
+    const end = letter ? wordEnd(out, i + 1) : i + 2;
+    const name = out.slice(i, end);
+    const macro = table.get(name);
+    if (macro === null) return undefined;
+    if (macro) {
+      if (++expansions > MAX_EXPANSIONS || --budget.expansions < 0) return undefined;
+      const args: string[] = [];
+      let k = end;
+      let first = 0;
+      if (macro.optional !== undefined && macro.nargs > 0) {
+        const at = skipSpaces(out, k, true);
+        if (out.charCodeAt(at) === 91) {
+          const close = bracketEnd(out, at, MAX_TEX);
+          if (close < 0) return undefined;
+          args.push(out.slice(at + 1, close));
+          k = close + 1;
+        } else {
+          args.push(macro.optional);
+        }
+        first = 1;
+      }
+      for (let n = first; n < macro.nargs; n++) {
+        k = skipSpaces(out, k, true);
+        if (k >= out.length) return undefined;
+        const c = out.charCodeAt(k);
+        if (c === 123) {
+          const close = groupEnd(out, k, MAX_TEX);
+          if (close < 0) return undefined;
+          args.push(out.slice(k + 1, close));
+          k = close + 1;
+        } else if (c === 92) {
+          const e = isLetter(out.charCodeAt(k + 1)) ? wordEnd(out, k + 1) : k + 2;
+          args.push(out.slice(k, e));
+          k = e;
+        } else if (c === 125) {
+          return undefined;
+        } else {
+          args.push(out[k]);
+          k++;
+        }
+      }
+      let body = substitute(macro.body, args);
+      // Keep control words from gluing at either seam: `\le\q` with \q = q
+      // must not become `\leq`, and a body ending in `\rVert` must not run
+      // into a following letter. A space after a control word is swallowed
+      // by TeX, so adding one changes nothing else.
+      if (isLetter(body.charCodeAt(0)) && endsInControlWord(out, i)) body = ' ' + body;
+      if (isLetter(out.charCodeAt(k)) && endsInControlWord(body, body.length)) body += ' ';
+      if (i + body.length + (out.length - k) > MAX_TEX) return undefined;
+      out = out.slice(0, i) + body + out.slice(k);
+      continue; // rescan the expansion
+    }
+    if (letter) {
+      const word = name.slice(1);
+      if (word === 'label') {
+        const at = skipSpaces(out, end, true);
+        if (out.charCodeAt(at) !== 123) return undefined;
+        const close = groupEnd(out, at, 200);
+        if (close < 0) return undefined;
+        out = out.slice(0, i) + out.slice(close + 1);
+        continue;
+      }
+      if (DENIED.has(word)) return undefined;
+    }
+    i = end;
+  }
+  return out.trim().length > 0 && out.length <= MAX_TEX ? out : undefined;
+}
+
+// ---------------------------------------------------------------- scanning
+
+/** A region found by a scanner, before expansion. */
+interface RawRegion {
+  start: number;
+  end: number;
+  display: boolean;
+  /** Source TeX, comments already dropped. */
+  tex: string;
+}
+
+/** Called for every region in document order; false stops the scan. */
+type Emit = (r: RawRegion) => boolean;
+
+/** Line and column of offsets in the joined document text. */
+class Lines {
+  constructor(private readonly starts: number[]) {}
+
+  /** [line, column] of offset `at`. */
+  locate(at: number): [number, number] {
+    let lo = 0;
+    let hi = this.starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.starts[mid] <= at) lo = mid;
+      else hi = mid - 1;
+    }
+    return [lo, at - this.starts[lo]];
+  }
+
+  lineStart(line: number): number {
+    return this.starts[Math.min(line, this.starts.length - 1)];
+  }
+}
+
+/** Join lines `0..upTo` of the document, or undefined when it is too large. */
+function joinLines(src: LineSource, upTo: number): { text: string; lines: Lines } | undefined {
+  const last = Math.min(src.lineCount - 1, upTo);
+  const parts: string[] = [];
+  const starts: number[] = [];
+  let length = 0;
+  for (let line = 0; line <= last; line++) {
+    const text = src.lineAt(line).text;
+    starts.push(length);
+    length += text.length + 1;
+    if (length > MAX_DOC_CHARS) return undefined;
+    parts.push(text);
+  }
+  return { text: parts.join('\n'), lines: new Lines(starts) };
+}
+
+/** True when the line starting at `i` is blank. */
+function blankLineAt(s: string, i: number): boolean {
+  while (i < s.length) {
+    const c = s.charCodeAt(i);
+    if (c === 10) return true;
+    if (!isSpace(c)) return false;
+    i++;
+  }
+  return true;
+}
+
+/** Index of the start of the next blank line after `i` (a paragraph break), or the text length. */
+function paragraphEnd(s: string, i: number): number {
+  for (let k = s.indexOf('\n', i); k >= 0; k = s.indexOf('\n', k + 1)) {
+    if (blankLineAt(s, k + 1)) return k + 1;
+  }
+  return s.length;
+}
+
+/** Index of the end of the line containing `i` (the `\n`, or the text length). */
+function lineEnd(s: string, i: number): number {
+  const e = s.indexOf('\n', i);
+  return e < 0 ? s.length : e;
+}
+
+/**
+ * The LaTeX scanner. Walks the text once, in order: comments and verbatim are
+ * skipped, definitions outside math go into `table`, math regions go to
+ * `emit`. Stops once `stopAt` is passed.
+ */
+function scanLatex(s: string, table: MacroTable, stopAt: number, emit: Emit): void {
+  let i = 0;
+  const n = s.length;
+  // End of the line holding the last inline-verbatim command. Positions only
+  // grow, so it is recomputed only once the scan has passed it.
+  let eol = -1;
+  while (i < n && i <= stopAt) {
+    const c = s.charCodeAt(i);
+    if (c === 37) {
+      // Comment to end of line.
+      i = lineEnd(s, i);
+      continue;
+    }
+    if (c === 36) {
+      const display = s.charCodeAt(i + 1) === 36;
+      const r = scanLatexMath(s, i, display ? i + 2 : i + 1, display ? '$$' : '$');
+      if (r && !emit(r)) return;
+      // After a malformed region the pairing of later dollars is unknown, so
+      // the rest of the paragraph renders nothing.
+      i = r ? r.end : paragraphEnd(s, i);
+      continue;
+    }
+    if (c !== 92) {
+      i++;
+      continue;
+    }
+    const d = s.charCodeAt(i + 1);
+    if (!isLetter(d)) {
+      if (d === 40 || d === 91) {
+        const r = scanLatexMath(s, i, i + 2, d === 40 ? '\\)' : '\\]');
+        if (r && !emit(r)) return;
+        i = r ? r.end : paragraphEnd(s, i);
+        continue;
+      }
+      i += 2; // \$ \% \\ \{ ...
+      continue;
+    }
+    const end = wordEnd(s, i + 1);
+    const word = s.slice(i + 1, end);
+    if (word === 'begin') {
+      const open = skipSpaces(s, end, false);
+      if (s.charCodeAt(open) !== 123) {
+        i = end;
+        continue;
+      }
+      const close = groupEnd(s, open, 40);
+      if (close < 0) {
+        i = end;
+        continue;
+      }
+      const env = s.slice(open + 1, close);
+      if (VERBATIM_ENVS.has(env)) {
+        const stop = s.indexOf(`\\end{${env}}`, close + 1);
+        i = stop < 0 ? n : stop + env.length + 6;
+        continue;
+      }
+      if (MATH_ENVS.has(env) || BARE_MATH_ENVS.has(env)) {
+        const r = scanLatexMath(s, i, close + 1, env);
+        if (r && !emit(r)) return;
+        i = r ? r.end : paragraphEnd(s, i);
+        continue;
+      }
+      i = close + 1;
+      continue;
+    }
+    if (word === 'verb' || word === 'lstinline' || word === 'mintinline' || word === 'url' || word === 'path') {
+      // Inline verbatim: `\verb|...|`, `\lstinline{...}`, `\mintinline{lang}{...}`,
+      // `\url{...}` (whose `%` and `$` are literal), skipped to the closing
+      // delimiter on the same line. When there is none, what follows cannot
+      // be read, so the rest of the paragraph renders nothing.
+      let k = end;
+      if (s.charCodeAt(k) === 42) k++;
+      if (k > eol) eol = lineEnd(s, k);
+      if (word === 'mintinline' && s.charCodeAt(k) === 123) {
+        const close = findIn(s, '}', k, eol);
+        if (close < 0) {
+          i = paragraphEnd(s, k);
+          continue;
+        }
+        k = close + 1;
+      }
+      const open = s.charCodeAt(k);
+      if (k >= eol || isLetter(open) || isSpace(open)) {
+        // `\url` written as a word, or `\verb` at the end of a line.
+        i = end;
+        continue;
+      }
+      const stop = findIn(s, open === 123 ? '}' : s[k], k + 1, eol);
+      i = stop < 0 ? paragraphEnd(s, k) : stop + 1;
+      continue;
+    }
+    if (DEFINERS.has(word)) {
+      const after = readDefinition(s, word, end, table, true);
+      i = after < 0 ? end : after;
+      continue;
+    }
+    i = end;
+  }
+}
+
+/**
+ * Scan one LaTeX math region whose opener starts at `start` and whose body
+ * starts at `from`. `closer` is `$`, `$$`, `\)`, `\]`, or an environment name.
+ * Undefined when the region is not well formed: it then renders nothing.
+ */
+function scanLatexMath(s: string, start: number, from: number, closer: string): RawRegion | undefined {
+  const isEnv = closer !== '$' && closer !== '$$' && closer !== '\\)' && closer !== '\\]';
+  let depth = 0;
+  let lines = 0;
+  let body = '';
+  let seg = from;
+  for (let i = from; i < s.length; i++) {
+    if (i - from > MAX_REGION_CHARS) return undefined;
+    const c = s.charCodeAt(i);
+    if (c === 10) {
+      // A paragraph break ends math with an error in TeX: not a region.
+      if (++lines > MAX_REGION_LINES || blankLineAt(s, i + 1)) return undefined;
+    } else if (c === 37) {
+      body += s.slice(seg, i);
+      while (i < s.length && s.charCodeAt(i) !== 10 && i - from <= MAX_REGION_CHARS) i++;
+      seg = i;
+      i--;
+    } else if (c === 123) {
+      depth++;
+    } else if (c === 125) {
+      if (--depth < 0) return undefined;
+    } else if (c === 36) {
+      if (depth > 0) continue; // `\text{... $x$ ...}`
+      if (closer === '$' || closer === '$$') {
+        if (closer === '$$' && s.charCodeAt(i + 1) !== 36) return undefined;
+        body += s.slice(seg, i);
+        const end = i + closer.length;
+        return body.trim() ? { start, end, display: closer === '$$', tex: body } : undefined;
+      }
+      return undefined;
+    } else if (c === 92) {
+      const d = s.charCodeAt(i + 1);
+      if (!isLetter(d)) {
+        if (depth === 0 && ((closer === '\\)' && d === 41) || (closer === '\\]' && d === 93))) {
+          body += s.slice(seg, i);
+          return body.trim() ? { start, end: i + 2, display: closer === '\\]', tex: body } : undefined;
+        }
+        i++;
+        continue;
+      }
+      const end = wordEnd(s, i + 1);
+      if (isEnv && s.slice(i + 1, end) === 'end') {
+        const open = skipSpaces(s, end, false);
+        const close = s.charCodeAt(open) === 123 ? groupEnd(s, open, 40) : -1;
+        if (close > 0 && s.slice(open + 1, close) === closer) {
+          if (depth !== 0) return undefined;
+          body += s.slice(seg, i);
+          const tex = BARE_MATH_ENVS.has(closer) ? body : `\\begin{${closer}}${body}\\end{${closer}}`;
+          return body.trim() ? { start, end: close + 1, display: closer !== 'math', tex } : undefined;
+        }
+      }
+      i = end - 1;
+    }
+  }
+  return undefined;
+}
+
+/** Leading spaces of the line starting at `i` (a tab counts 4), capped at 8. */
+function indentAt(s: string, i: number): number {
+  let n = 0;
+  while (i < s.length && n < 8) {
+    const c = s.charCodeAt(i);
+    if (c === 32) n++;
+    else if (c === 9) n += 4;
+    else break;
+    i++;
+  }
+  return n;
+}
+
+/** Fence marker at `i` (after indentation): its character and run length, or undefined. */
+function fenceAt(s: string, i: number): { ch: number; len: number } | undefined {
+  const ch = s.charCodeAt(i);
+  if (ch !== 96 && ch !== 126) return undefined;
+  let len = 0;
+  while (s.charCodeAt(i + len) === ch) len++;
+  return len >= 3 ? { ch, len } : undefined;
+}
+
+/** True when a line starting at `i` opens a new block that ends an inline paragraph. */
+function startsBlock(s: string, i: number): boolean {
+  const c = s.charCodeAt(i);
+  const d = s.charCodeAt(i + 1);
+  if (c === 35 || c === 62) return true; // # heading, > quote
+  if ((c === 45 || c === 42 || c === 43) && (d === 32 || d === 9)) return true; // list item
+  if (c === 36 && d === 36) return true; // $$ block
+  if (s.startsWith('<!--', i)) return true; // HTML comment block
+  return fenceAt(s, i) !== undefined;
+}
+
+/** Count of `$$` in `s[from, to)`, stopping at 2. */
+function countDoubleDollars(s: string, from: number, to: number): { count: number; first: number } {
+  const first = findIn(s, '$$', from, to);
+  if (first < 0) return { count: 0, first };
+  return { count: findIn(s, '$$', first + 2, to) < 0 ? 1 : 2, first };
+}
+
+/**
+ * The Markdown scanner. Mirrors the delimiter rules of the markdown-it KaTeX
+ * plugin VS Code uses (`$`, `$$`, ```` ```math ````, and, in notebooks,
+ * bare `\begin{...}` blocks); `\[...\]` and `\(...\)` are not math there, so
+ * they are not math here. Fenced and indented code, code spans and HTML
+ * comments are skipped.
+ */
+function scanMarkdown(s: string, notebook: boolean, stopAt: number, emit: Emit): void {
+  let i = 0;
+  const n = s.length;
+  let prevBlank = true;
+  while (i < n && i <= stopAt) {
+    const eol = lineEnd(s, i);
+    if (blankLineAt(s, i)) {
+      prevBlank = true;
+      i = eol + 1;
+      continue;
+    }
+    const indent = indentAt(s, i);
+    let p = i;
+    while (p < eol && isSpace(s.charCodeAt(p))) p++;
+
+    // Indented code: four spaces after a blank line. A list continuation is
+    // also indented, so this can hide real math; it never shows false math.
+    if (indent >= 4 && prevBlank) {
+      i = eol + 1;
+      continue;
+    }
+
+    // An HTML comment block runs to the line that holds `-->`.
+    if (indent < 4 && s.startsWith('<!--', p)) {
+      const close = s.indexOf('-->', p + 4);
+      i = close < 0 ? n : lineEnd(s, close) + 1;
+      prevBlank = true;
+      continue;
+    }
+
+    const fence = indent < 4 ? fenceAt(s, p) : undefined;
+    if (fence) {
+      const info = s.slice(p + fence.len, eol).trim().toLowerCase();
+      // Closing fence: same character, at least as long, nothing after.
+      let k = eol + 1;
+      let close = -1;
+      let lines = 0;
+      while (k < n) {
+        const e = lineEnd(s, k);
+        let q = k;
+        while (q < e && isSpace(s.charCodeAt(q))) q++;
+        const f = fenceAt(s, q);
+        if (f && f.ch === fence.ch && f.len >= fence.len && s.slice(q + f.len, e).trim() === '') {
+          close = k;
+          break;
+        }
+        lines++;
+        k = e + 1;
+      }
+      const after = close < 0 ? n : lineEnd(s, close) + 1;
+      const space = info.indexOf(' ');
+      const word = space < 0 ? info : info.slice(0, space);
+      if (word === 'math' && close >= 0 && lines <= MAX_REGION_LINES) {
+        const tex = s.slice(eol + 1, close);
+        if (tex.trim() && tex.length <= MAX_REGION_CHARS && !emit({ start: i, end: after - 1, display: true, tex })) return;
+      }
+      i = after;
+      prevBlank = true;
+      continue;
+    }
+
+    // $$ block at the start of a line (the plugin's `blockMath`).
+    if (indent < 4 && s.charCodeAt(p) === 36 && s.charCodeAt(p + 1) === 36) {
+      const { count, first } = countDoubleDollars(s, p + 2, eol);
+      if (count < 2) {
+        // One `$$` at the very end of the line: `$$x$$`, a block of one line.
+        if (count === 1 && first === eol - 2) {
+          const tex = s.slice(p + 2, first);
+          if (tex.trim() && tex.length <= MAX_REGION_CHARS && !emit({ start: p, end: eol, display: true, tex })) return;
+          i = eol + 1;
+          prevBlank = false;
+          continue;
+        }
+        // Otherwise the block runs to the first later line holding `$$`,
+        // or to the end of the document. Only a clean close renders: the
+        // closing line ends in `$$`, nothing else on the first line
+        // carried one, and the region is within bounds.
+        let k = eol + 1;
+        let lines = 0;
+        let end = -1;
+        let closeLine = -1;
+        while (k < n) {
+          const e = lineEnd(s, k);
+          const at = findIn(s, '$$', k, e);
+          if (at >= 0) {
+            let last = e;
+            while (last > k && isSpace(s.charCodeAt(last - 1))) last--;
+            closeLine = e;
+            end = at === last - 2 && findIn(s, '$$', at + 2, e) < 0 ? at : -1;
+            break;
+          }
+          lines++;
+          k = e + 1;
+        }
+        if (closeLine < 0) return; // the rest of the document is math
+        const tex = end >= 0 ? s.slice(p + 2, end) : '';
+        if (count === 0 && end >= 0 && tex.trim() && tex.length <= MAX_REGION_CHARS && lines <= MAX_REGION_LINES) {
+          if (!emit({ start: p, end: end + 2, display: true, tex })) return;
+        }
+        i = closeLine + 1;
+        prevBlank = false;
+        continue;
+      }
+      // Two or more `$$` on the line: inline, handled with the paragraph.
+    }
+
+    // Bare \begin{...} block after a blank line, notebooks only.
+    if (notebook && prevBlank && indent < 4 && s.startsWith('\\begin', p) && s.charCodeAt(p + 6) === 123) {
+      const close = groupEnd(s, p + 6, 40);
+      if (close > 0) {
+        const env = s.slice(p + 7, close);
+        const stop = findIn(s, `\\end{${env}}`, close, p + MAX_REGION_CHARS);
+        if (stop > 0) {
+          const end = stop + env.length + 6;
+          if (!emit({ start: p, end, display: true, tex: s.slice(p, end) })) return;
+          i = lineEnd(s, end) + 1;
+          prevBlank = false;
+          continue;
+        }
+      }
+    }
+
+    // A paragraph: this line and the following non-blank lines that do not
+    // start a block of their own. An ATX heading is a block of one line.
+    let paraEnd = eol;
+    while (s.charCodeAt(p) !== 35 && paraEnd + 1 < n && !blankLineAt(s, paraEnd + 1)) {
+      const next = paraEnd + 1;
+      let q = next;
+      while (q < n && isSpace(s.charCodeAt(q))) q++;
+      if (startsBlock(s, q)) break;
+      paraEnd = lineEnd(s, next);
+    }
+    if (!scanInline(s, p, paraEnd, emit)) return;
+    prevBlank = false;
+    i = paraEnd + 1;
+  }
+}
+
+/**
+ * The backtick runs of one paragraph, by length, so that finding the run
+ * that closes a code span is a pointer step rather than a search to the end
+ * of the paragraph (which, with runs of many different lengths, made one
+ * paragraph quadratic).
+ */
+class BacktickRuns {
+  private readonly runs = new Map<number, number[]>();
+  private readonly next = new Map<number, number>();
+
+  constructor(s: string, from: number, to: number) {
+    for (let i = from; i < to; i++) {
+      if (s.charCodeAt(i) !== 96) continue;
+      let len = 1;
+      while (i + len < to && s.charCodeAt(i + len) === 96) len++;
+      let list = this.runs.get(len);
+      if (!list) this.runs.set(len, (list = []));
+      list.push(i);
+      i += len - 1;
+    }
+  }
+
+  /** Start of the first run of exactly `len` backticks at or after `from`, or -1. */
+  closing(len: number, from: number): number {
+    const list = this.runs.get(len);
+    if (!list) return -1;
+    let k = this.next.get(len) ?? 0;
+    while (k < list.length && list[k] < from) k++;
+    this.next.set(len, k);
+    return k < list.length ? list[k] : -1;
+  }
+}
+
+/** Inline math in `s[from, to)`: code spans, HTML comments, `$$...$$`, `$...$`. False when `emit` asked to stop. */
+function scanInline(s: string, from: number, to: number, emit: Emit): boolean {
+  let ticks: BacktickRuns | undefined;
+  let commentsClose = true;
+  let i = from;
+  while (i < to) {
+    const c = s.charCodeAt(i);
+    if (c === 92) {
+      i += 2;
+      continue;
+    }
+    if (c === 96) {
+      // Code span: a run of n backticks, closed by a run of exactly n.
+      let len = 0;
+      while (i + len < to && s.charCodeAt(i + len) === 96) len++;
+      ticks ??= new BacktickRuns(s, from, to);
+      const close = ticks.closing(len, i + len);
+      i = close < 0 ? i + len : close + len;
+      continue;
+    }
+    if (c === 60 && commentsClose && s.startsWith('<!--', i)) {
+      // An inline HTML comment. Once one is found unclosed, no later one in
+      // the paragraph can close either.
+      const close = findIn(s, '-->', i + 4, to);
+      if (close < 0) commentsClose = false;
+      i = close < 0 ? i + 4 : close + 3;
+      continue;
+    }
+    if (c !== 36) {
+      i++;
+      continue;
+    }
+    const prev = i > from ? s.charCodeAt(i - 1) : NaN;
+    if (s.charCodeAt(i + 1) === 36) {
+      // $$...$$ inline block.
+      if (s.charCodeAt(i + 2) === 36 || prev === 36 || prev === 92) {
+        i += 2;
+        continue;
+      }
+      const close = unescapedIndex(s, '$$', i + 2, to);
+      const ok = close > i + 2 && s.charCodeAt(close - 1) !== 36 && s.charCodeAt(close - 1) !== 92 && s.charCodeAt(close + 2) !== 36;
+      if (!ok) {
+        i += 2;
+        continue;
+      }
+      if (close - i <= MAX_REGION_CHARS && !emit({ start: i, end: close + 2, display: true, tex: s.slice(i + 2, close) })) return false;
+      i = close + 2;
+      continue;
+    }
+    // $...$: may open after start, whitespace or a non-word character.
+    const canOpen = prev !== 36 && prev !== 92 && (Number.isNaN(prev) || isSpace(prev) || prev === 10 || !isWordChar(prev));
+    if (!canOpen) {
+      i++;
+      continue;
+    }
+    const close = unescapedIndex(s, '$', i + 1, to);
+    if (close < 0) {
+      i++;
+      continue;
+    }
+    if (close === i + 1) {
+      i += 2;
+      continue;
+    }
+    const next = close + 1 < to ? s.charCodeAt(close + 1) : NaN;
+    const canClose = next !== 36 && (Number.isNaN(next) || isSpace(next) || next === 10 || !isWordChar(next));
+    if (!canClose) {
+      i++;
+      continue;
+    }
+    if (close - i <= MAX_REGION_CHARS && !emit({ start: i, end: close + 1, display: false, tex: s.slice(i + 1, close) })) return false;
+    i = close + 1;
+  }
+  return true;
+}
+
+/** First `needle` at or after `from`, before `to`, preceded by an even number of backslashes. */
+function unescapedIndex(s: string, needle: string, from: number, to: number): number {
+  let k = from;
+  while (k < to) {
+    const at = findIn(s, needle, k, to);
+    if (at < 0) return -1;
+    let back = at - 1;
+    while (back >= from && s.charCodeAt(back) === 92) back--;
+    if ((at - back) % 2 === 1) return at;
+    k = at + 1;
+  }
+  return -1;
+}
+
+// ---------------------------------------------------------------- public API
+
+/** The table `markdown.math.macros` starts a Markdown document with. */
+function settingsTable(macros: Readonly<Record<string, unknown>> | undefined): MacroTable {
+  const table = new MacroTable();
+  if (!macros || typeof macros !== 'object') return table;
+  let count = 0;
+  for (const name in macros) {
+    if (!Object.prototype.hasOwnProperty.call(macros, name)) continue;
+    // More than the table holds: render nothing rather than some of them.
+    if (++count > MAX_MACROS) {
+      table.breakTable();
+      return table;
+    }
+    const body = macros[name];
+    if (typeof body !== 'string' || !isControlSequence(name)) continue;
+    if (body.length > MAX_BODY) {
+      table.set(name, null);
+      continue;
+    }
+    let nargs = 0;
+    for (let k = 0; k + 1 < body.length; k++) {
+      const d = body.charCodeAt(k + 1);
+      if (body.charCodeAt(k) === 35 && d >= 49 && d <= 57) nargs = Math.max(nargs, d - 48);
+    }
+    table.set(name, { nargs, body });
+  }
+  return table;
+}
+
+/**
+ * Every math region that touches lines `fromLine..toLine`, in document order,
+ * with its TeX expanded and ready to render. Regions that must not render are
+ * left out.
+ */
+export function formulasIn(
+  src: LineSource,
+  kind: DocKind,
+  fromLine: number,
+  toLine: number,
+  options: ScanOptions = {}
+): DocFormula[] {
+  // Regions can end below `toLine`, so read a little past it.
+  const joined = joinLines(src, toLine + MAX_REGION_LINES);
+  if (!joined) return [];
+  const { text, lines } = joined;
+  const fromAt = lines.lineStart(fromLine);
+  const stopAt = toLine + 1 >= src.lineCount ? text.length : lines.lineStart(toLine + 1) - 1;
+  const latex = kind === 'latex';
+
+  const table = latex ? new MacroTable() : settingsTable(options.settingsMacros);
+  const budget: Budget = { expansions: MAX_CALL_EXPANSIONS };
+  const found: DocFormula[] = [];
+  const emit = (r: RawRegion): boolean => {
+    // LaTeX: a definition inside math is local to it (math is a group).
+    // Markdown: VS Code runs KaTeX with globalGroup, so it persists.
+    const scope = latex ? new MacroTable(table) : table;
+    const body = takeDefinitions(r.tex, scope, latex);
+    if (r.end <= fromAt) return true;
+    if (body !== undefined) {
+      const tex = expand(body, scope, budget);
+      if (tex !== undefined) {
+        const [startLine, startCol] = lines.locate(r.start);
+        const [endLine, endCol] = lines.locate(r.end);
+        found.push({ startLine, startCol, endLine, endCol, display: r.display, tex });
+      }
+    }
+    return found.length < MAX_RESULTS;
+  };
+
+  if (latex) scanLatex(text, table, stopAt, emit);
+  else scanMarkdown(text, kind === 'notebook-markdown', stopAt, emit);
+  return found;
+}
+
+/** The math region under a position, if any. */
+export function formulaAt(
+  src: LineSource,
+  kind: DocKind,
+  line: number,
+  character: number,
+  options: ScanOptions = {}
+): DocFormula | undefined {
+  for (const f of formulasIn(src, kind, line, line, options)) {
+    const afterStart = line > f.startLine || (line === f.startLine && character >= f.startCol);
+    const beforeEnd = line < f.endLine || (line === f.endLine && character < f.endCol);
+    if (afterStart && beforeEnd) return f;
+  }
+  return undefined;
+}
