@@ -24,7 +24,7 @@ Documents).
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
 | Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first; `x::Float64 = ...` annotates x; a name with a combining accent over one letter (`ŷ`, `x̂`) or superscript digits at its end (`σ²`) is drawn with them, and a power of it in parentheses, `(σ²)^2`; `a²b` is one name and is not drawn |
-| MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name; `e` is Euler's number in Octave and a variable in MATLAB |
+| MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name; `e` is Euler's number in Octave and a variable in MATLAB; `i` and `j` are the imaginary unit only where nothing in view binds them; `%{ ... %}` is a block comment |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements; `solve(A, b)` is A^{-1} b and `solve(A)` the inverse |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
 | Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four entries as free form |
@@ -159,6 +159,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while
   members that are only ever properties (Kotlin's `absoluteValue`) keep
   their notation.
+- `viewConstants` and `functionScope` (Sage, MATLAB, Octave, HP PPL).
+  The names the language predefines as constants that programs often
+  bind, and how a function's body is found (`end`, `indent` or `begin`).
+  See the notes on e and i under Correctness.
 - `arrayTransposes` (Python). NumPy's and torch's `A.T` and `A.mT` are the
   transpose and `A.mH` the adjoint, spelled so. `A.H`, the adjoint of a
   torch tensor and anyone's field `H`, is not drawn. Elsewhere, and for a
@@ -696,7 +700,7 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,726 source lines, which is
+Correctness is measured on a labelled corpus of 1,763 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
 are regression lines for the traps below, 125 are Lean 4 lines, some of
@@ -704,23 +708,23 @@ them several lines long, labelled from Lean's semantics, and 143 are Stan,
 Modelica, SageMath and Wolfram lines and calls on a callee that is not a
 plain name, 93 are the repros of the release review, 148 those of its
 second round, whose labels for drawn lines were written from the output
-after it was checked line by line, and 42 those of its third round,
-labelled before the output was read; the last five groups are not yet
+after it was checked line by line, 42 those of its third round and 37
+those of its fourth, both labelled before the output was read; the last six groups are not yet
 reviewed by a second reader. A
 record of several lines in a language other than Lean is read the way the
 editor reads that file: the comments, strings and annotations the earlier
 lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle. A drawn line passes only when its LaTeX equals the label or a
-reviewer has recorded that exact LaTeX as saying the same thing (663 equal
-the label, 632 are recorded); any other drawn line fails the check, and so
+reviewer has recorded that exact LaTeX as saying the same thing (667 equal
+the label, 652 are recorded); any other drawn line fails the check, and so
 does a recorded LaTeX that is no longer produced:
 
 | | |
 |---|---|
-| Drawn | 1,295 |
-| Correctly silent | 340 |
-| Missed (silent where a formula was meant) | 91 |
+| Drawn | 1,319 |
+| Correctly silent | 342 |
+| Missed (silent where a formula was meant) | 102 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -734,7 +738,16 @@ and the two corpus lines that wrote `>>>` as `\ggg` now write the shift.
 The third review found C's `I` read as the imaginary unit in C++ and CUDA
 (`std::complex<double> V = I * Z;`), where no such macro exists; it is now a
 name there. The added missed line is C's `010 / 3`, octal 8 over 3, which is
-left undrawn (see Correctness notes). Seventeen lines that an earlier
+left undrawn (see Correctness notes). The fourth review found the third round's reading
+of e and i by evidence drawing wrong formulas (Sage's parameter `e` as
+Euler's number, HP PPL's summation index `i` as the imaginary unit, `j`
+beside a loop over `i` as a variable, a loop in another function as
+evidence); the rule is now the one described under Correctness notes, and
+a generated set of 6,300 binding cases (`test/view-cases.js`) checks it
+through both the engine and the hover. Its eleven new missed lines are
+left undrawn on purpose, among them `power_mod(m, e, n)` under a parameter
+`e`, HP PPL's `Σ`, MATLAB's `j` beside an index `i`, Julia's `a²b` and
+GLSL's `mat4 m = a / b;`. Seventeen lines that an earlier
 prototype engine drew and this one missed are now drawn by the rules it
 used, each a rule and not a case, and none of its wrong readings came along: the six
 still missed are Rust's `saturating_sub`, a C# call on `Random.Shared`,
@@ -977,18 +990,26 @@ line that reads one it does not assign is not drawn (`math.inf` is drawn). Euler
 upright, `\mathrm{e}` and `\mathrm{i}`, so a variable named e or i (italic)
 never looks like them on its own line either. Sage's `I` is the imaginary
 unit and its `euler_gamma` and `golden_ratio` are γ and φ. Names a
-language predefines as e or i are read by what the code shows. In Sage
-and HP PPL, `e` and `i` are Euler's number and the imaginary unit, and in
-Octave `e` is Euler's number. MATLAB defines no `e`, `I` or `J`: they are
-variables. MATLAB's and Octave's `i` and `j`, and Octave's `I` and `J`,
-are the imaginary unit by default but are so often loop variables that a
-line reading one is drawn only when the code shows a variable. Any of
-these names is a variable on a line that assigns it or indexes with it
-(`x(i)`, `A(i,j) = ...`, `br.Alpha(i)`), and below a line in view (up to
-200 lines above) that assigns it (`e = 0.1;`) or loops over it
-(`for i = 1:n`, `for i in range(n):`). Where `i` and `j` are both
-unclear, either one shown a variable makes the other one a variable too.
-`y = exp(i*w*t);` in MATLAB, with no such line, is not drawn. If spelling out still leaves two alike, nothing is drawn. The
+language predefines as e or i, and that programs often reuse, are read by
+what the code shows: Sage's `e`, `i` and `I`, Octave's `e`, `i`, `j`, `I`
+and `J`, HP PPL's `e` and `i`, and MATLAB's `i` and `j` (MATLAB defines
+no `e`, `I` or `J`: they are plain variables). Such a name is drawn as
+the constant only when nothing in the 200 lines above uses it in any way
+but as a plain value: a parameter (`def f(x, e):`, `function r = f(e)`,
+`EXPORT F(X,i)`), a declaration (`global e`, `LOCAL e;`, `syms e`,
+`var('e')`, `catch e`), a loop target, a lambda's parameter, the index of
+a sum (`Σ(X*i,i,1,N)`), an assignment, an index (`L1(i)`), a field, an
+import or a command (`clear i`) leaves the line undrawn. It is drawn as a
+variable only where the line assigns it or indexes with it (`x(i)`,
+`A(i,j) = ...`), or where the current function does, and only when that
+function's header is found for certain: by `function` and `end` in MATLAB
+and Octave, by `def` and indentation in Sage, by `EXPORT` and
+`BEGIN`/`END` in HP PPL, or at the top of a file with no function in
+view. A binding in another function, or in a scope that cannot be found,
+leaves the line undrawn. `j` beside a loop over `i` is not drawn unless
+`j` has its own evidence. Code inside `%{ ... %}` (and Octave's
+`#{ ... #}`) or a string is no evidence. `y = exp(i*w*t);` alone in
+MATLAB is drawn with the imaginary unit. If spelling out still leaves two alike, nothing is drawn. The
 statements of one line are drawn side by side, so the same holds across
 them: `const n = a * 2; const w: u8 = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that
