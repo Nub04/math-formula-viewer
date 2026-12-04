@@ -681,25 +681,28 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,536 source lines, which is
+Correctness is measured on a labelled corpus of 1,677 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
 are regression lines for the traps below, 125 are Lean 4 lines, some of
 them several lines long, labelled from Lean's semantics, and 143 are Stan,
 Modelica, SageMath and Wolfram lines and calls on a callee that is not a
-plain name, and 93 are the repros of the release review; the last three
-groups are not yet reviewed by a second reader. A
+plain name, 93 are the repros of the release review and 141 those of its
+second round; the last four groups are not yet reviewed by a second
+reader. A
 record of several lines in a language other than Lean is read the way the
 editor reads that file: the comments, strings and annotations the earlier
 lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
-bundle:
+bundle. A drawn line passes only when its LaTeX equals the label or a
+reviewer has recorded that exact LaTeX as saying the same thing (656 equal
+the label, 601 are recorded); any other drawn line fails the check:
 
 | | |
 |---|---|
-| Drawn | 1,208 |
-| Correctly silent | 244 |
-| Missed (silent where a formula was meant) | 84 |
+| Drawn | 1,257 |
+| Correctly silent | 329 |
+| Missed (silent where a formula was meant) | 91 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
