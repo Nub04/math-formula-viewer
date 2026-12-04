@@ -550,6 +550,11 @@ test('a Modelica documentation string or annotation is never drawn, and the equa
   const long = ['model M', ...Array.from({ length: 5000 }, () => '  // x'), '  y = a*b;'];
   assert.equal(await hoverIn('modelica', long, long.length - 1, 4), undefined);
   assert.match((await hoverIn('modelica', ['model M', '  y = a*b;'], 1, 4)) ?? '', /^y = /);
+  // Nor below a million characters, however few the lines.
+  const wide = ['model M', ...Array.from({ length: 3 }, () => `  // ${'x'.repeat(400_000)}`), '  y = a*b;'];
+  assert.equal(await hoverIn('modelica', wide, wide.length - 1, 4), undefined);
+  assert.match((await hoverIn('wolfram', ['(* x *)', 'y = a*b'], 1, 0)) ?? '', /^y = /);
+  assert.equal(await hoverIn('wolfram', [`(* ${'x'.repeat(1_100_000)} *)`, 'y = a*b'], 1, 0), undefined);
 });
 
 test('a SageMath file opened as Python is read as SageMath, and Python files are not', async () => {

@@ -520,6 +520,7 @@ function latexAt(
     // the state. Strings are tracked only when that window starts at the top.
     const lookback = lookbackFor(dialect);
     if (position.line > lookback && dialect.replayFromTop) return undefined;
+    if (dialect.replayFromTop && charsAbove(document, position.line + 1) > TOP_REPLAY_CHARS) return undefined;
     const from = Math.max(0, position.line - lookback);
     const windowLines: string[] = [];
     for (let line = from; line <= position.line; line++) {
@@ -643,6 +644,23 @@ const COMMENT_LOOKBACK = 200;
  */
 const TOP_REPLAY_LINES = 5000;
 
+/**
+ * Characters replayed from the top, at most, for such a language: past
+ * them nothing is drawn, so a file of long lines costs no more than one of
+ * short ones.
+ */
+const TOP_REPLAY_CHARS = 1_000_000;
+
+/** The characters of lines 0 to `to` (exclusive), or Infinity past {@link TOP_REPLAY_CHARS}. */
+function charsAbove(document: vscode.TextDocument, to: number): number {
+  let total = 0;
+  for (let line = 0; line < to; line++) {
+    total += document.lineAt(line).text.length + 1;
+    if (total > TOP_REPLAY_CHARS) return Infinity;
+  }
+  return total;
+}
+
 /** How many lines above a line are replayed to learn what is open there. */
 function lookbackFor(dialect: Dialect): number {
   return dialect.replayFromTop ? TOP_REPLAY_LINES : COMMENT_LOOKBACK;
@@ -690,6 +708,10 @@ function scanVisibleFormulas(
     // only when the replay starts at the top (see `extract.ts`).
     const strings = replayFrom === 0;
     if (dialect.replayFromTop && !strings) continue;
+    // Characters read from the top so far, for a language replayed from there.
+    const replayed0 = dialect.replayFromTop ? charsAbove(document, range.start.line) : 0;
+    if (replayed0 > TOP_REPLAY_CHARS) continue;
+    let replayed = replayed0;
     for (let line = replayFrom; line < range.start.line; line++) {
       const text = document.lineAt(line).text;
       inBlock = engine().scanLine(text, text.length, dialect, inBlock, strings).inBlock;
@@ -699,6 +721,7 @@ function scanVisibleFormulas(
     for (let line = range.start.line; line <= last; line++) {
       if (found.length >= config.maxInline) return found;
       const text = document.lineAt(line).text;
+      if (dialect.replayFromTop && (replayed += text.length + 1) > TOP_REPLAY_CHARS) break;
       // One scan per line: the split reports the block-comment state at the
       // end of the line as well, which is all a separate `scanLine` pass
       // here used to compute. On a 5 MB minified line that pass alone cost
