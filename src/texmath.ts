@@ -33,6 +33,8 @@
  * Must not import 'vscode'.
  */
 
+import { MATHJAX_COMMANDS } from './builtins';
+
 /** The three document flavours, which differ only in delimiters. */
 export type DocKind = 'latex' | 'markdown' | 'notebook-markdown';
 
@@ -516,6 +518,10 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
     if (name === '\\csname') return poisonCsname(s, i, defs);
     if (!isControlSequence(name)) return -1;
     i = skipSpaces(s, i, true);
+    // \newcommand and \DeclareMathOperator of a name that is already
+    // defined are errors in LaTeX and in KaTeX, which keep the old meaning:
+    // the definition is read to its end, and its name renders nothing.
+    const taken = (word === 'newcommand' || word === 'DeclareMathOperator') && isDefinedName(name, defs);
 
     if (word === 'DeclareMathOperator') {
       if (s.charCodeAt(i) !== 123) {
@@ -528,7 +534,7 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
         return RUNAWAY;
       }
       const text = s.slice(i + 1, close);
-      defs.set(name, text.length > MAX_BODY ? null : { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` }, g);
+      defs.set(name, taken || text.length > MAX_BODY ? null : { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` }, g);
       return close + 1;
     }
 
@@ -564,7 +570,7 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
     poisonDefinitions(body, 0, defs);
-    if (body.length > MAX_BODY || (optional?.length ?? 0) > MAX_BODY) {
+    if (taken || body.length > MAX_BODY || (optional?.length ?? 0) > MAX_BODY) {
       defs.set(name, null, g);
       return close + 1;
     }
@@ -651,6 +657,16 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
     }
   }
   return -1;
+}
+
+/**
+ * True for a name already defined: by the document (or, in Markdown, the
+ * settings), as a built-in the renderer knows, or as a control symbol
+ * (`\\,`, `\\!`), which LaTeX defines nearly all of.
+ */
+function isDefinedName(name: string, defs: Defs): boolean {
+  if (defs.get(name) !== undefined) return true;
+  return !isLetter(name.charCodeAt(1)) || MATHJAX_COMMANDS.has(name.slice(1));
 }
 
 /** The table key for environment `env`: never a control sequence, so it cannot clash with one. */

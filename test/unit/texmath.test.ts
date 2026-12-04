@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 import { displayFormulas, formulaAt, formulasIn, PHYSICS_CHANGED, PHYSICS_POWERS, type DocKind, type ScanOptions } from '../../src/texmath';
+import { MATHJAX_COMMANDS } from '../../src/builtins';
 
 function doc(text: string) {
   const lines = text.split('\n');
@@ -68,7 +69,8 @@ test('latex: an expansion never glues onto a following letter', () => {
 
 test('an argument never glues onto a control word of the body, nor the body onto it', () => {
   // TeX reads a body as tokens: `\to#1` with `p` is `\to p`, never `\top`.
-  assert.deepEqual(all('latex', '\\newcommand\\tt[1]{\\to#1}\n$\\tt p$'), ['\\to p']);
+  // (`\tt` is built in, so it is renewed.)
+  assert.deepEqual(all('latex', '\\renewcommand\\tt[1]{\\to#1}\n$\\tt p$'), ['\\to p']);
   assert.deepEqual(all('latex', '\\newcommand\\s[1]{\\sin#1}\n$\\s h$'), ['\\sin h']);
   assert.deepEqual(all('markdown', '$\\def\\tt#1{\\to#1}$ $\\tt p$'), ['\\to p']);
   assert.deepEqual(all('markdown', '$\\tt p$', { settingsMacros: { '\\tt': '\\to#1' } }), ['\\to p']);
@@ -256,6 +258,50 @@ test('latex: \\providecommand of a name the document has not defined is unrender
   // is not known here.
   assert.deepEqual(all('latex', '\\providecommand{\\vec}[1]{\\mathbf{#1}}\n$\\vec{v}$ $u$'), ['u']);
   assert.deepEqual(all('latex', '\\newcommand{\\R}{\\mathbb{R}}\\providecommand{\\R}{X}\n$\\R$'), ['\\mathbb{R}']);
+});
+
+test('\\newcommand of a name already defined is not applied: LaTeX and KaTeX keep the old meaning', () => {
+  for (const kind of ['latex', 'markdown'] as DocKind[]) {
+    // A definition: in the preamble for LaTeX, in a formula of its own for Markdown.
+    const def = (d: string, use: string): string[] => all(kind, `${kind === 'latex' ? d : `$${d}$`}\n\n${use}`);
+    // A built-in: an error in both, which keep the arrow; nothing renders.
+    assert.deepEqual(def('\\newcommand{\\vec}[1]{\\mathbf{#1}}', '$\\vec{v}$ $u$'), ['u'], kind);
+    assert.deepEqual(def('\\newcommand*\\frac[2]{#1/#2}', '$\\frac ab$ $u$'), ['u'], kind);
+    // \providecommand of a built-in keeps the built-in, which this scanner
+    // does not model: nothing renders either.
+    assert.deepEqual(def('\\providecommand{\\vec}[1]{\\mathbf{#1}}', '$\\vec{v}$ $u$'), ['u'], kind);
+    // Defined twice in the document: the first stays in LaTeX.
+    assert.deepEqual(def('\\newcommand{\\R}{A}\\newcommand{\\R}{B}', '$\\R$ $u$'), ['u'], kind);
+    // \DeclareMathOperator of a built-in is the same error.
+    assert.deepEqual(def('\\DeclareMathOperator{\\sin}{SIN}', '$\\sin x$ $u$'), ['u'], kind);
+    // A new name still works, and \renewcommand of a built-in replaces it.
+    assert.deepEqual(def('\\newcommand{\\myv}[1]{\\mathbf{#1}}', '$\\myv{v}$'), ['\\mathbf{v}'], kind);
+    assert.deepEqual(def('\\renewcommand{\\vec}[1]{\\mathbf{#1}}', '$\\vec{v}$'), ['\\mathbf{v}'], kind);
+  }
+  // In Markdown, a name from markdown.math.macros is already defined too.
+  assert.deepEqual(all('markdown', '$\\newcommand{\\R}{B}$\n\n$\\R$ $u$', { settingsMacros: { '\\R': 'A' } }), ['u']);
+});
+
+test('the built-in command list is MathJax base and ams, the packages the renderer loads', () => {
+  const req = createRequire(__filename);
+  const root = 'mathjax-full/js/input/tex/';
+  req(root + 'base/BaseConfiguration.js');
+  req(root + 'ams/AmsConfiguration.js');
+  const { MapHandler } = req(root + 'MapHandler.js');
+  const { ConfigurationHandler } = req(root + 'Configuration.js');
+  const names = new Set<string>();
+  for (const pkg of ['base', 'ams']) {
+    for (const kind of ['macro', 'delimiter']) {
+      for (const mapName of ConfigurationHandler.get(pkg).handler[kind]) {
+        const map = MapHandler.getMap(mapName);
+        for (const key of map?.map?.keys() ?? []) {
+          const name = key.startsWith('\\') ? key.slice(1) : key;
+          if (/^[A-Za-z]+$/.test(name)) names.add(name);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...MATHJAX_COMMANDS].sort(), [...names].sort());
 });
 
 test('latex: \\label is dropped, and commands that touch renderer state refuse the formula', () => {

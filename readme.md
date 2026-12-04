@@ -219,8 +219,12 @@ Whatever is not certain makes its name unrenderable:
   `\NewCommandCopy`, `\mathchardef`, ...). A redefined environment renders
   nothing, nor its command form (`\pmatrix`);
 - `\providecommand` of a name the document has not defined (a built-in of
-  that name would win in LaTeX, and which names are built in is not known
-  without MathJax);
+  that name would win in LaTeX, and only MathJax's built-ins are known);
+- `\newcommand` or `\DeclareMathOperator` of a name already defined: by the
+  document, by `markdown.math.macros`, or as one of the built-ins of MathJax's
+  `base` and `ams` packages (`src/builtins.ts`, checked against MathJax by
+  the unit tests). LaTeX and KaTeX both report the error and keep the old
+  meaning;
 - a definition whose running is not known: in braces right after a command,
   which may be an argument run anywhere (`\AtBeginDocument{...}`), from the
   closing brace on; under a conditional (`\ifx ... \fi`); through
@@ -288,6 +292,9 @@ does not give it:
 - `markdown.math.macros` is read for the window, not per folder: in a
   multi-root workspace whose folders set it differently, every folder gets
   the window's value.
+- KaTeX, which draws the Markdown preview, has built-ins MathJax lacks
+  (`\R`, for one). `\newcommand` of such a name is an error in the preview,
+  which keeps KaTeX's meaning, but here the document's definition is drawn.
 - In Markdown, math in an image's alt text (`![$x$](a.png)`) is drawn on
   hover; the preview does not draw it.
 - The notebook inline preview was checked against a stand-in for the VS
