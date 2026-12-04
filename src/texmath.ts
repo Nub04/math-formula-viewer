@@ -147,6 +147,32 @@ interface Macro {
  * derive both lists from MathJax's own physics package.
  */
 export const PHYSICS_CHANGED: readonly string[] = ['\\div'];
+
+/**
+ * Packages and classes known to leave the math built-ins as MathJax draws
+ * them (or, for physics, to change them as above). Any other may redefine
+ * anything: see {@link Scopes.unseen}.
+ */
+const KNOWN_PACKAGES: ReadonlySet<string> = new Set([
+  'physics', 'amsmath', 'amssymb', 'amsfonts', 'amsthm', 'mathtools', 'bm', 'mathrsfs', 'dsfont', 'bbm',
+  'upgreek', 'esint', 'cancel', 'nicefrac', 'xfrac', 'graphicx', 'graphics', 'hyperref', 'url', 'geometry',
+  'xcolor', 'color', 'booktabs', 'array', 'multirow', 'tabularx', 'longtable', 'inputenc', 'fontenc', 'babel',
+  'lmodern', 'microtype', 'enumitem', 'fancyhdr', 'float', 'caption', 'subcaption', 'tikz', 'pgfplots',
+  'listings', 'minted', 'natbib', 'biblatex', 'cleveref', 'setspace', 'parskip', 'titlesec', 'appendix',
+  'algorithm', 'algpseudocode', 'algorithmic', 'algorithm2e', 'textcomp', 'csquotes', 'xparse', 'etoolbox',
+  'ifthen', 'calc', 'verbatim', 'comment', 'lipsum', 'blindtext', 'wrapfig', 'placeins', 'footmisc',
+  'authblk', 'abstract', 'tocbibind', 'xspace', 'soul', 'ulem', 'fontspec', 'unicode-math', 'times',
+  'mathptmx', 'newtxtext', 'newtxmath', 'palatino', 'mathpazo', 'helvet', 'courier', 'amscd', 'tikz-cd',
+  'article', 'report', 'book', 'letter', 'amsart', 'amsbook', 'amsproc', 'beamer', 'memoir', 'scrartcl',
+  'scrreprt', 'scrbook', 'standalone', 'minimal', 'extarticle', 'IEEEtran', 'revtex4-1', 'revtex4-2',
+  'elsarticle', 'llncs', 'acmart'
+]);
+
+/** Commands that read another file into the document, which may define anything. */
+const INPUT_COMMANDS: ReadonlySet<string> = new Set([
+  'input', 'include', 'import', 'subimport', 'subfile', 'inputfrom', 'includefrom', 'subinputfrom',
+  'subincludefrom', 'InputIfFileExists', 'documentclass', 'LoadClass'
+]);
 export const PHYSICS_POWERS: readonly string[] = [
   '\\arccos', '\\arcsin', '\\arctan', '\\cos', '\\cosh', '\\cot', '\\coth', '\\csc',
   '\\ln', '\\log', '\\sec', '\\sin', '\\sinh', '\\tan', '\\tanh'
@@ -229,6 +255,12 @@ class Scopes implements Defs {
   cur: MacroTable;
   /** Conditionals open (`\ifx ... \fi`): which branch runs is not known. */
   cond = 0;
+  /**
+   * Set once a file this scan cannot read is loaded (`\input{macros}`, an
+   * unknown package or class): it may define or redefine any command, so
+   * from there on a formula that uses one renders nothing.
+   */
+  unseen = false;
   private readonly kinds: number[] = [];
   private readonly owns: boolean[] = [];
   private args = 0;
@@ -1136,6 +1168,15 @@ function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void 
       i = readPackages(s, end, scopes);
       continue;
     }
+    if (INPUT_COMMANDS.has(word)) {
+      // A class is a package: one known leaves the built-ins as they are.
+      if (word === 'documentclass' || word === 'LoadClass') i = readPackages(s, end, scopes);
+      else {
+        scopes.unseen = true;
+        i = end;
+      }
+      continue;
+    }
     if (word === 'begingroup' || word === 'bgroup') {
       if (!scopes.push(word === 'bgroup' ? PLAIN : SEMI)) return;
       arg = false;
@@ -1200,6 +1241,7 @@ function readPackages(s: string, at: number, scopes: Scopes): number {
   const close = groupEnd(s, i, 500);
   if (close < 0) return at;
   for (const name of stripComments(s.slice(i + 1, close)).split(',')) {
+    if (!KNOWN_PACKAGES.has(name.trim())) scopes.unseen = true;
     if (name.trim() !== 'physics') continue;
     for (const cs of PHYSICS_CHANGED) scopes.set(cs, null, true);
     for (const cs of PHYSICS_POWERS) scopes.set(cs, { nargs: 0, body: '', bracket: true }, true);
@@ -1829,7 +1871,8 @@ export function formulasIn(
     // LaTeX: math is a group, so a definition inside it is local to it.
     if (latex && !scopes.push(PLAIN)) return false;
     const body = takeDefinitions(r.tex, scopes, latex);
-    if (body !== undefined && r.end > fromAt) {
+    // After a file this scan cannot read, any command may mean anything.
+    if (body !== undefined && r.end > fromAt && !(scopes.unseen && body.includes('\\'))) {
       const tex = expand(body, scopes.cur, budget);
       if (tex !== undefined) {
         const [startLine, startCol] = lines.locate(r.start);

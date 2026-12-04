@@ -494,3 +494,15 @@ test('the inline preview takes display formulas only, one per line, at most max'
   // A formula that ends below the range is not drawn in it.
   assert.deepEqual(displayFormulas(doc('\\[ x\ny \\]'), 'latex', 0, 0, 10), []);
 });
+
+test('latex: after a file this scan cannot read, a formula with a command renders nothing', () => {
+  const text = '$\\div F$ $x + y$ $\\frac{a}{b}$';
+  // Before the file is read, everything; after it, only what uses no command.
+  assert.deepEqual(all('latex', `${text}\n\\input{macros}\n${text}`), ['\\div F', 'x + y', '\\frac{a}{b}', 'x + y']);
+  assert.deepEqual(all('latex', `\\include{defs}\n${text}`), ['x + y']);
+  assert.deepEqual(all('latex', `\\usepackage{mydefs}\n${text}`), ['x + y']);
+  assert.deepEqual(all('latex', `\\usepackage{amsmath, mydefs}\n${text}`), ['x + y']);
+  assert.deepEqual(all('latex', `\\documentclass{mythesis}\n${text}`), ['x + y']);
+  // Known packages and classes leave the built-ins alone.
+  assert.equal(all('latex', `\\documentclass[11pt]{article}\n\\usepackage{amsmath,amssymb}\n${text}`).length, 3);
+});

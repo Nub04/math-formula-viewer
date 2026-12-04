@@ -443,10 +443,13 @@ Known gaps, where a formula can still be drawn with a meaning the document
 does not give it:
 
 - Files the document reads are not read: macros from `\input`, `\include`,
-  a class or a package of the author's own, or the main file of a
-  multi-file project while a chapter is open. A name defined only there is
-  unknown and renders nothing, but a built-in it redefines is drawn with its
-  built-in meaning. Of public packages only `physics` is modelled.
+  `\import`, `\subfile`, or a class or package outside a short list of
+  common ones known to leave the math built-ins alone. Such a file may
+  redefine any command, so after one, a formula that uses any command
+  renders nothing (`$x + y$` still draws). Of public packages only `physics`
+  is modelled. The main file of a multi-file project is not read while a
+  chapter is open, so a built-in it redefines is drawn with its built-in
+  meaning there.
 - `markdown.math.macros` is read for the window, not per folder: in a
   multi-root workspace whose folders set it differently, every folder gets
   the window's value.
