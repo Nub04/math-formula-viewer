@@ -475,8 +475,9 @@ line('julia right division by a matrix', 'julia', "K = P * H' / (H * P * H' + R)
 line('matlab mrdivide', 'matlab', "K = P*H'/(H*P*H' + R);", 'K = P \\cdot H^{\\mathsf{H}} \\, \\left(H \\cdot P \\cdot H^{\\mathsf{H}} + R\\right)^{-1}');
 line('cuda a label pi stays a name', 'cuda-cpp', 'float pi = CUDART_PI_F * r;', '\\mathit{pi} = \\pi \\cdot r');
 // A receiver path is never drawn as an argument: `NextDouble(Shared)` would
-// be a call with an argument the source does not pass.
-silent('csharp Random.Shared.NextDouble', 'csharp', 'var rn = Random.Shared.NextDouble() * 2 - 1;');
+// be a call with an argument the source does not pass. (The line is not
+// drawn at all today: a call of nothing reads state.)
+eq('csharp Random.Shared is never an argument', lineFormulas('csharp', 'var rn = Random.Shared.NextDouble() * 2 - 1;', DEFAULT_LIMITS).join('').includes('Shared'), false);
 
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
