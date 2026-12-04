@@ -647,6 +647,16 @@ silent('scala a curried call', 'scala', 'val y = f(a)(b + 1)');
 silent('c++ a call on a call', 'cpp', 'double y = f(a)(b + 1);');
 silent('python a call on a call', 'python', 'y = f(a)(b + 1)');
 silent('javascript a call on an element', 'javascript', 'const y = fs[0](x + 1);');
+// A lambda is never a notation's operand: `xs.Max(x => x * 2)` is the
+// largest f(x) over xs, not the max of xs and a function.
+silent('c# max with a selector', 'csharp', 'var y = xs.Max(x => x * 2);');
+silent('c# min with a selector', 'csharp', 'var y = xs.Min(x => x * 2);');
+silent('c# sum with a selector', 'csharp', 'var y = xs.Sum(x => x * x);');
+silent('javascript d3 max with an accessor', 'javascript', 'const y = d3.max(xs, d => d * 2);');
+silent('javascript a sum passed a lambda', 'javascript', 'const y = math.sum(x => x * 2);');
+silent('julia maximum of a function over a collection', 'julia', 'y = maximum(x -> x^2, xs)');
+silent('java max with a comparator', 'java', 'int y = Collections.max(xs, (a, b) -> a - b);');
+silent('c# a method notation passed a lambda', 'csharp', 'var y = a.b.Max(x => x * 2);');
 
 // ------------------------------------------------- string options
 console.log('a string as the option of a known call');

@@ -593,14 +593,18 @@ function passesString(args: Node[], named: NamedArg[] | undefined): boolean {
 }
 
 /**
- * Throw unless every string among a notation's arguments sits where the
- * notation reads a label (`norm(A, 'fro')`): elsewhere it would be an
- * operand, `\log_{\text{“items”}}` for `console.log(total, "items")`.
+ * Throw unless a notation's arguments are all its operands or labels: every
+ * string sits where the notation reads a label (`norm(A, 'fro')`), for
+ * elsewhere it would be an operand, `\log_{\text{“items”}}` for
+ * `console.log(total, "items")`; and no argument is a lambda, which makes
+ * the call a selector or a comparator (`xs.Max(x => x * 2)` is the largest
+ * f(x) over xs, not the max of xs and a function).
  * `offset` is 1 when the receiver is argument one.
  */
-function stringsAsLabels(spec: FuncSpec, args: Node[], offset: number): void {
+function notationArgs(spec: FuncSpec, args: Node[], offset: number): void {
   args.forEach((a, i) => {
     if (a.t === 'str' && spec.textArg !== i + 1 + offset) throw syntaxError('string');
+    if (a.t === 'lambda') throw syntaxError('lambda passed to a notation');
   });
 }
 
@@ -639,14 +643,14 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     if (!surelyValue) {
       const free = resolveName(name, vargs.length, 'free', dialect);
       if (free) {
-        stringsAsLabels(free.spec, vargs, 0);
+        notationArgs(free.spec, vargs, 0);
         return emitCall(free, vargs.map((a) => emitNode(a, dialect)), dialect);
       }
     }
     if (valueReceiver) {
       const method = resolveName(last, vargs.length + 1, 'method', dialect);
       if (method) {
-        stringsAsLabels(method.spec, vargs, 1);
+        notationArgs(method.spec, vargs, 1);
         return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))], dialect);
       }
     }
@@ -698,7 +702,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   if (vargs) {
     const method = resolveName(node.name, vargs.length + 1, 'method', dialect);
     if (method) {
-      stringsAsLabels(method.spec, vargs, 1);
+      notationArgs(method.spec, vargs, 1);
       return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))], dialect);
     }
   }
