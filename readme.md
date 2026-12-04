@@ -134,8 +134,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   drawn: a string type's `+` concatenates (`std::string y = a + b;`,
   `String y = a + b;`, `const y: string = a + b;`), a library type's `%`
   is not a remainder (Armadillo's element-wise `arma::mat C = A % B;`), and
-  glm's `*` and `/` act component-wise (`glm::vec3 c = a * b;`), as CUDA's
-  do on its vector types (`float3 y = a * b;`).
+  glm's `*` and `/` act component-wise on vectors (`glm::vec3 c = a * b;`),
+  as CUDA's do on its vector types (`float3 y = a * b;`). A glm matrix's
+  `*` is the matrix product and is drawn (`glm::mat4 mvp = proj * view;`);
+  its `/` is not.
 - `intBits` (Julia 64, Rust and Fortran 32). The width of an unsuffixed
   integer literal, where integer arithmetic wraps. A power of integer
   literals past the width of its type (the literal's suffix, or this) is

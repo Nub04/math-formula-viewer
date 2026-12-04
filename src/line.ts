@@ -163,7 +163,10 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
   const numberType = [...(dialect.intTypes ?? []), ...(dialect.floatTypes ?? [])].includes(last);
   const library = !numberType && (segments.length > 1 || type.includes('<'));
   if (library && values.some((v) => holdsSem(v, REMAINDERS, dialect))) return true;
-  if (segments[0] === 'glm' && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
+  // A glm matrix's `*` is the matrix product, drawn as any product; a
+  // vector's is component-wise, and either's `/` is glm's own.
+  const glmMatrix = last.startsWith('mat') || last.startsWith('dmat');
+  if (segments[0] === 'glm' && values.some((v) => holdsSem(v, glmMatrix ? GLM_MATRIX_OPS : PRODUCTS, dialect))) return true;
   // CUDA's `float3 y = a * b`: a component-wise product where `*` is drawn as
   // a number's (HLSL's own `float3` draws `*` as \odot already).
   if (dialect.infix['*']?.sem === 'mul' && isCudaVectorType(last) && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
@@ -223,6 +226,8 @@ function smallIntegerArithmetic(statement: Statement, values: Node[], dialect: D
   return values.some((v) => holdsSmallConversion(v, dialect));
 }
 const PRODUCTS: ReadonlySet<string> = new Set(['mul', 'vmul', 'div', 'had']);
+/** The operators a glm matrix gives a meaning of its own. */
+const GLM_MATRIX_OPS: ReadonlySet<string> = new Set(['div', 'had']);
 
 /** Truth-value types: a number given to one is converted to whether it is nonzero. */
 const TRUTH_TYPES: ReadonlySet<string> = new Set(['bool', '_Bool', 'boolean', 'Boolean', 'Bool']);

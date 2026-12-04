@@ -1783,6 +1783,11 @@ console.log('eigen array');
 silent('cpp Eigen array product', 'cpp', 'auto c = A.array() * B.array();');
 silent('cpp Eigen typed array product', 'cpp', 'Eigen::ArrayXd c = A.array() * B.array();');
 
+console.log('glm matrices');
+// A glm matrix product is an ordinary product; a vector product is component-wise.
+line('cpp glm mat4 product', 'cpp', 'glm::mat4 mvp = proj * view * model;', R`\mathit{mvp} = \mathit{proj} \cdot \mathit{view} \cdot \mathit{model}`);
+silent('cpp glm vec3 product stays undrawn', 'cpp', 'glm::vec3 c = a * b;');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
