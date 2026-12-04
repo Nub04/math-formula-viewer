@@ -111,6 +111,12 @@ the squared magnitude). A few syntax flags also drive a reading:
   division: `x as i32 / y` is `\operatorname{trunc}(\operatorname{trunc}(x)/y)`,
   as is Swift's `Int(x) / y`. A literal alone does not decide it (Swift's and
   Go's literals take their type from context).
+- `narrowsImplicitly` (C, C++, CUDA, HLSL, Metal). A real value given to an
+  integer declaration is converted by truncation, so `int k = x * 0.5;` is
+  `k = \operatorname{trunc}(x \cdot 0.5)` and `int r = sqrt(x);` is
+  `\operatorname{trunc}(\sqrt{x})`. A value with no floating literal and no
+  call that may return a real (`int n = a + b;`, `int k = floor(x);`) is
+  taken to be an integer already.
 - `integerLiterals` (Rust). An integer literal is never a float (`x / 2`
   with `x: f64` does not compile), so a `/` with one divides integers:
   `(lo + hi) / 2` is `\operatorname{trunc}((lo + hi)/2)`. Beside a float

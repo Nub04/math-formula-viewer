@@ -342,6 +342,11 @@ export interface SyntaxSpec {
    * integer raised to a negative integer is not drawn.
    */
   integerPowers?: boolean;
+  /**
+   * A real value converts to an integer type without a cast (C, HLSL,
+   * Metal): `int k = x * 0.5;` truncates, and is drawn trunc(x \cdot 0.5).
+   */
+  narrowsImplicitly?: boolean;
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */

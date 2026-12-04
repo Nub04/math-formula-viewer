@@ -56,6 +56,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   replayFromTop: 'b',
   docMarkers: 'L',
   terminated: 'b',
+  narrowsImplicitly: 'b',
   integerPowers: 'b',
   roundedIntTypes: 'l',
   integerLiterals: 'b',

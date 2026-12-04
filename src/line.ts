@@ -12,7 +12,8 @@ import { dialectFor } from './dialects/index';
 import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isFloatLiteral, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment, type BlockState } from './extract';
-import { splitPath } from './names';
+import { splitPath, squash } from './names';
+import { canonical } from './vocab';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
 import { termEngine } from './termload';
@@ -117,6 +118,44 @@ function hasFloatLiteral(node: Node): boolean {
   const kids: Node[] =
     node.t === 'binary' ? [node.l, node.r] : node.t === 'unary' || node.t === 'postfix' ? [node.arg] : node.t === 'group' ? [node.inner] : [];
   return kids.some(hasFloatLiteral);
+}
+
+/** Notations whose value is a whole number whatever their operands. */
+const WHOLE_VALUED: ReadonlySet<string> = new Set(['floor', 'ceil', 'round', 'trunc', 'sign', 'gcd', 'lcm', 'floordiv', 'ceildiv', 'truncdiv', 'factorial', 'binom', 'logb']);
+/** Notations whose value is an integer when their operands are. */
+const INTEGER_KEEPING: ReadonlySet<string> = new Set(['abs', 'mod', 'rem', 'max', 'min']);
+
+/**
+ * True when a value may not be an integer: it holds a floating literal, or
+ * a call to a function that is not known to keep integers (`sqrt`, `sin`, an
+ * unknown one). A relation is 0 or 1 and is never one.
+ */
+function mayBeReal(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return isFloatLiteral(node.v);
+    case 'cast':
+      return false;
+    case 'call': {
+      const key = canonical(squash(splitPath(node.name, dialect).last));
+      if (key !== undefined && WHOLE_VALUED.has(key)) return false;
+      return key === undefined || !INTEGER_KEEPING.has(key) || node.args.some((a) => mayBeReal(a, dialect));
+    }
+    case 'method':
+      return true;
+    case 'group':
+      return mayBeReal(node.inner, dialect);
+    case 'unary':
+      return mayBeReal(node.arg, dialect);
+    case 'binary': {
+      const sem = dialect.infix[node.op]?.sem;
+      if (sem && RELATIONS.has(sem)) return false;
+      if (node.op === TRUNCDIV_OP) return false;
+      return mayBeReal(node.l, dialect) || mayBeReal(node.r, dialect);
+    }
+    default:
+      return false;
+  }
 }
 
 /** True for arithmetic of integer literals alone: `7`, `-(7 + 1) * 2`. */
@@ -482,6 +521,10 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
         const rewritten = values.map((v) => integerDivision(v, dialect));
         if (rewritten.some((v) => !v)) return undefined;
         values = rewritten as Node[];
+        // Where a real value converts to an integer type unasked (C, HLSL,
+        // Metal), one that may not be an integer is truncated on its way in:
+        // `int k = x * 0.5;` is trunc(x * 0.5), `int r = sqrt(x);` trunc(√x).
+        if (dialect.narrowsImplicitly) values = values.map((v): Node => (mayBeReal(v, dialect) && isMathematical(v, dialect, { kind: 'assign' }) ? { t: 'cast', to: 'int', arg: v } : v));
       }
       // An assignment's formula includes its label. A label with a letter
       // that has no glyph here (`café`, `µ`) cannot be drawn, and the value

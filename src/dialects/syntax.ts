@@ -70,7 +70,7 @@ const C_COMPOUND = ['+=', '-=', '*=', '/=', '%=', '<<=', '>>=', '&=', '|=', '^='
 
 /** C's arithmetic types, as cast and conversion names. */
 const C_FLOAT = ['double', 'float'];
-const C_INT = ['int', 'long', 'short', 'char', 'unsigned', 'signed', 'size_t'];
+const C_INT = ['int', 'long', 'short', 'char', 'unsigned', 'signed', 'size_t', 'ptrdiff_t', 'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t'];
 
 const C_COMMENTS = { lineComment: ['//'], blockComment: [['/*', '*/']] as Array<[string, string]> };
 
@@ -80,6 +80,7 @@ const DECL_C = ['const', 'static', 'constexpr', 'auto', 'volatile', 'register', 
 
 const c: SyntaxSpec = {
   id: 'c',
+  narrowsImplicitly: true,
   terminated: true,
   dotIsValue: true,
   genericCalls: true,
@@ -964,6 +965,7 @@ const glsl: SyntaxSpec = {
 /** HLSL: `*` on vectors and matrices is component-wise; `mul` is the matrix product. */
 const hlsl: SyntaxSpec = {
   id: 'hlsl',
+  narrowsImplicitly: true,
   terminated: true,
   unstatedQuotient: true,
   dotIsValue: true,
@@ -1011,6 +1013,7 @@ const wgsl: SyntaxSpec = {
 
 const metal: SyntaxSpec = {
   id: 'metal',
+  narrowsImplicitly: true,
   terminated: true,
   dotIsValue: true,
   genericCalls: true,

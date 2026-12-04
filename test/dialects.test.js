@@ -1253,6 +1253,17 @@ line('modelica element-wise square', 'modelica', 'B = A .^ 2;', R`B = A^{\circ 2
 line('matlab matrix square', 'matlab', 'B = A ^ 2;', R`B = A^{2}`);
 silent('matlab a number to an element-wise power', 'matlab', 'B = 2 .^ A;');
 
+console.log('real values into integer declarations');
+// C converts a real value to an integer declaration by truncation.
+line('c a real product into an int truncates', 'c', 'int k = x * 0.5;', R`k = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+line('c a square root into an int truncates', 'c', 'int r = sqrt(x);', R`r = \operatorname{trunc}\left(\sqrt{x}\right)`);
+line('c Fahrenheit into an int truncates', 'c', 'int f = 9.0 * c / 5 + 32;', R`f = \operatorname{trunc}\left(\frac{9.0 \cdot c}{5} + 32\right)`);
+line('c a sine into an int truncates', 'c', 'int s = sin(x) * 100;', R`s = \operatorname{trunc}\left(\sin\left(x\right) \cdot 100\right)`);
+line('c a real into an int16_t truncates', 'c', 'int16_t s = x * 32767.0;', R`s = \operatorname{trunc}\left(x \cdot 32767.0\right)`);
+line('hlsl a real into an int truncates', 'hlsl', 'int k = x * 0.5;', R`k = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+line('c a rounded value into a long is whole', 'c', 'long k = lround(x * 100.0);', R`k = \operatorname{round}\left(x \cdot 100.0\right)`);
+line('c names into an int are taken as integers', 'c', 'int n = a + b;', R`n = a + b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
