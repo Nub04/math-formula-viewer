@@ -140,7 +140,7 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 68.7 KB, 23.9 KB gzipped |
+| Engine `dist/engine.js` (lazy, first formula) | 68.7 KB, 24.0 KB gzipped |
 | Language syntax (lazy) | 23 JSON files, 21.4 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
