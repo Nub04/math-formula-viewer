@@ -745,6 +745,18 @@ Template placeholders in the vocabulary:
 
 ## Correctness notes
 
+A formula is read from one line, so a statement that is not whole on its
+line is not drawn on any of its lines: one that ends with an operator, a
+comma, an open bracket or a continuation mark (`...`, `&`, `\`); one that
+begins with a binary operator, a member, a closing bracket or Fortran's `&`
+(`+ m * g * h;`, `.map(f)`); and, where a statement ends with `;` (the C
+family, Java, C#, Rust, Dart, Zig, the shading languages, Stan and Modelica;
+syntax flag `terminated`), an assignment with no `;` yet. Hover and the
+inline pass also look at the nearest code line on each side, up to three
+lines away: `const y = a * b` in JavaScript is not drawn above `- c * d`, nor
+a line below `y = a + b ...`. Such statements are not put together across
+lines; they are left undrawn.
+
 Every operator carries its meaning in the language's entry. `^` is XOR
 (`\oplus`) in the C family, Python, Rust, Java, C#, JavaScript and Go, and a
 power in HP PPL, Julia, MATLAB, R and Lua. `%` truncates in C, Java, JavaScript

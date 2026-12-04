@@ -312,6 +312,12 @@ export interface SyntaxSpec {
    * application: in JavaScript `-x ** 2` is a SyntaxError, not `(-x)^2`.
    */
   noPrefixLeft?: string[];
+  /**
+   * A statement ends with `;` (C, Java, Rust, ...): an assignment that
+   * reaches the end of its line without one goes on to the next line, and
+   * is not drawn from this line alone.
+   */
+  terminated?: boolean;
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */

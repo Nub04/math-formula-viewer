@@ -539,7 +539,7 @@ function latexAt(
   // a line that holds none. A zero-argument call is never a formula.
   const code = engine().codeOf(lineText, dialect);
   const line = code ? latexFor(code, dialect, limits) : undefined;
-  if (line) return line;
+  if (line && !joinedToNeighbour(document, position.line, dialect, limits)) return line;
   if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits, code);
   return undefined;
 }
@@ -591,19 +591,47 @@ function formulaOnLine(
   parts: LineParts,
   dialect: Dialect,
   config: ViewerConfig,
-  limits: Limits
+  limits: Limits,
+  joined: () => boolean
 ): string | undefined {
-  const halves: string[] = [];
   // Fortran fixed form reads columns, which the plain split does not know.
   const code = dialect.fixedForm ? (parts.endsInBlock ? undefined : engine().codeOf(text, dialect)) : parts.code;
-  if (code && code.trim().length > 0) halves.push(code);
-  if (config.inComments && parts.comment) halves.push(stripCommentDecor(parts.comment));
-
-  for (const half of halves) {
-    const latex = latexFor(half, dialect, limits);
+  if (code && code.trim().length > 0) {
+    const latex = latexFor(code, dialect, limits);
+    if (latex && !joined()) return latex;
+  }
+  if (config.inComments && parts.comment) {
+    const latex = latexFor(stripCommentDecor(parts.comment), dialect, limits);
     if (latex) return latex;
   }
   return undefined;
+}
+
+/** Lines looked at on each side of a formula for a statement it is part of. */
+const NEIGHBOUR_LINES = 3;
+
+/**
+ * True when the statement on line `n` goes on from the nearest code line
+ * above (which ends open: `double E = 0.5 * m * v * v` in C, `y = a + b ...`
+ * in MATLAB) or into the nearest code line below (which begins as a
+ * continuation: `- c * d`). Such a line alone is a fragment and is not
+ * drawn. Blank and comment-only lines are passed over, up to
+ * {@link NEIGHBOUR_LINES} on each side.
+ */
+function joinedToNeighbour(document: vscode.TextDocument, n: number, dialect: Dialect, limits: Limits): boolean {
+  const e = engine();
+  for (let i = n - 1; i >= Math.max(0, n - NEIGHBOUR_LINES); i--) {
+    const text = document.lineAt(i).text;
+    if (e.codeOf(text, dialect) === undefined) continue;
+    if (e.opensBelow(text, dialect, limits)) return true;
+    break;
+  }
+  for (let i = n + 1; i <= Math.min(document.lineCount - 1, n + NEIGHBOUR_LINES); i++) {
+    const text = document.lineAt(i).text;
+    if (e.continuesAbove(text, dialect, limits)) return true;
+    if (e.codeOf(text, dialect) !== undefined) break;
+  }
+  return false;
 }
 
 /** Lines of block-comment context replayed before the first visible line. */
@@ -678,7 +706,7 @@ function scanVisibleFormulas(
       const parts = engine().splitLineComment(text, dialect, inBlock, strings);
       inBlock = parts.endsInBlock;
       if (seen.has(line)) continue;
-      const latex = formulaOnLine(text, parts, dialect, config, limits);
+      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits));
       if (latex) {
         seen.add(line);
         found.push({ line, latex });

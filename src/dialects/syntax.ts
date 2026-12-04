@@ -80,6 +80,7 @@ const DECL_C = ['const', 'static', 'constexpr', 'auto', 'volatile', 'register', 
 
 const c: SyntaxSpec = {
   id: 'c',
+  terminated: true,
   dotIsValue: true,
   genericCalls: true,
   braceLists: true,
@@ -112,6 +113,7 @@ const c: SyntaxSpec = {
 
 const java: SyntaxSpec = {
   id: 'java',
+  terminated: true,
   genericCalls: true,
   lambda: '->',
   languages: ['java'],
@@ -136,6 +138,7 @@ const java: SyntaxSpec = {
 
 const csharp: SyntaxSpec = {
   id: 'csharp',
+  terminated: true,
   genericCalls: true,
   lambda: '=>',
   languages: ['csharp'],
@@ -196,6 +199,7 @@ const javascript: SyntaxSpec = {
 
 const rust: SyntaxSpec = {
   id: 'rust',
+  terminated: true,
   strictArithmetic: true,
   dotIsValue: true,
   lambda: '|',
@@ -535,6 +539,7 @@ const scala: SyntaxSpec = {
 
 const dart: SyntaxSpec = {
   id: 'dart',
+  terminated: true,
   genericCalls: true,
   lambda: '=>',
   languages: ['dart'],
@@ -582,6 +587,7 @@ const dart: SyntaxSpec = {
 const ZIG_FLOAT = ['f16', 'f32', 'f64', 'f80', 'f128', 'comptime_float', '@floatFromInt', '@floatCast', '@as'];
 const zig: SyntaxSpec = {
   id: 'zig',
+  terminated: true,
   languages: ['zig'],
   // Integer literals are comptime_int and `/` resolves its operands' type
   // among themselves: `7 / 2` is 3, even given to an f64. Signed operands
@@ -922,6 +928,7 @@ const lua: SyntaxSpec = {
 /** GLSL: C's operators and literals, plus `^^`, the logical exclusive or. */
 const glsl: SyntaxSpec = {
   id: 'glsl',
+  terminated: true,
   unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,
@@ -945,6 +952,7 @@ const glsl: SyntaxSpec = {
 /** HLSL: `*` on vectors and matrices is component-wise; `mul` is the matrix product. */
 const hlsl: SyntaxSpec = {
   id: 'hlsl',
+  terminated: true,
   unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,
@@ -967,6 +975,7 @@ const hlsl: SyntaxSpec = {
 
 const wgsl: SyntaxSpec = {
   id: 'wgsl',
+  terminated: true,
   unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,
@@ -990,6 +999,7 @@ const wgsl: SyntaxSpec = {
 
 const metal: SyntaxSpec = {
   id: 'metal',
+  terminated: true,
   dotIsValue: true,
   genericCalls: true,
   languages: ['metal'],
@@ -1180,6 +1190,7 @@ const sage: SyntaxSpec = {
  */
 const stan: SyntaxSpec = {
   id: 'stan',
+  terminated: true,
   languages: ['stan', 'stanfunctions'],
   lineComment: ['//'],
   blockComment: [['/*', '*/']],
@@ -1244,6 +1255,7 @@ const stan: SyntaxSpec = {
  */
 const modelica: SyntaxSpec = {
   id: 'modelica',
+  terminated: true,
   languages: ['modelica', 'optimica'],
   lineComment: ['//'],
   blockComment: [['/*', '*/']],

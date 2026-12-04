@@ -16,7 +16,8 @@ import { splitPath } from './names';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
 import { termEngine } from './termload';
-import { DEFAULT_LIMITS, type Dialect, type Limits, type Node } from './types';
+import { tokenize } from './lexer';
+import { DEFAULT_LIMITS, type Dialect, type Limits, type Node, type Token } from './types';
 
 /** Split `text` at commas outside brackets. */
 function splitCommas(text: string): string[] {
@@ -538,9 +539,106 @@ function namesShown(names: string[], dialect: Dialect, seed?: ReadonlySet<string
   return out;
 }
 
+/** The tokens of a line's code, or `undefined` when it does not tokenize. */
+function tokensOf(code: string, dialect: Dialect, limits: Limits): Token[] | undefined {
+  try {
+    return tokenize(code, limits, '', dialect).filter((t) => t.kind !== 'eof');
+  } catch {
+    return undefined;
+  }
+}
+
+/** True for an operator that joins two operands, or a member, assignment or ternary mark. */
+function isJoining(text: string, dialect: Dialect): boolean {
+  return (
+    dialect.infix[text] !== undefined ||
+    dialect.assign.includes(text) ||
+    dialect.compound.includes(text) ||
+    dialect.member.includes(text) ||
+    text === '?' ||
+    text === ':' ||
+    text === '&&' ||
+    text === '||'
+  );
+}
+
+/**
+ * True when a line's code begins as the continuation of a statement above
+ * it: with a binary operator (`+ m * g * h;`), a member (`.map(f)`), a
+ * closing bracket or a comma, or Fortran's leading `&`. A sign or a
+ * dereference that begins an assignment (`*p = a * b;`) does not count.
+ */
+export function startsContinued(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
+  const text = code.trim();
+  if (!text) return false;
+  if (dialect.id === 'fortran' && text[0] === '&') return true;
+  const toks = tokensOf(text, dialect, limits);
+  const first = toks?.[0];
+  if (!first) return false;
+  if (first.kind === 'punct') return first.text === ')' || first.text === ']' || first.text === ',';
+  if (first.kind !== 'op' && first.kind !== 'ident') return false;
+  if (!isJoining(first.text, dialect)) return false;
+  if (dialect.prefix[first.text]) {
+    const kind = lineStatements(text, dialect, limits)[0]?.kind;
+    if (kind === 'assign' || kind === 'update' || kind === 'define') return false;
+  }
+  return true;
+}
+
+/**
+ * True when a line's code leaves its last statement open for the next
+ * line: it ends with a binary operator, a comma, an open bracket or a
+ * continuation mark (`...`, `&`, `\`), or, where a statement ends with `;`
+ * (`terminated`), it ends an assignment without one.
+ */
+export function endsOpen(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
+  const text = code.trim();
+  if (!text) return false;
+  if (text.endsWith('...') || text.endsWith('\\') || text.endsWith('&')) return true;
+  const toks = tokensOf(text, dialect, limits);
+  if (!toks?.length) return false;
+  let depth = 0;
+  for (const t of toks) {
+    if (t.kind !== 'punct') continue;
+    if (t.text === '(' || t.text === '[') depth++;
+    else if (t.text === ')' || t.text === ']') depth--;
+  }
+  if (depth > 0) return true;
+  const last = toks[toks.length - 1];
+  if (last.kind === 'punct' && last.text === ',') return true;
+  if ((last.kind === 'op' || last.kind === 'ident') && isJoining(last.text, dialect) && !dialect.postfix[last.text]) return true;
+  if (dialect.terminated && !(last.kind === 'punct' && last.text === ';')) {
+    const statements = lineStatements(text, dialect, limits);
+    const kind = statements[statements.length - 1]?.kind;
+    if (kind === 'assign' || kind === 'update') return true;
+  }
+  return false;
+}
+
+/**
+ * The raw line's statement is joined to a neighbour: it begins as a
+ * continuation (Fortran fixed form: a mark in column 6), or it is left open.
+ * Used on the lines next to a formula, which may be in no known block state.
+ */
+export function continuesAbove(line: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
+  if (dialect.fixedForm) return line.length > 5 && line[5] !== ' ' && line[5] !== '0' && line[5] !== '\t' && !'cC*!dD'.includes(line[0] ?? ' ');
+  const code = codeOf(line, dialect);
+  return code !== undefined && startsContinued(code, dialect, limits);
+}
+
+/** {@link endsOpen} on a raw line. */
+export function opensBelow(line: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
+  const code = codeOf(line, dialect);
+  return code !== undefined && endsOpen(code, dialect, limits);
+}
+
 export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
   // A term language's formulas are its declarations' statements, read by the term chunk.
   if (dialect.terms) return termEngine().formulasInLines([code], dialect, limits);
+  // A statement that is not whole on this line is not drawn: a line that
+  // continues one above (`+ m * g * h;`) or leaves one open below
+  // (`double E = 0.5 * m * v * v` in C) would draw a fragment.
+  if (startsContinued(code, dialect, limits) || endsOpen(code, dialect, limits)) return [];
   const statements = lineStatements(code, dialect, limits);
   // A name any statement on the line assigns is a variable in all of them
   // (`pi = 2; c = pi * r`), whichever comes first.
@@ -615,7 +713,16 @@ export function lineFormulas(languageId: string, line: string, limits: Limits = 
   const lines = line.split('\n');
   if (lines.length > 200) return [];
   let state: BlockState = false;
-  for (let i = 0; i < lines.length - 1; i++) state = splitLineComment(lines[i], dialect, state).endsInBlock;
+  // The nearest line above that holds code: if it leaves its statement
+  // open, this line is the rest of it and is not drawn.
+  let above: string | undefined;
+  for (let i = 0; i < lines.length - 1; i++) {
+    const parts = splitLineComment(lines[i], dialect, state);
+    if (!state && parts.code.trim()) above = lines[i];
+    state = parts.endsInBlock;
+  }
+  if (above !== undefined && opensBelow(above, dialect, limits)) return [];
+  if (dialect.fixedForm && continuesAbove(lines[lines.length - 1], dialect, limits)) return [];
   const code = codeOf(lines[lines.length - 1], dialect, state);
   if (!code) return [];
   return formulasInCode(code, dialect, limits);

@@ -1130,6 +1130,33 @@ eq(
 rejects('rust: toString is not an operator', 'rust', 'a toString b');
 rejects('c: word operators do not exist', 'c', 'a as b');
 
+console.log('statements split over lines');
+// A statement that is not whole on its line draws nothing on it: a term
+// would be dropped (`0.5 m v v` without `+ m g h`) or a fragment drawn.
+silent('c declaration without its semicolon', 'c', 'double E = 0.5 * m * v * v');
+silent('c line that continues with +', 'c', '    + m * g * h;');
+silent('c line that continues with *', 'c', '    * (1 - x);');
+silent('javascript line that continues with -', 'javascript', '    - c * d');
+silent('lua line that continues with -', 'lua', '    - c * d');
+silent('swift line that continues with -', 'swift', '    - c * d');
+silent('kotlin line that continues with a member', 'kotlin', '    .map { it * 2 }');
+silent('fortran free-form line that begins with &', 'FortranFreeForm', '    & + c * d');
+silent('rust let without its semicolon', 'rust', 'let y = a * b');
+silent('java assignment without its semicolon', 'java', 'y = a * b');
+silent('c second statement without its semicolon', 'c', 'x = a * 2; y = b * 3');
+// The line above leaves its statement open: this line is the rest of it.
+silent('c line below a declaration without its semicolon', 'c', 'double E = 0.5 * m * v * v\n    + m * g * h;');
+silent('matlab line below ...', 'matlab', 'y = a + b ...\n    + c * d;');
+silent('fortran line below &', 'FortranFreeForm', 'y = a + b &\n    + c * d');
+silent('python line below a backslash', 'python', 'y = a + b \\\n    + c * d');
+silent('python line below an open bracket', 'python', 'y = (a + b\n     + c * d)');
+silent('c line below a trailing operator, past a blank line', 'c', 'double y = a +\n\n    b * c;');
+// Whole statements are still drawn, and a dereference begins an assignment.
+line('c whole declaration', 'c', 'double E = 0.5 * m * v * v;', 'E = 0.5 \\cdot m \\cdot v \\cdot v');
+line('c line below a whole statement', 'c', 'double F = m * a;\ndouble E = m * g * h;', 'E = m \\cdot g \\cdot h');
+line('javascript without a semicolon', 'javascript', 'const y = a * b', 'y = a \\cdot b');
+line('python line below a comment that ends in an operator', 'python', '# total =\ny = a * b', 'y = a \\cdot b');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

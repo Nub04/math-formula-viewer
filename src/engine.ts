@@ -10,5 +10,5 @@
 
 export { dialectFor } from './dialects/index';
 export { classifyRegion, extractAtCursor, scanLine, splitLineComment } from './extract';
-export { codeOf, expressionLatex, formulasInCode } from './line';
+export { codeOf, continuesAbove, expressionLatex, formulasInCode, opensBelow } from './line';
 export { termEngine } from './termload';

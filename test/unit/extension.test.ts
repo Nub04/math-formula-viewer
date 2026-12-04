@@ -462,6 +462,37 @@ async function hoverIn(languageId: string, lines: string[], line: number, charac
   return m ? Buffer.from(m[1], 'base64').toString() : undefined;
 }
 
+test('a statement split over lines is drawn on none of them, by hover or inline', async () => {
+  setSettings({});
+  // C: a declaration with no `;` goes on to the next line; the next line alone is a fragment.
+  const c = ['double E = 0.5 * m * v * v', '    + m * g * h;'];
+  assert.equal(await hoverIn('c', c, 0, 12), undefined);
+  assert.equal(await hoverIn('c', c, 1, 8), undefined);
+  // A leading `*` is a continuation, not a dereference.
+  assert.equal(await hoverIn('c', ['double y = a', '    * (1 - x);'], 1, 8), undefined);
+  // JavaScript: no `;` is needed, but a line that begins with an operator continues the one above.
+  assert.equal(await hoverIn('javascript', ['const y = a * b', '', '    - c * d'], 0, 10), undefined);
+  // MATLAB `...`, Fortran `&`, Python `\` leave the line above open.
+  assert.equal(await hoverIn('matlab', ['y = a + b ...', '    + c * d;'], 1, 8), undefined);
+  assert.equal(await hoverIn('FortranFreeForm', ['y = a + b &', '    + c * d'], 1, 8), undefined);
+  assert.equal(await hoverIn('python', ['y = a + b \\', '    + c * d'], 1, 8), undefined);
+  // Fortran fixed form: a mark in column 6 below continues the line.
+  assert.equal(await hoverIn('FortranFixedForm', ['      Y = A + B', '     &  + C * D'], 0, 10), undefined);
+  // A whole statement beside others is still drawn.
+  assert.equal(await hoverIn('c', ['double F = m * a;', '', 'double E = m * g * h;'], 2, 12), 'E = m \\cdot g \\cdot h');
+  assert.equal(await hoverIn('c', ['double E = m * g * h;', '*p = a * b;'], 0, 12), 'E = m \\cdot g \\cdot h');
+
+  // The inline pass agrees.
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['double E = 0.5 * m * v * v', '    + m * g * h;', 'double F = m * a;']);
+  editor.document.languageId = 'c';
+  vscode.window.activeTextEditor = editor;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 1);
+  setSettings({});
+});
+
 test('the hover reads the names of the whole line, and the call under the cursor does too', async () => {
   setSettings({});
   // A name another statement assigns is a variable, never the constant.
