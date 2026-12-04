@@ -271,9 +271,14 @@ export class Parser {
         continue;
       }
       this.next();
-      const right = this.expr(spec.assoc === 'left' ? spec.prec + 1 : spec.prec);
+      const right = this.expr(spec.assoc === 'right' ? spec.prec : spec.prec + 1);
       this.budget();
       left = { t: 'binary', op: tok.text, l: left, r: right };
+      // An operator that does not associate is not written twice at its level.
+      if (spec.assoc === 'none') {
+        const after = this.op(this.d.infix, this.peek());
+        if (after && after.prec === spec.prec) throw syntaxError(`${tok.text} does not associate`);
+      }
     }
     return left;
   }

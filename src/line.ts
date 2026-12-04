@@ -429,6 +429,13 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       const params = fn.params.map((p) => identTex(p, dialect)).join(',\\;');
       return wrapDisplay(`${head}\\left(${params}\\right) = ${valueTex(tree, dialect)}`);
     }
+    case 'equation': {
+      const lhs = Parser.parse(statement.lhs!, dialect, limits);
+      const rhs = Parser.parse(statement.text, dialect, limits);
+      if (!isMathematical(lhs, dialect, { kind: 'assign' }) && !isMathematical(rhs, dialect, { kind: 'assign' })) return undefined;
+      if (contextUnknown(lhs, dialect) || contextUnknown(rhs, dialect)) return undefined;
+      return wrapDisplay(`${valueTex(lhs, dialect)} = ${valueTex(rhs, dialect)}`);
+    }
     case 'update': {
       const target = statement.targets![0];
       const label = labelLatex(target, dialect, limits);

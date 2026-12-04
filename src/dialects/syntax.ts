@@ -1132,6 +1132,61 @@ const stan: SyntaxSpec = {
   }
 };
 
+/**
+ * Modelica (Language Specification 3.6, chapters 2 and 3, Table 3.1). In an
+ * equation section `lhs = rhs` is an equation, not an assignment; `:=`
+ * assigns in an algorithm. `^` and the relations do not associate. Strings
+ * run over lines, and `annotation(...)` holds documentation and layout,
+ * never equations.
+ */
+const modelica: SyntaxSpec = {
+  id: 'modelica',
+  languages: ['modelica', 'optimica'],
+  lineComment: ['//'],
+  blockComment: [['/*', '*/']],
+  stringDelims: ['"'],
+  blockStrings: ['"'],
+  skipCalls: ['annotation'],
+  replayFromTop: true,
+  docMarkers: [],
+  infix: {
+    ':': [8, 'refuse'],
+    or: [10, 'lor'],
+    and: [12, 'land'],
+    '==': [16, 'eq', 'N'],
+    '<>': [16, 'ne', 'N'],
+    '<': [16, 'lt', 'N'],
+    '>': [16, 'gt', 'N'],
+    '<=': [16, 'le', 'N'],
+    '>=': [16, 'ge', 'N'],
+    // Element-wise operators bind looser than their plain forms.
+    '.+': [19, 'add'],
+    '.-': [19, 'sub'],
+    '+': [20, 'add'],
+    '-': [20, 'sub'],
+    '.*': [30, 'had'],
+    './': [30, 'hdiv'],
+    '*': [31, 'mul'],
+    '/': [31, 'div'],
+    '^': [60, 'pow', 'N'],
+    '.^': [60, 'pow', 'N']
+  },
+  // A sign binds looser than `*`: `-a*b` is `-(a*b)`.
+  prefix: { '-': [25, 'neg'], '+': [25, 'pos'], not: [14, 'not'] },
+  assign: ['=', ':='],
+  compound: [],
+  member: ['.'],
+  numSuffix: [],
+  dotIsValue: true,
+  namespaceRoots: ['Modelica'],
+  equations: true,
+  descriptionStrings: true,
+  conditionWords: ['if', 'elseif'],
+  declWords: ['parameter', 'constant', 'input', 'output', 'discrete', 'flow', 'stream', 'final', 'inner', 'outer', 'replaceable', 'redeclare', 'each'],
+  // `der(x)` is the time derivative; `div` truncates; `integer` is the floor.
+  conventions: { 'der/1': 'ddt', 'div/2': 'truncdiv', 'integer/1': 'floor' }
+};
+
 /** Every language, in registration order. */
 export const syntaxes: SyntaxSpec[] = [
   c,
@@ -1158,5 +1213,6 @@ export const syntaxes: SyntaxSpec[] = [
   wgsl,
   metal,
   lean,
-  stan
+  stan,
+  modelica
 ];

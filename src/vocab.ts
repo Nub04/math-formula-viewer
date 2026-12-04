@@ -37,6 +37,11 @@ export interface Notation {
   notUnder?: string[];
   /** Namespace segments under which this spelling is another entry: C++ `std::norm` is `abs2`. */
   under?: Record<string, string>;
+  /**
+   * Reached only through a language's convention, never by its own
+   * spelling: a `ddt(x)` in C is anyone's function.
+   */
+  byConvention?: boolean;
 }
 
 const fn = (latex: string, prec?: number, open?: boolean): FuncSpec => {
@@ -219,7 +224,10 @@ const N: Record<string, Notation> = {
   degrees: { at: { 1: fn('#(1)\\cdot\\frac{180}{\\pi}', 30) } },
 
   // Two-argument arctangent.
-  atan2: { at: { 2: ATAN2 } }
+  atan2: { at: { 2: ATAN2 } },
+
+  /** The time derivative, Modelica's `der(x)`. */
+  ddt: { at: { 1: fn('\\frac{\\mathrm{d}#(1)}{\\mathrm{d}t}') }, method: false, byConvention: true }
 };
 
 /** Spellings no rule derives, mapped to their entry (filled below). */

@@ -1006,6 +1006,41 @@ line('stan constants are calls of nothing', 'stan', 'c = pi() * square(r);', 'c 
 silent('stan ln 2 is not log2 of nothing drawn as a call', 'stan', 'r = log2();');
 line('stan imaginary literal', 'stan', 'z = 3 + 2i;', 'z = 3 + 2\\,i');
 
+console.log('modelica');
+const R = String.raw;
+line('modelica an equation keeps its left side', 'modelica', 'm*der(v) = F - k*v;', R`m \cdot \frac{\mathrm{d}v}{\mathrm{d}t} = F - k \cdot v`);
+line('modelica der on the left', 'modelica', 'der(x) = -a*x + b*u;', R`\frac{\mathrm{d}x}{\mathrm{d}t} = -\left(a \cdot x\right) + b \cdot u`);
+line('modelica der on the right', 'modelica', 'i = C*der(v);', R`i = C \cdot \frac{\mathrm{d}v}{\mathrm{d}t}`);
+line('modelica der of an element', 'modelica', 'der(x[i]) = -x[i];', R`\frac{\mathrm{d}x_{i}}{\mathrm{d}t} = -x_{i}`);
+line('modelica a sum of squares on the left', 'modelica', 'x^2 + y^2 = r^2;', R`x^{2} + y^{2} = r^{2}`);
+line('modelica zero on the left', 'modelica', '0 = a*b + c;', R`0 = a \cdot b + c`);
+line('modelica component references keep their component', 'modelica', 'i = (p.v - n.v)/R;', R`i = \frac{p_{v} - n_{v}}{R}`);
+line('modelica a capitalised component is no namespace', 'modelica', 'v = R1.v - R2.v;', R`v = {R_{1}}_{v} - {R_{2}}_{v}`);
+line('modelica the library namespace is dropped', 'modelica', 'y = Modelica.Math.sin(w*t) + Modelica.Constants.pi;', R`y = \sin\left(w \cdot t\right) + \pi`);
+line('modelica a parameter binding', 'modelica', 'parameter Real w = 2*pi*f;', R`w = 2 \cdot \pi \cdot f`);
+line('modelica a description string is not read', 'modelica', 'parameter Real w = 2*pi*f "angular frequency";', R`w = 2 \cdot \pi \cdot f`);
+line('modelica an equation with a description', 'modelica', 'der(x) = v "Newton";', R`\frac{\mathrm{d}x}{\mathrm{d}t} = v`);
+line('modelica algorithm assignment', 'modelica', 'y := a*b + c;', R`y = a \cdot b + c`);
+line('modelica a sign below the product', 'modelica', 'y = -x^2;', R`y = -\left(x^{2}\right)`);
+line('modelica element-wise product', 'modelica', 'y = a .* b + c;', R`y = a \odot b + c`);
+line('modelica not equal', 'modelica', 'y = a <> b;', R`y = \left(a \neq b\right)`);
+line('modelica div truncates, integer floors', 'modelica', 'q = div(a, b) + mod(a, b) + rem(a, b) + integer(x);', R`q = \operatorname{trunc}\left(\frac{a}{b}\right) + \left(a\bmod b\right) + \operatorname{rem}\left(a,\;b\right) + \left\lfloor x \right\rfloor`);
+line('c der is anyone function', 'c', 'y = der(x) * 2;', R`y = \operatorname{der}\left(x\right) \cdot 2`);
+line('c ddt is anyone function', 'c', 'y = ddt(x) * 2;', R`y = \operatorname{ddt}\left(x\right) \cdot 2`);
+silent('modelica power does not associate', 'modelica', 'y = x^2^3;');
+silent('modelica relations do not associate', 'modelica', 'b = a < c < d;');
+silent('modelica an if expression', 'modelica', 'y = if x > 0 then x else -x;');
+silent('modelica connect', 'modelica', 'connect(a.p, b.n);');
+silent('modelica a modifier is no target', 'modelica', 'Real v(start = 0) = a*b;');
+silent('modelica a modifier with a string', 'modelica', 'parameter Real k(unit="1/s") = 2 "Gain";');
+silent('modelica a declaration with modifiers alone', 'modelica', 'Real x(start=1, fixed=true);');
+silent('modelica an annotation on the line', 'modelica', 'parameter Real k = 1 annotation(Dialog(group="a"));');
+silent('modelica inside documentation', 'modelica', 'annotation(Documentation(info="<html>\ni = Ids*(exp(v/Vt) - 1);');
+silent('modelica inside a description that runs on', 'modelica', '"Diode current\ni = Ids*(exp(v/Vt) - 1);');
+silent('modelica inside an annotation that runs on', 'modelica', 'annotation(Icon(graphics={Line(points={{0,0},\n{1,1}})}),\nexperiment(StopTime = 2*a));');
+line('modelica after an annotation closed', 'modelica', 'annotation(Icon(\ngraphics={}));\nder(h) = v*k;', R`\frac{\mathrm{d}h}{\mathrm{d}t} = v \cdot k`);
+line('modelica a string with parentheses inside an annotation', 'modelica', 'annotation(info="a ) b",\nx=1);\ny = a*b;', R`y = a \cdot b`);
+
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
 // "undefined" into the TeX, in every dialect.

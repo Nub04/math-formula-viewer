@@ -337,6 +337,7 @@ function isNamespacePath(path: string[], sep: string, dialect: Dialect): boolean
   if (sep === '::') return true;
   // A built-in type's static member: `double.Epsilon`, `f64.MAX`.
   if (path.length === 1 && castOf(path[0], dialect)) return true;
+  if (dialect.namespaceRoots?.includes(path[0] ?? '')) return true;
   if (dialect.dotIsValue) return false;
   // One letter is a variable whatever its case: `K.T`, `A.T`, `p.x`.
   if (path.length === 1 && path[0].length === 1) return false;

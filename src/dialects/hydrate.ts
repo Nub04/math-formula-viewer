@@ -24,7 +24,7 @@ function hydrateTable(
     const n = sem === REFUSE || (infix && sem === PATTERN) ? { latex: '', rprec: 0 } : Object.prototype.hasOwnProperty.call(notation, sem) ? notation[sem] : undefined;
     if (!n) throw new Error(`unknown operator meaning ${sem} for ${key}`);
     const spec: OpSpec = { prec, sem, latex: n.latex, rprec: n.rprec };
-    if (infix) spec.assoc = assoc === 'R' ? 'right' : 'left';
+    if (infix) spec.assoc = assoc === 'R' ? 'right' : assoc === 'N' ? 'none' : 'left';
     if (n.delimited) spec.delimited = true;
     out[key] = spec;
   }

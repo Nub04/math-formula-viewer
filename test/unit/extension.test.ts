@@ -498,3 +498,25 @@ test('a line inside a triple-quoted Python string is not drawn, with or without 
   }
   setSettings({});
 });
+
+test('a Modelica documentation string or annotation is never drawn, and the equations around it are', async () => {
+  setSettings({});
+  const lines = [
+    'model Diode',
+    '  parameter Real Ids = 1e-6 "Saturation current";',
+    '  annotation(Documentation(info="<html>',
+    '<p>The current is</p>',
+    'i = Ids*(exp(v/Vt) - 1);',
+    '</html>"), experiment(StopTime = 2*tf));',
+    'equation',
+    '  i = Ids*(exp(v/Vt) - 1);',
+    'end Diode;'
+  ];
+  assert.equal(await hoverIn('modelica', lines, 4, 6), undefined);
+  assert.equal(await hoverIn('modelica', lines, 5, 36), undefined);
+  assert.match((await hoverIn('modelica', lines, 7, 8)) ?? '', /^i = /);
+  // Below the lines replayed from the top, nothing is known to be code.
+  const long = ['model M', ...Array.from({ length: 5000 }, () => '  // x'), '  y = a*b;'];
+  assert.equal(await hoverIn('modelica', long, long.length - 1, 4), undefined);
+  assert.match((await hoverIn('modelica', ['model M', '  y = a*b;'], 1, 4)) ?? '', /^y = /);
+});

@@ -59,6 +59,8 @@
     "onLanguage:lean4",
     "onLanguage:stan",
     "onLanguage:stanfunctions",
+    "onLanguage:modelica",
+    "onLanguage:optimica",
     "onLanguage:latex",
     "onLanguage:markdown",
     "onNotebook:jupyter-notebook"

@@ -219,7 +219,7 @@ export interface OpSpec {
   /** Source binding power. Higher binds tighter. */
   prec: number;
   /** Associativity; infix entries only. */
-  assoc?: 'left' | 'right';
+  assoc?: 'left' | 'right' | 'none';
   /** The shared meaning, a key of the notation tables in `ops.ts`. */
   sem: string;
   /** LaTeX template of the meaning (see `ops.ts` for the placeholders). */
@@ -252,8 +252,12 @@ export interface FuncSpec {
   textArg?: number;
 }
 
-/** A compact operator entry: `[source precedence, meaning, 'R' when right-associative]`. */
-export type OpEntry = [number, string] | [number, string, 'R'];
+/**
+ * A compact operator entry: `[source precedence, meaning]`, with `'R'` for a
+ * right-associative operator or `'N'` for one that does not associate
+ * (Modelica's `^` and relations: `a < b < c` is not a formula).
+ */
+export type OpEntry = [number, string] | [number, string, 'R' | 'N'];
 
 /**
  * Everything one language's SYNTAX fixes, and nothing about mathematical
@@ -356,6 +360,18 @@ export interface SyntaxSpec {
    * `real<lower=0> sigma`: the bracket is part of the type.
    */
   boundedTypes?: string[];
+  /**
+   * `lhs = rhs` whose left side is an expression is an equation (Modelica's
+   * `m*der(v) = F`), drawn with both sides.
+   */
+  equations?: boolean;
+  /** A string ending a declaration or an equation describes it (Modelica). */
+  descriptionStrings?: boolean;
+  /**
+   * Where `.` selects from a value (`dotIsValue`), the first segments that
+   * name a library instead (`Modelica.Math.sin`, `Modelica.Constants.pi`).
+   */
+  namespaceRoots?: string[];
   /** Words that open a declaration before the name (`let`, `val`, `local`). */
   declWords?: string[];
   /** In a declaration the name comes first and the type after it (`var d float64 =`). */

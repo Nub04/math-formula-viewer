@@ -19,7 +19,7 @@ import type { Dialect, Limits, Token } from './types';
 /** One statement on a line. */
 export interface Statement {
   /** `assign` gives a value to a target; `update` changes one (`+=`); `expr` stands alone; `cond` is a condition. */
-  kind: 'assign' | 'update' | 'expr' | 'cond' | 'define';
+  kind: 'assign' | 'update' | 'expr' | 'cond' | 'define' | 'equation';
   /** The expression source. */
   text: string;
   /** The target's source text: one name, an indexed or field target, or several for a tuple. */
@@ -34,6 +34,8 @@ export interface Statement {
   inferred?: boolean;
   /** A type annotation of one word (`let y: i32 = ...`, Go's `var q int = ...`). */
   annotation?: string;
+  /** For `equation`: the left side's source (`text` is the right side). */
+  lhs?: string;
   /** For `define`: the function name and its parameter names. */
   fn?: { name: string; params: string[] };
 }
@@ -212,6 +214,28 @@ function isTypePrefix(toks: Token[], from: number, to: number): boolean {
   return true;
 }
 
+/**
+ * True when tokens [from, to) are an expression that is not a plain target:
+ * no two names side by side (a declaration's type and name), no `=` (a
+ * modifier, `x(start = 0)`), no declaration word, and something other than
+ * names, member separators and subscripts.
+ */
+function isEquationSide(toks: Token[], from: number, to: number, dialect: Dialect): boolean {
+  if (from >= to || isWord(toks[from], dialect.declWords, dialect)) return false;
+  let plain = true;
+  let depth = 0;
+  for (let i = from; i < to; i++) {
+    const t = toks[i];
+    if (t.kind === 'ident' && toks[i + 1]?.kind === 'ident' && i + 1 < to) return false;
+    if (t.kind === 'op' && (dialect.assign.includes(t.text) || t.text === '=')) return false;
+    if (t.kind === 'str') return false;
+    if (t.text === '[') depth++;
+    else if (t.text === ']') depth--;
+    else if (depth === 0 && !(t.kind === 'ident' || (t.kind === 'op' && dialect.member.includes(t.text)))) plain = false;
+  }
+  return !plain;
+}
+
 /** The parameter names of a parameter list: `r: Double`, `double r` and `r` all give `r`. */
 function paramNames(toks: Token[], from: number, to: number): string[] | undefined {
   const names: string[] = [];
@@ -285,6 +309,13 @@ function readStatement(seg: string, dialect: Dialect, limits: Limits): Statement
   }
   // Drop the eof token.
   if (toks.length && toks[toks.length - 1].kind === 'eof') toks = toks.slice(0, -1);
+  // A description string after a declaration or an equation (Modelica's
+  // `parameter Real R = 1 "Resistance"`) documents it: it is not read.
+  const n = toks.length;
+  if (dialect.descriptionStrings && n >= 2 && toks[n - 1].kind === 'str') {
+    const before = toks[n - 2];
+    if (before.kind === 'ident' || before.kind === 'num' || before.text === ')' || before.text === ']') toks = toks.slice(0, -1);
+  }
   // A bounded type, Stan's `real<lower=0> sigma`: the bounds are part of
   // the type, and their `=` assigns nothing. Unbalanced, nothing is read.
   if (isWord(toks[0], dialect.boundedTypes, dialect) && toks[1]?.text === '<') {
@@ -379,6 +410,11 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
 
   const k = at[0];
   const op = toks[k].text;
+  // An equation, Modelica's `m*der(v) = F`: a left side that is an
+  // expression rather than a target is one side of the equation.
+  if (dialect.equations && op === '=' && isEquationSide(toks, from, k, dialect) && k + 1 < to) {
+    return [{ kind: 'equation', lhs: slice(seg, toks, from, k), text: slice(seg, toks, k + 1, to) }];
+  }
   let lhsFrom = from;
   let lhsTo = k;
   let rhsFrom = k + 1;

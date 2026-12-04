@@ -276,7 +276,7 @@ function direct(stem: string, arity: number, pos: Position, path: string[], dial
   }
   let key = convention ?? stem;
   let n = notation(key);
-  if (!n || !reachable(n, pos)) return undefined;
+  if (!n || !reachable(n, pos) || (n.byConvention && !convention)) return undefined;
   if (n.notUnder && path.some((seg) => n!.notUnder!.includes(squash(seg)))) return undefined;
   const other = n.under ? path.map((seg) => n!.under![squash(seg)]).find((k) => k !== undefined) : undefined;
   if (other) {

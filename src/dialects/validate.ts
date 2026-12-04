@@ -81,6 +81,9 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   floatTypes: 'l',
   intTypes: 'l',
   boundedTypes: 'l',
+  equations: 'b',
+  descriptionStrings: 'b',
+  namespaceRoots: 'l',
   declWords: 'l',
   typeAfterName: 'b',
   refuse: 'l',
@@ -126,7 +129,7 @@ function isTable(v: unknown): v is Record<string, unknown> {
 function isOpEntry(v: unknown): boolean {
   return (
     Array.isArray(v) &&
-    (v.length === 2 || (v.length === 3 && v[2] === 'R')) &&
+    (v.length === 2 || (v.length === 3 && (v[2] === 'R' || v[2] === 'N'))) &&
     typeof v[0] === 'number' &&
     Number.isFinite(v[0]) &&
     isWord(v[1])
