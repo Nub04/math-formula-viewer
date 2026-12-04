@@ -844,6 +844,11 @@ export function isIntegerValue(node: Node, dialect: Dialect): boolean {
       return isIntegerLiteral(node.v, dialect);
     case 'cast':
       return node.to === 'int';
+    case 'name': {
+      // Scala's parenless `x.toInt`, drawn as a conversion by emitName.
+      const { path, last } = splitPath(node.v, dialect);
+      return path.length > 0 && castOf(last, dialect) === 'int' && !isNamespacePath(path, lastSeparator(node.v, dialect), dialect);
+    }
     case 'call':
       // `x.toInt()`: a conversion of its receiver.
       return node.args.length === 0 && !node.named?.length && splitPath(node.name, dialect).path.length > 0 && castOf(splitPath(node.name, dialect).last, dialect) === 'int';

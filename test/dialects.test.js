@@ -632,6 +632,9 @@ line('python an int annotation does not change /', 'python', 'x: int = n / 2', '
 // A conversion to an integer is an integer value, and where a language has
 // no mixed arithmetic (Rust, Swift, Go) the other operand is one too.
 line('kotlin toInt halved truncates', 'kotlin', 'val q = x.toInt() / 2', 'q = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
+// Scala's parenless conversion is the same integer: `x.toInt / 2` truncates.
+line('scala parenless toInt halved truncates', 'scala', 'val q = x.toInt / 2', 'q = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
+line('scala parenless toDouble halved is a fraction', 'scala', 'val q = x.toDouble / 2', 'q = \\frac{x}{2}');
 line('rust an i32 cast divided truncates', 'rust', 'let m = x as i32 / y;', 'm = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{y}\\right)');
 line('swift Int(x) halved truncates', 'swift', 'r = Int(x) / 2', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
 line('go int(x) divided truncates', 'go', 'q := int(x) / y', 'q = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{y}\\right)');
