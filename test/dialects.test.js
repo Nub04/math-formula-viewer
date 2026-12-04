@@ -416,6 +416,12 @@ line('cuda saturate is a user function', 'cuda-cpp', 'float sat = saturate(x);',
 line('cuda __saturatef clamps', 'cuda-cpp', 'float s = __saturatef(x);', 's = \\operatorname{clamp}\\left(x,\\;0,\\;1\\right)');
 line('hlsl saturate clamps', 'hlsl', 'float res = saturate(d);', '\\mathit{res} = \\operatorname{clamp}\\left(d,\\;0,\\;1\\right)');
 
+// `x | 0` is the JavaScript idiom for truncating to an integer. On an
+// integer, in any language, it is the integer itself, which trunc also is.
+line('javascript or-zero truncates', 'javascript', 'const n = (x / y) | 0;', 'n = \\operatorname{trunc}\\left(\\frac{x}{y}\\right)');
+eq('typescript zero or-ed in front', render('typescript', '0 | a * b'), '\\operatorname{trunc}\\left(a \\cdot b\\right)');
+eq('javascript or of two values stays an or', render('javascript', 'a | b'), 'a \\mathbin{|} b');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

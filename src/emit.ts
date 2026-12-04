@@ -566,6 +566,12 @@ function isScalarLiteral(node: Node): boolean {
   return false;
 }
 
+/** True for the integer literal zero, possibly bracketed. */
+function isZeroLiteral(node: Node): boolean {
+  if (node.t === 'group') return isZeroLiteral(node.inner);
+  return node.t === 'num' && node.v === '0';
+}
+
 /**
  * Render one node: its LaTeX and the precedence that LaTeX binds at.
  */
@@ -640,6 +646,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // MATLAB and Julia `/` is right division, X B^{-1}: drawn as a
       // fraction unless the divisor is visibly a matrix expression.
       if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
+      // `x | 0` truncates to an integer in JavaScript; on an integer, in any
+      // language, it is that integer, which trunc also is.
+      if (spec.sem === 'bor' && isZeroLiteral(node.r)) return emitCast('int', left);
+      if (spec.sem === 'bor' && isZeroLiteral(node.l)) return emitCast('int', right);
 
       const passed = passThrough(spec.latex);
       if (passed === 1) return left;
