@@ -732,7 +732,7 @@ function isIntegerLiteral(text: string, dialect: Dialect): boolean {
 /**
  * True when the line shows a value to be an integer: an integer literal, a
  * conversion to an integer type, an integer division, or the sum,
- * difference, product or integer remainder of such values.
+ * difference, product or remainder of such values.
  */
 function isIntegerValue(node: Node, dialect: Dialect): boolean {
   switch (node.t) {
@@ -750,7 +750,7 @@ function isIntegerValue(node: Node, dialect: Dialect): boolean {
       if (node.op === TRUNCDIV_OP) return true;
       const spec = infixSpec(node.op, dialect);
       if (spec?.sem === 'div') return dialect.intQuotient === true && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
-      return (spec?.sem === 'add' || spec?.sem === 'sub' || spec?.sem === 'mul' || spec?.sem === 'irem') && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
+      return (spec?.sem === 'add' || spec?.sem === 'sub' || spec?.sem === 'mul' || spec?.sem === 'irem' || spec?.sem === 'rem') && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
     }
     default:
       return false;

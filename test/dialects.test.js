@@ -459,6 +459,13 @@ line('c integer literals divide by truncation', 'c', 'x = 7 / 2;', 'x = \\operat
 line('c one half of an integer is zero', 'c', 'double h = 1 / 2 * b;', 'h = \\operatorname{trunc}\\left(\\frac{1}{2}\\right) \\cdot b');
 line('cpp a truncated value halved', 'cpp', 'double r = static_cast<int>(x) / 2;', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
 line('rust integer literals divide by truncation', 'rust', 'let q = 7 / 2;', 'q = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+// The remainder of two integers is an integer, also where `%` takes floats too.
+line('java remainder of integers halved', 'java', 'int r = 7 % 3 / 2;', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
+line('csharp remainder of integers halved', 'csharp', 'var r = 7 % 3 / 2;', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
+line('rust remainder of integers halved', 'rust', 'let r = 7 % 3 / 2;', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
+line('kotlin remainder of integers halved', 'kotlin', 'val r = 7 % 3 / 2', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
+line('scala remainder of integers halved', 'scala', 'val r = 7 % 3 / 2', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
+line('java remainder of a float halved is a fraction', 'java', 'double r = 7.0 % 3 / 2;', 'r = \\frac{\\operatorname{rem}\\left(7.0,\\;3\\right)}{2}');
 line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h = \\frac{1.0}{2} \\cdot b');
 line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
 // A Swift literal takes its type from context: `let r: Double = 7 / 2` is 3.5.
