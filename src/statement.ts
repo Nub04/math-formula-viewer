@@ -34,6 +34,8 @@ export interface Statement {
   inferred?: boolean;
   /** A type annotation of one word (`let y: i32 = ...`, Go's `var q int = ...`). */
   annotation?: string;
+  /** The type written before the target, without spaces (`arma::mat`, `std::string`, `glm::vec3`). */
+  typeText?: string;
   /**
    * For `assign`: the `=` is an equation's, not an assignment's (Modelica's
    * equation section), so `x = 2*x + 1` is drawn with `=` even when the
@@ -558,6 +560,7 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   const targets: string[] = [];
   let declaredInt = false;
   let typeWords: string[] | undefined;
+  let typeText: string | undefined;
   if (commas.length) {
     const cuts = [tFrom - 1, ...commas, tTo];
     for (let c = 0; c + 1 < cuts.length; c++) {
@@ -579,6 +582,7 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
       const words = toks.slice(tFrom, start).filter((t) => t.kind === 'ident').map((t) => t.text);
       declaredInt = (intWord || words.some((w) => (dialect.intTypes ?? []).includes(w))) && !words.some((w) => (dialect.floatTypes ?? []).includes(w));
       typeWords = plainTypeWords(toks, tFrom, start, dialect);
+      typeText = toks.slice(tFrom, start).map((t) => t.text).join('');
     } else if (intWord) {
       declaredInt = true;
     }
@@ -614,6 +618,7 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   if (dialect.equations && op === '=') statement.equation = true;
   if (declaredInt) statement.declaredInt = true;
   if (typeWords?.length) statement.typeWords = typeWords;
+  if (typeText) statement.typeText = typeText;
   if (annotation && targets.length === 1) statement.annotation = annotation;
   if (declared && !typed && !typeWords && targets.length === 1) statement.inferred = true;
   return [statement];

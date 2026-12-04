@@ -127,6 +127,45 @@ const WHOLE_VALUED: ReadonlySet<string> = new Set(['floor', 'ceil', 'round', 'tr
 /** Notations whose value is an integer when their operands are. */
 const INTEGER_KEEPING: ReadonlySet<string> = new Set(['abs', 'mod', 'rem', 'max', 'min']);
 
+/** String types, by their last segment: a `+` between them concatenates. */
+const STRING_TYPES: ReadonlySet<string> = new Set(['string', 'String', 'str', '&str', 'wstring', 'u16string', 'u32string', 'StringBuilder']);
+
+/** True when a node holds a binary operator whose meaning is one of `sems`. */
+function holdsSem(node: Node, sems: ReadonlySet<string>, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'binary':
+      return sems.has(dialect.infix[node.op]?.sem ?? '') || holdsSem(node.l, sems, dialect) || holdsSem(node.r, sems, dialect);
+    case 'group':
+      return holdsSem(node.inner, sems, dialect);
+    case 'unary':
+      return holdsSem(node.arg, sems, dialect);
+    default:
+      return false;
+  }
+}
+
+/**
+ * True when the statement's declared type makes its operators mean
+ * something the drawing would not say: a string type (`std::string y =
+ * a + b`, `let y: String = ...`), a library type with `%` (Armadillo's
+ * element-wise product `arma::mat C = A % B`), or a glm type with `*` or
+ * `/`, which act component-wise on vectors.
+ */
+function typeChangesOperators(statement: Statement, values: Node[], dialect: Dialect): boolean {
+  const type = statement.typeText ?? statement.annotation;
+  if (!type) return false;
+  const segments = type.split('::').flatMap((s) => s.split('.'));
+  const last = segments[segments.length - 1];
+  if (STRING_TYPES.has(last)) return true;
+  const library = segments.length > 1 || type.includes('<');
+  if (library && values.some((v) => holdsSem(v, REMAINDERS, dialect))) return true;
+  if (segments[0] === 'glm' && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
+  return false;
+}
+
+const REMAINDERS: ReadonlySet<string> = new Set(['rem', 'irem', 'mod']);
+const PRODUCTS: ReadonlySet<string> = new Set(['mul', 'vmul', 'div', 'had']);
+
 /** Truth-value types: a number given to one is converted to whether it is nonzero. */
 const TRUTH_TYPES: ReadonlySet<string> = new Set(['bool', '_Bool', 'boolean', 'Boolean', 'Bool']);
 
@@ -604,6 +643,9 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
         // `int k = x * 0.5;` is trunc(x * 0.5), `int r = sqrt(x);` trunc(√x).
         if (dialect.narrowsImplicitly) values = values.map((v): Node => (mayBeReal(v, dialect) && isMathematical(v, dialect, { kind: 'assign' }) ? { t: 'cast', to: 'int', arg: v } : v));
       }
+      // A declared type that gives an operator another meaning: a string's
+      // `+` concatenates, Armadillo's `%` and glm's `*` act component-wise.
+      if (typeChangesOperators(statement, values, dialect)) return undefined;
       // A truth value declared from a number is whether it is nonzero, which
       // the number alone does not say: `bool b = x * 0.5;`.
       if (statement.typeWords?.some((w) => TRUTH_TYPES.has(w)) && values.some((v) => !isTruthValue(v, dialect))) return undefined;

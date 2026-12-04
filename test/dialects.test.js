@@ -1510,6 +1510,18 @@ line('scala x.abs is the absolute value', 'scala', 'val s = x.abs', R`s = \left|
 line('kotlin absoluteValue is the absolute value', 'kotlin', 'val s = x.absoluteValue', R`s = \left|x\right|`);
 line('python A.T is still the transpose', 'python', 'y = A.T', R`y = A^{\mathsf{T}}`);
 
+console.log('the declared type decides');
+// The declared type decides what an operator does.
+silent('cpp Armadillo % is element-wise', 'cpp', 'arma::mat C = A % B;');
+silent('cpp a glm vector product is component-wise', 'cpp', 'glm::vec3 c = a * b;');
+silent('cpp a string sum is a concatenation', 'cpp', 'std::string y = a + b;');
+silent('java a String sum', 'java', 'String y = a + b;');
+silent('csharp a string sum', 'csharp', 'string y = a + b;');
+silent('typescript a string sum', 'typescript', 'const y: string = a + b;');
+silent('rust a String sum', 'rust', 'let y: String = a + &b;');
+line('cpp an int remainder', 'cpp', 'int r = a % b;', R`r = \operatorname{rem}\left(a,\;b\right)`);
+line('cpp glm::dot is still drawn', 'cpp', 'float d = glm::dot(a, b);', R`d = a\cdot b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

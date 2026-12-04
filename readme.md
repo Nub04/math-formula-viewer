@@ -110,6 +110,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   Kotlin and `var q int = n / 2` in Go are integer declarations, and so is
   `let r: Int = 7 / 2` in Swift. Python's `x: int = n / 2` still divides
   exactly.
+- A declared type can change what an operator means, and then nothing is
+  drawn: a string type's `+` concatenates (`std::string y = a + b;`,
+  `String y = a + b;`, `const y: string = a + b;`), a library type's `%`
+  is not a remainder (Armadillo's element-wise `arma::mat C = A % B;`), and
+  glm's `*` and `/` act component-wise (`glm::vec3 c = a * b;`).
 - `parenlessCalls` (Scala). A parenless member may be a method call, so
   `xs.sum` and `x.abs` are the sum and the absolute value. Elsewhere
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while
