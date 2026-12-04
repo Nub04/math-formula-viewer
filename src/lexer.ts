@@ -347,6 +347,11 @@ export function tokenize(
         }
         break;
       }
+      // A hexadecimal, binary or octal literal (`0x10`, `0b101`, `0o17`) is
+      // not read: without this, Julia's `0x10` would be 0 times a name x10.
+      if (dialect && index === start + 1 && input[start] === '0' && 'xXbBoO'.includes(input[index] ?? '\0') && isIdentChar(input[index + 1] ?? '')) {
+        throw syntaxError(`a radix literal at ${start}`);
+      }
       // A Fortran or MATLAB `1.` followed by an operator word such as
       // `.and.` gives its dot back: `1.and.` is `1 .and.`.
       if (dialect?.dottedOps && input[index - 1] === '.' && isIdentStart(input[index] ?? '')) index--;

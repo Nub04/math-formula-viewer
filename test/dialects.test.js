@@ -1522,6 +1522,14 @@ silent('rust a String sum', 'rust', 'let y: String = a + &b;');
 line('cpp an int remainder', 'cpp', 'int r = a % b;', R`r = \operatorname{rem}\left(a,\;b\right)`);
 line('cpp glm::dot is still drawn', 'cpp', 'float d = glm::dot(a, b);', R`d = a\cdot b`);
 
+console.log('radix literals');
+// A hexadecimal, binary or octal literal is never 0 times a name.
+silent('julia a hex literal', 'julia', 'y = 0x10 * x');
+silent('julia a binary literal', 'julia', 'y = 0b101 + x');
+silent('julia an octal literal', 'julia', 'y = 0o17 * x');
+line('julia 0 times a name still multiplies', 'julia', 'y = 0 * x', R`y = 0 \cdot x`);
+line('julia a coefficient', 'julia', 'y = 2x', R`y = 2 x`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
