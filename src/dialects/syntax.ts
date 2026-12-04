@@ -699,7 +699,7 @@ const julia: SyntaxSpec = {
     '<<': [37, 'shl'],
     '>>': [37, 'shr'],
     '^': [60, 'pow', 'R'],
-    '.^': [60, 'pow', 'R'],
+    '.^': [60, 'hpow', 'R'],
     // `++` is one operator at the level of `+` (a call to `++`), and `--`
     // is no operator at all (julia-parser.scm): neither is two signs.
     '++': [25, 'refuse'],
@@ -763,7 +763,7 @@ const matlab: SyntaxSpec = {
     '.\\': [30, 'refuse'],
     // MATLAB powers associate to the LEFT: 2^3^2 is (2^3)^2.
     '^': [60, 'pow'],
-    '.^': [60, 'pow'],
+    '.^': [60, 'hpow'],
     '**': [60, 'pow']
   },
   prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '~': [50, 'not'], '!': [50, 'not'] },
@@ -1230,7 +1230,7 @@ const stan: SyntaxSpec = {
     '\\': [35, 'ldiv'],
     '%/%': [35, 'truncdiv'],
     '^': [60, 'pow', 'R'],
-    '.^': [60, 'pow', 'R']
+    '.^': [60, 'hpow', 'R']
   },
   // A sign binds looser than `^`: `-x^2` is `-(x^2)`.
   prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '!': [50, 'not'] },
@@ -1296,7 +1296,7 @@ const modelica: SyntaxSpec = {
     '*': [31, 'mul'],
     '/': [31, 'div'],
     '^': [60, 'pow', 'N'],
-    '.^': [60, 'pow', 'N']
+    '.^': [60, 'hpow', 'N']
   },
   // A sign binds looser than `*`: `-a*b` is `-(a*b)`.
   prefix: { '-': [25, 'neg'], '+': [25, 'pos'], not: [14, 'not'] },

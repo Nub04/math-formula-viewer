@@ -180,8 +180,8 @@ shown in the VS Code status bar: if it is something else, add that id to
 These four are read by the same statement reader, parser and emitter as
 the C family, with a few more pieces of syntax that a spec switches on.
 
-**Stan.** `^` and `.^` are right-associative powers, `.*` and `./` are
-drawn `\odot` and `\oslash`, `'` is the transpose, `\` the left division,
+**Stan.** `^` and `.^` are right-associative powers, `.^` drawn as the
+component-wise power `A^{\circ 2}`, `.*` and `./` are drawn `\odot` and `\oslash`, `'` is the transpose, `\` the left division,
 and `%/%` and `%` truncate, as in C++; `7 / 2` between integers truncates
 too. A bound in a type (`real<lower=0> s = sqrt(v);`) is part of the type,
 so its `=` assigns nothing. `target += normal_lpdf(y | mu, sigma)` is drawn
@@ -751,6 +751,10 @@ Template placeholders in the vocabulary:
 | `#{n}` | child as the operand of a loosely set operator such as `\bmod` |
 
 ## Correctness notes
+
+The component-wise power `.^` (MATLAB, Octave, Julia, Stan, Modelica) is
+drawn `A^{\circ 2}`, the Hadamard power, so `A.^-1` is never read as the
+inverse `A^{-1}`; a number raised component-wise (`2 .^ A`) is not drawn.
 
 A formula is read from one line, so a statement that is not whole on its
 line is not drawn on any of its lines: one that ends with an operator, a

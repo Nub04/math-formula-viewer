@@ -115,6 +115,8 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
    */
   irem: op('\\operatorname{rem}\\left(#1,\\;#2\\right)', P.ATOM),
   pow: op('#(1)^{#2}', P.POW),
+  /** Component-wise (Hadamard) power, MATLAB's and Julia's `.^`: never the matrix power. */
+  hpow: op('#(1)^{\\circ #2}', P.POW),
   /** A cast or type ascription: renders its left operand alone. */
   cast: op('#1', P.ATOM),
   /**

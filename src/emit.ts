@@ -1164,6 +1164,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // plain scaling, the same in every reading.
       if (spec.sem === 'had' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = MUL;
       if (spec.sem === 'hdiv' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = DIV;
+      // A number to a component-wise power is a component-wise exponential, which ∘ does not say.
+      if (spec.sem === 'hpow' && isScalarLiteral(node.l)) throw syntaxError('a number to a component-wise power');
       // MATLAB and Julia `/` is right division, X B^{-1}: drawn as a
       // fraction unless the divisor is visibly a matrix expression.
       if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
@@ -1202,7 +1204,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
 
       // Grouping by the DRAWN notation's precedence. Exponentiation reads
       // right-to-left; everything else drawn inline reads left-to-right.
-      const rightAssoc = spec.sem === 'pow';
+      const rightAssoc = spec.sem === 'pow' || spec.sem === 'hpow';
       let leftFloor = rightAssoc ? spec.rprec + 1 : spec.rprec;
       let rightFloor = rightAssoc ? spec.rprec : spec.rprec + 1;
       // Bitwise operators and shifts have no reading precedence a reader

@@ -1244,6 +1244,15 @@ silent('fortran four to the minus one plus x', 'FortranFreeForm', 'y = 4 ** (-1)
 line('fortran a real base keeps its power', 'FortranFreeForm', 'y = 2.0 ** (-1)', R`y = 2.0^{-1}`);
 line('python an integer to a negative power is a fraction', 'python', 'y = 2 ** -1', R`y = 2^{-1}`);
 
+console.log('element-wise powers');
+// The component-wise power is the Hadamard power, never the matrix power or inverse.
+line('matlab element-wise inverse', 'matlab', 'B = A.^-1;', R`B = A^{\circ -1}`);
+line('julia element-wise inverse', 'julia', 'B = A .^ -1', R`B = A^{\circ -1}`);
+line('matlab element-wise square', 'matlab', 'B = A .^ 2;', R`B = A^{\circ 2}`);
+line('modelica element-wise square', 'modelica', 'B = A .^ 2;', R`B = A^{\circ 2}`);
+line('matlab matrix square', 'matlab', 'B = A ^ 2;', R`B = A^{2}`);
+silent('matlab a number to an element-wise power', 'matlab', 'B = 2 .^ A;');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
