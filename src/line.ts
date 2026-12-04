@@ -811,7 +811,11 @@ interface LineUse {
 }
 
 /** Words that open a block closed by `end` (MATLAB, Octave) or `END` (HP PPL). */
-const END_OPENERS: ReadonlySet<string> = new Set(['if', 'for', 'parfor', 'while', 'switch', 'try', 'function', 'spmd', 'unwind_protect', 'do', 'begin', 'case', 'repeat']);
+const END_OPENERS: ReadonlySet<string> = new Set(['if', 'for', 'parfor', 'while', 'switch', 'try', 'function', 'spmd', 'unwind_protect']);
+/** HP PPL's: `IF ... THEN`, `FOR ... DO`, `BEGIN`, `CASE`, `REPEAT`, each closed by `END` (`UNTIL` for `REPEAT`). */
+const BEGIN_OPENERS: ReadonlySet<string> = new Set(['if', 'for', 'while', 'begin', 'case', 'repeat']);
+/** Words that join two names without an operator: `a and b`, `X MOD 2`, `x if c else y`. */
+const WORD_OPERATORS: ReadonlySet<string> = new Set(['and', 'or', 'not', 'xor', 'in', 'is', 'if', 'else', 'mod', 'div', 'then', 'do', 'from', 'to', 'step', 'return', 'end']);
 /** Words that close a block. */
 const END_CLOSERS: ReadonlySet<string> = new Set(['end', 'endif', 'endfor', 'endwhile', 'endswitch', 'end_try_catch', 'endfunction', 'end_unwind_protect', 'until']);
 /** First words after which every listed name is bound: parameters and declarations. */
@@ -869,7 +873,8 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
     else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) level--;
     else if (t.kind === 'ident' && level === 0) {
       const w = t.text.toLowerCase();
-      if (END_OPENERS.has(w)) depth++;
+      // Octave's `do ... until` opens where it begins a line; HP PPL's `DO` ends one.
+      if (dialect.functionScope === 'begin' ? BEGIN_OPENERS.has(w) : END_OPENERS.has(w) || (w === 'do' && t === tokens[0])) depth++;
       else if (END_CLOSERS.has(w)) depth--;
     }
   }
@@ -891,6 +896,15 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
     } catch (e) {
       rethrowFault(e);
     }
+  }
+  // Two names side by side outside brackets, neither an operator word.
+  let commandShaped = false;
+  for (let k = 0, lv = 0; k + 1 < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) lv++;
+    else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) lv--;
+    const u = tokens[k + 1];
+    if (lv === 0 && t.kind === 'ident' && u.kind === 'ident' && !WORD_OPERATORS.has(t.text.toLowerCase()) && !WORD_OPERATORS.has(u.text.toLowerCase())) commandShaped = true;
   }
   // Each watched name, with the brackets around it.
   const stack: Array<'index' | 'known' | 'unknown' | 'binder' | 'group'> = [];
@@ -938,6 +952,9 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
     else if (stack.includes('unknown')) add(name, 'unknown');
     else if (next?.text === '(') add(name, 'unknown');
     else if (first && !EXPRESSION_LEADS.has(first) && words.length && END_OPENERS.has(first) && first !== 'if' && first !== 'while') add(name, 'unknown');
+    // Two names side by side: a command (`clear i`, `load f.mat i`), an
+    // import or an `as` (`from math import e`, `with f as e`).
+    else if (commandShaped) add(name, 'unknown');
   }
   return { roles, first, indent, depth, header };
 }

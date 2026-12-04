@@ -1895,6 +1895,28 @@ silent('javascript Math.E.toFixed', 'javascript', 'const s = Math.E.toFixed(2);'
 silent('javascript x.toFixed', 'javascript', 'const s = x.toFixed(2);');
 silent('typescript toPrecision', 'typescript', 'const s = y.toPrecision(3);');
 
+console.log('adversarial view cases');
+{
+  // Every binding form of e, i, j, E and I, with the use 1, 5 and 50 lines
+  // below (see view-cases.js); renderLine draws the use line with the lines
+  // above it as context.
+  const { viewCases, judge } = require('./view-cases');
+  const { renderLine } = require('../src/line');
+  const cases = viewCases();
+  const wrong = [];
+  const drawn = { constant: 0, variable: 0, silent: 0 };
+  for (const c of cases) {
+    const latex = renderLine(c.lang, c.lines.join('\n'), DEFAULT_LIMITS) ?? undefined;
+    drawn[!latex ? 'silent' : /\\mathrm\{[eij]\}|\\sqrt\{-1\}/.test(latex) ? 'constant' : 'variable']++;
+    const why = judge(c, latex);
+    if (why) wrong.push(`${c.id}: ${why}: ${latex}`);
+  }
+  for (const w of wrong.slice(0, 40)) console.log(`  FAIL ${w}`);
+  if (wrong.length) failures.push(`${wrong.length} of ${cases.length} adversarial view cases`);
+  else passed++;
+  console.log(`  ${cases.length} cases, ${wrong.length} wrong; drawn ${JSON.stringify(drawn)}`);
+}
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

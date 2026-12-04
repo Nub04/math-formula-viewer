@@ -568,6 +568,28 @@ test('the hover applies the rules of the whole line: scalar names, reassignment,
   assert.equal(await hoverIn('julia', ['m = 0xFF', 'y = a * b + 1', 'k = 0b101'], 1, 6), 'y = a \\cdot b + 1');
 });
 
+test('adversarial view cases, by hover', async () => {
+  // The cases of view-cases.js, which the dialect tests run through renderLine.
+  setSettings({});
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { viewCases, judge } = require('../view-cases');
+  const cases = viewCases();
+  const wrong: string[] = [];
+  const drawn = { constant: 0, variable: 0 };
+  for (const c of cases) {
+    const text: string = c.lines[c.use];
+    const latex = await hoverIn(c.lang, c.lines, c.use, text.indexOf('=') + 2);
+    if (latex) drawn[/\\mathrm\{[eij]\}|\\sqrt\{-1\}/.test(latex) ? 'constant' : 'variable']++;
+    const why = judge(c, latex);
+    if (why) wrong.push(`${c.id}: ${why}: ${latex}`);
+  }
+  assert.deepEqual(wrong.slice(0, 20), []);
+  assert.ok(cases.length > 6000, `${cases.length} cases`);
+  // The hover draws: neither reading is refused everywhere.
+  assert.ok(drawn.constant > 100 && drawn.variable > 1000, JSON.stringify(drawn));
+  console.log(`adversarial view cases by hover: ${cases.length}, ${wrong.length} wrong, drawn ${JSON.stringify(drawn)}`);
+});
+
 test('e, i and j: the constant only where nothing in view binds them, a variable only in scope, by hover and inline', async () => {
   setSettings({});
   assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z = a*i;', 'end'], 1, 4), 'z = a \\cdot i');
