@@ -240,8 +240,16 @@ const isDigitCode = (c: number): boolean => c >= 48 && c <= 57;
  *   regular expressions.
  * @throws on any budget violation or on a character that starts no token.
  */
-/** A letter outside ASCII (`λ`, `é`, `∇` is not one). */
-const UNICODE_LETTER = /^\p{L}$/u;
+/**
+ * A character outside ASCII that has case, which is what a letter of the
+ * Latin, Greek, Cyrillic and Armenian alphabets is (`λ`, `é`, `ß`, `µ`).
+ * `∇` is not one. Nor is a letter of a script without case (CJK, Hebrew,
+ * Arabic): a line using one renders nothing. No regular expression is
+ * applied to source text.
+ */
+function hasCase(ch: string): boolean {
+  return ch.toLowerCase() !== ch.toUpperCase();
+}
 
 export function tokenize(
   input: string,
@@ -257,7 +265,7 @@ export function tokenize(
   // name (C++, Java, Python, Rust, Go, Julia, ... all allow them). Whether
   // the name can be drawn is the emitter's question, not the lexer's.
   const extra = (at: number): boolean =>
-    (hasExtra && identExtra.indexOf(input[at]) >= 0) || (dialect !== undefined && input.charCodeAt(at) >= 128 && UNICODE_LETTER.test(input[at]));
+    (hasExtra && identExtra.indexOf(input[at]) >= 0) || (dialect !== undefined && input.charCodeAt(at) >= 128 && hasCase(input[at]));
   const opsByLead = dialect ? leadsFor(dialect) : OPERATORS_BY_LEAD;
   const lead = dialect?.identLead ?? '';
   const quotePostfix = dialect?.quotePostfix === true;

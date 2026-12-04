@@ -93,3 +93,15 @@ test('the parser budgets hold on hostile input', () => {
   assert.doesNotThrow(() => Parser.parse('-'.repeat(399) + 'x', c, wide));
   assert.throws(() => Parser.parse('-'.repeat(400) + 'x', c, wide), { message: 'token budget exceeded' });
 });
+
+test('a letter outside ASCII is part of a name when it has case, and is found without a regex', () => {
+  const c = dialectFor('c')!;
+  const kinds = (input: string) => tokenize(input, undefined, '', c).map((t) => `${t.kind}:${t.text}`).join(' ');
+  assert.equal(kinds('λ + é + ß + µ + ϕ'), 'ident:λ op:+ ident:é op:+ ident:ß op:+ ident:µ op:+ ident:ϕ eof:');
+  assert.equal(kinds('Ωx2'), 'ident:Ωx2 eof:');
+  // Symbols are not letters, and a letter without case (CJK, Hebrew) is not
+  // read as part of a name: such a line renders nothing rather than guessing.
+  for (const input of ['∇x', 'x∇', '变量 + 1', 'א + 1']) {
+    assert.throws(() => tokenize(input, undefined, '', c), input);
+  }
+});
