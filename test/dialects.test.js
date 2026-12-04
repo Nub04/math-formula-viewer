@@ -1760,6 +1760,15 @@ line('python math.log keeps its base', 'python', 'y = math.log(x, b)', R`y = \lo
 line('python pow keeps its modulus', 'python', 'r = pow(a, b, c)', R`r = a^{b} \bmod c`);
 line('python np.power of two', 'python', 'r = np.power(a, b)', R`r = a^{b}`);
 
+console.log('transpose properties');
+// NumPy's and torch's transposes are T, mT and mH; a lower-case t, or T outside Python, is a field.
+line('python A.mT', 'python', 'C = A.mT @ B', R`C = A^{\mathsf{T}} B`);
+line('python A.mH', 'python', 'C = A.mH @ B', R`C = A^{\mathsf{H}} B`);
+silent('python A.H may be a field or the adjoint', 'python', 'C = A.H @ B');
+line('python obj.t is a field', 'python', 'y = obj.t + 1', R`y = \mathit{obj}_{t} + 1`);
+line('javascript obj.T is a field', 'javascript', 'const y = obj.T + 1;', R`y = \mathit{obj}_{T} + 1`);
+line('python A.T stays the transpose', 'python', 'y = A.T @ B', R`y = A^{\mathsf{T}} B`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

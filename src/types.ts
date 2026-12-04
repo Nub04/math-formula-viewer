@@ -479,6 +479,8 @@ export interface SyntaxSpec {
    * Elsewhere such a member is a field named so.
    */
   parenlessCalls?: boolean;
+  /** NumPy's and torch's `A.T`, `A.mT`, `A.mH` are transposes (Python); elsewhere a member `T` is a field. */
+  arrayTransposes?: boolean;
   /** `name::Type` annotates the name before it with a type (Julia), where Fortran's `real :: x` names after. */
   colonsAnnotate?: boolean;
   /**

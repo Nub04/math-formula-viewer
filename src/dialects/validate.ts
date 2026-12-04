@@ -109,6 +109,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   directiveLeads: 'l',
   newlineEnds: 'b',
   parenlessCalls: 'b',
+  arrayTransposes: 'b',
   intBits: 'n',
   colonsAnnotate: 'b',
   macroCalls: 'b',

@@ -149,8 +149,12 @@ the squared magnitude). A few syntax flags also drive a reading:
 - `parenlessCalls` (Scala). A parenless member may be a method call, so
   `xs.sum` and `x.abs` are the sum and the absolute value. Elsewhere
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while
-  members that are only ever properties (`A.T`, Kotlin's `absoluteValue`)
-  keep their notation.
+  members that are only ever properties (Kotlin's `absoluteValue`) keep
+  their notation.
+- `arrayTransposes` (Python). NumPy's and torch's `A.T` and `A.mT` are the
+  transpose and `A.mH` the adjoint, spelled so. `A.H`, the adjoint of a
+  torch tensor and anyone's field `H`, is not drawn. Elsewhere, and for a
+  lower-case `obj.t`, the member is a field.
 - `strictArithmetic` (Rust, Swift, Go). Arithmetic never mixes number types,
   so a value shown to be an integer by a conversion makes `/` an integer
   division: `x as i32 / y` is `\operatorname{trunc}(\operatorname{trunc}(x)/y)`,

@@ -507,8 +507,18 @@ const PARENLESS_OPERATORS: ReadonlySet<string> = new Set(['sum', 'prod', 'abs'])
  */
 function propertyOf(name: string, dialect: Dialect): ReturnType<typeof resolveName> {
   if (!dialect.parenlessCalls && PARENLESS_OPERATORS.has(name.toLowerCase())) return undefined;
+  // NumPy's and torch's `A.T`, `A.mT` and `A.mH`, in Python only and as
+  // spelled; `obj.t` and JavaScript's `obj.T` are fields. `A.H` is the
+  // adjoint of a torch tensor or a NumPy matrix, and anyone's field `H`.
+  const transpose = Object.prototype.hasOwnProperty.call(ARRAY_TRANSPOSES, name) ? ARRAY_TRANSPOSES[name] : undefined;
+  if (dialect.arrayTransposes && transpose === 'refuse') throw syntaxError('a field or the adjoint');
+  if (dialect.arrayTransposes && transpose) return resolveName(transpose, 1, 'free', dialect);
+  if (canonical(name.toLowerCase()) === 't') return undefined;
   return resolveName(name, 1, 'property', dialect);
 }
+
+/** Python's array transposes, by spelling. */
+const ARRAY_TRANSPOSES: Readonly<Record<string, string>> = { T: 'transpose', mT: 'transpose', mH: 'adjoint', H: 'refuse' };
 
 /** Calls that return a factorization of a matrix, not the matrix: Julia's `qr(A)`, MATLAB's `decomposition(A)`. */
 const FACTORIZATIONS: ReadonlySet<string> = new Set(['qr', 'lu', 'cholesky', 'ldlt', 'svd', 'eigen', 'schur', 'hessenberg', 'lq', 'bunchkaufman', 'factorize', 'decomposition']);
