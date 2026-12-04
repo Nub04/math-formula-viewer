@@ -264,9 +264,12 @@ approximation of intent, not a proof.
   parsed, never executed.
 - No network access.
 - No telemetry.
-- The tokenizer is a linear scanner. The regular expressions that remain see
-  one character or one identifier at a time, after the input limits below,
-  and none of them nests a quantifier.
+- No regular expression is applied to source text. The comment split, the
+  statement split and the tokenizer are linear scanners. After tokenizing, a
+  few anchored regular expressions classify one identifier or number token,
+  or one character (the Unicode letter test), always after the input limits
+  below, and none of them nests a quantifier. The syntax tables are checked
+  without one.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
   node count, LaTeX length, and output size.
 - Identifiers reach LaTeX only through two functions that drop anything
@@ -285,9 +288,8 @@ approximation of intent, not a proof.
   no external URLs beyond the two XML namespace declarations.
 - `MarkdownString.isTrusted` is left false, so no `command:` link can be
   embedded in a hover.
-- `capabilities.untrustedWorkspaces` is `limited`, and `mathViewer.macros` is a
-  restricted configuration. A repository can supply workspace settings, so
-  macros from an untrusted workspace are ignored.
+- `capabilities.untrustedWorkspaces` is `supported`. No setting takes TeX or
+  code: the settings are switches, a scope name and three numeric limits.
 - One runtime dependency. No dependency on another extension.
 
 ## Build
