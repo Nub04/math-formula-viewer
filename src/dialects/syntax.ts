@@ -722,7 +722,8 @@ const julia: SyntaxSpec = {
   directiveLeads: ['@'],
   // Julia's log(b, x) takes the base first; length(x) counts elements.
   // `maximum(f, xs)` is the largest f(x), not the max of f and xs.
-  conventions: { 'log/2': 'base-first', 'length/1': 'generic', 'maximum/2': 'refuse', 'minimum/2': 'refuse' }
+  // `div(a, b)` truncates toward zero, as `÷` does.
+  conventions: { 'log/2': 'base-first', 'length/1': 'generic', 'maximum/2': 'refuse', 'minimum/2': 'refuse', 'div/2': 'truncdiv' }
 };
 
 /** MATLAB and Octave share a table: Octave's extras are spellings MATLAB never uses. */

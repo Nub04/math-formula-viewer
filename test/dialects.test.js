@@ -1207,6 +1207,10 @@ line('python gamma of two arguments by name', 'python', 'y = gamma(a, x)', 'y = 
 line('python gamma of one argument is still Gamma', 'python', 'y = gamma(x)', 'y = \\Gamma\\left(x\\right)');
 line('python a user phi is still phi', 'python', 'y = phi(x)', 'y = \\phi\\left(x\\right)');
 
+console.log('julia div');
+// Julia's div truncates toward zero, as ÷ does.
+line('julia div truncates', 'julia', 'y = div(a, b)', R`y = \operatorname{trunc}\left(\frac{a}{b}\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
