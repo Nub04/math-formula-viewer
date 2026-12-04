@@ -754,6 +754,14 @@ line('c INFINITY is the math.h macro', 'c', 'double res = x / INFINITY;', '\\mat
 line('python a lower-case infinity is a name', 'python', 'res = x / infinity', '\\mathit{res} = \\frac{x}{\\mathit{infinity}}');
 line('julia a variable e beside cis', 'julia', 'z = e * cis(t)', 'z = e \\cdot \\exp\\left(i t\\right)');
 line('python a variable i beside complex', 'python', 'z = i + complex(a, b)', 'z = i + \\left(a + \\sqrt{-1}\\,b\\right)');
+// The statements of one line are drawn side by side, so the rule holds
+// across them too.
+eq('python digit suffix and underscore in two statements', lineFormulas('python', 'a = x0 * 2; b = x_0 * 3', DEFAULT_LIMITS).join(' | '), 'a = \\mathit{x0} \\cdot 2 | b = \\mathit{x\\_0} \\cdot 3');
+eq('python the same name in two statements', lineFormulas('python', 'a = x0 * 2; b = x0 * 3', DEFAULT_LIMITS).join(' | '), 'a = x_{0} \\cdot 2 | b = x_{0} \\cdot 3');
+silent('zig a drawn variable n beside a wrapping width', 'zig', 'const n = a * 2; const w = a +% b;');
+eq('python a variable e beside the constant in two statements', lineFormulas('python', 'e = a * 2; y = math.e ** 2 + b', DEFAULT_LIMITS).join(' | '), 'e = a \\cdot 2 | y = \\exp\\left(2\\right) + b');
+// A statement that is not drawn shows no name: `n = 5` is not on the image.
+eq('zig an undrawn n beside a wrapping width', lineFormulas('zig', 'const n = 5; const w = a +% b;', DEFAULT_LIMITS).join(' | '), 'w = \\left(a + b\\right) \\bmod 2^{n}');
 // The same name, or the same constant spelled two ways, is one thing.
 line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');
 line('python different names stay styled', 'python', 'y = x0 + x1', 'y = x_{0} + x_{1}');

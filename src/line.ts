@@ -278,23 +278,43 @@ function clashes(drawn: Array<[string, string]>): Set<string> | undefined {
  * them apart (a variable `e` beside the constant e), nothing is drawn.
  */
 export function statementLatex(statement: Statement, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
+  return statementDrawing(statement, dialect, limits)?.tex;
+}
+
+/** A statement's LaTeX and every source it drew, as {@link statementLatex} draws it. */
+function statementDrawing(statement: Statement, dialect: Dialect, limits: Limits, seed?: ReadonlySet<string>): Drawing | undefined {
   try {
-    return apart(dialectForStatement(statement, dialect, limits), (d) => render(statement, d, limits));
+    return apartDrawing(dialectForStatement(statement, dialect, limits), (d) => render(statement, d, limits), seed);
   } catch {
     return undefined;
   }
 }
 
+/** What was drawn: the LaTeX and the `[key, tex]` of every name, element and constant in it. */
+interface Drawing {
+  tex: string;
+  drawn: Array<[string, string]>;
+}
+
 /** Draw with `draw`, telling apart any two different sources drawn alike (see {@link statementLatex}). */
 function apart(dialect: Dialect, draw: (d: Dialect) => string | undefined): string | undefined {
+  return apartDrawing(dialect, draw)?.tex;
+}
+
+/**
+ * {@link apart}, keeping what was drawn. Keys in `seed` are spelled out as
+ * written from the start: those another statement on the line drew alike.
+ */
+function apartDrawing(dialect: Dialect, draw: (d: Dialect) => string | undefined, seed?: ReadonlySet<string>): Drawing | undefined {
   const drawn: Array<[string, string]> = [];
-  const first = draw({ ...dialect, drawn });
+  const first = draw(seed ? { ...dialect, drawn, literal: seed } : { ...dialect, drawn });
   if (first === undefined) return undefined;
-  const literal = clashes(drawn);
-  if (!literal) return first;
+  const clash = clashes(drawn);
+  if (!clash) return { tex: first, drawn };
+  const literal = new Set([...(seed ?? []), ...clash]);
   const again: Array<[string, string]> = [];
   const second = draw({ ...dialect, drawn: again, literal });
-  return second === undefined || clashes(again) ? undefined : second;
+  return second === undefined || clashes(again) ? undefined : { tex: second, drawn: again };
 }
 
 function render(statement: Statement, dialect: Dialect, limits: Limits): string | undefined {
@@ -393,11 +413,19 @@ export function codeOf(line: string, dialect: Dialect): string | undefined {
 
 /** Every formula in a piece of code that holds no comment, in order. */
 export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
-  const out: string[] = [];
-  for (const statement of lineStatements(code, dialect, limits)) {
-    const latex = statementLatex(statement, dialect, limits);
-    if (latex) out.push(latex);
+  const statements = lineStatements(code, dialect, limits);
+  let drawings = statements.map((s) => statementDrawing(s, dialect, limits));
+  // The formulas of one line are shown side by side, so two different
+  // sources must not look alike across statements either (`n = a \cdot 2`
+  // beside a wrapping width n). Every statement is drawn again with those
+  // sources spelled out; if that does not tell them apart, nothing is drawn.
+  const across = clashes(drawings.flatMap((d) => d?.drawn ?? []));
+  if (across) {
+    drawings = statements.map((s) => statementDrawing(s, dialect, limits, across));
+    if (clashes(drawings.flatMap((d) => d?.drawn ?? []))) return [];
   }
+  const out: string[] = [];
+  for (const d of drawings) if (d && d.tex) out.push(d.tex);
   return out;
 }
 
