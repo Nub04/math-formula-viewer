@@ -44,6 +44,8 @@ function splitCommas(text: string): string[] {
  * MATLAB's or Fortran's `y(k)` is `y_k`); a field keeps its object.
  */
 export function labelLatex(target: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): { tex: string; fn?: boolean } | undefined {
+  // A letter with no glyph here (`café`, `µ`) would be cut or boxed.
+  if (!isDrawableName(target)) return undefined;
   let node: Node;
   try {
     node = Parser.parse(target, dialect, limits);

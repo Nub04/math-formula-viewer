@@ -246,6 +246,13 @@ silent('python name cut by a letter outside ASCII renders nothing', 'python', 'c
 silent('python micro sign name renders nothing', 'python', 'µ = m / n');
 silent('c sharp s name renders nothing', 'c', 'ß = a + b;');
 silent('csharp Cyrillic name renders nothing', 'csharp', 'var Ж = a / b;');
+// An update's label is the same: `µ += m / n` was drawn with a box for µ,
+// and `café += a * b` as caf += ab.
+silent('python micro sign update renders nothing', 'python', 'µ += m / n');
+silent('python update cut by a letter outside ASCII renders nothing', 'python', 'café += a * b');
+silent('cpp micro sign update renders nothing', 'cpp', 'µ += m / n;');
+silent('python indexed update with a letter outside ASCII renders nothing', 'python', 'µ[i] += m / n');
+line('python Greek update is drawn', 'python', 'λ += c / f', '\\lambda \\mathrel{+}= \\frac{c}{f}');
 // A Roman numeral or a circled letter has case but is not a letter, and a
 // letterlike symbol (ℏ, ℓ, ℝ) is a letter without case: none is read as a
 // name, so the line renders nothing rather than a value without its label.
