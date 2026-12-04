@@ -1011,6 +1011,8 @@ const glsl: SyntaxSpec = {
 /** HLSL: `*` on vectors and matrices is component-wise; `mul` is the matrix product. */
 const hlsl: SyntaxSpec = {
   id: 'hlsl',
+  // `%` is defined only where both sides are positive or both negative.
+  negativeRemUndefined: true,
   macroCalls: true,
   narrowsImplicitly: true,
   terminated: true,

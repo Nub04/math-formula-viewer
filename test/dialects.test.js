@@ -1367,7 +1367,7 @@ silent('hpppl MOD beside a product', 'hpppl', 'Y := A*B MOD N;');
 silent('glsl remainder of a negative literal', 'glsl', 'int r = -7 % 3;');
 silent('glsl remainder by a negative literal', 'glsl', 'int r = a % -3;');
 line('glsl remainder of a name', 'glsl', 'int r = a % 3;', R`r = \operatorname{rem}\left(a,\;3\right)`);
-line('hlsl remainder of a negative literal is defined', 'hlsl', 'int r = -7 % 3;', R`r = \operatorname{rem}\left(-7,\;3\right)`);
+silent('hlsl remainder of a negative literal is not defined', 'hlsl', 'int r = -7 % 3;');
 // A conversion to a float of a quotient that may be of integers.
 silent('go float64 of a quotient', 'go', 'y := float64(n / 2)');
 silent('swift Double of a quotient', 'swift', 'let y = Double(n / 2)');
@@ -1653,6 +1653,10 @@ console.log('python bare inf');
 silent('python a bare inf', 'python', 'y = inf - x');
 silent('python a bare nan', 'python', 'y = nan + x');
 line('python math.inf is the constant', 'python', 'y = math.inf - x', R`y = \infty - x`);
+
+console.log('hlsl negative remainder');
+// HLSL defines % only where both sides have one sign.
+silent('hlsl -7 % 3', 'hlsl', 'float y = -7 % 3;');
 
 console.log('');
 if (failures.length) {

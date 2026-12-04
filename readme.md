@@ -912,8 +912,9 @@ are Euclidean, which agrees with `\bmod` and the floor only for a positive
 divisor (Dart `7 % -3` is 1, Python's is -2), so they are drawn only when
 the divisor is written as a positive number or π (`a % 3`,
 `theta.rem_euclid(2.0 * PI)`). In C, C++, CUDA, Go, Swift, GLSL and Metal
-`%` takes integers only (GLSL leaves it undefined for a negative operand, so
-`-7 % 3` is not drawn there), so a division that is its operand is an integer
+`%` takes integers only (GLSL leaves it undefined for a negative operand,
+and HLSL, whose `%` also takes floats, unless both sides have one sign, so
+`-7 % 3` is not drawn in either), so a division that is its operand is an integer
 division: `a / b % c` is `\operatorname{rem}(\operatorname{trunc}(a/b), c)`,
 and a floating-point literal there is not drawn. GLSL, HLSL and WGSL do not say
 how integer division rounds (`unstatedQuotient`): in all three a division of
