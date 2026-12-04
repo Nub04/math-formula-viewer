@@ -183,9 +183,14 @@ const MAX_DEPTH = 100;
  * definition anywhere inside such braces renders nothing either.
  *
  * In Markdown (`globalGroup`, as VS Code runs KaTeX) every definition is global.
+ *
+ * Under a conditional it is not known whether a definition runs: its name
+ * renders nothing anywhere.
  */
 class Scopes implements Defs {
   cur: MacroTable;
+  /** Conditionals open (`\ifx ... \fi`): which branch runs is not known. */
+  cond = 0;
   private readonly kinds: number[] = [];
   private readonly owns: boolean[] = [];
   private args = 0;
@@ -221,6 +226,10 @@ class Scopes implements Defs {
 
   set(name: string, macro: Macro | null, global: boolean): void {
     const depth = this.kinds.length;
+    if (this.cond > 0) {
+      this.setGlobal(name, null);
+      return;
+    }
     if (global || this.globalGroup || depth === 0) {
       this.setGlobal(name, this.args > 0 ? null : macro);
       return;
@@ -347,6 +356,59 @@ function globalBefore(s: string, i: number): boolean {
   let back = at - 1;
   while (back >= 0 && s.charCodeAt(back) === 92) back--;
   return (at - back) % 2 === 1;
+}
+
+/**
+ * True when the control word `word`, ending at `end`, opens a TeX
+ * conditional: it starts with `if`, is not `\iff`, and is not followed by a
+ * brace (`\ifthenelse{...}` and etoolbox's `\ifdef{...}` are macros with
+ * arguments, closed by no `\fi`).
+ */
+function isConditional(s: string, word: string, end: number): boolean {
+  return word.startsWith('if') && word !== 'iff' && s.charCodeAt(skipSpaces(s, end, false)) !== 123;
+}
+
+/** After `\newif` ending at `end`: the index past the name it declares (which is no conditional). */
+function afterNewif(s: string, end: number): number {
+  const at = skipTokenSpaces(s, end);
+  return s.charCodeAt(at) === 92 ? controlEnd(s, at) : end;
+}
+
+/**
+ * Skip the false branch of `\iffalse`, from `from` (just after it): the
+ * index past its matching `\fi`, or past a matching `\else` (`orElse`), or
+ * the text length when it is not closed (TeX then skips to the end).
+ * Nested conditionals are counted, as TeX counts them in skipped text.
+ */
+function skipFalse(s: string, from: number): { end: number; orElse: boolean } {
+  let depth = 0;
+  for (let i = from; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 37) {
+      i = lineEnd(s, i);
+      continue;
+    }
+    if (c !== 92) continue;
+    if (!isLetter(s.charCodeAt(i + 1))) {
+      i++;
+      continue;
+    }
+    const end = wordEnd(s, i + 1);
+    const word = s.slice(i + 1, end);
+    if (word === 'fi') {
+      if (depth === 0) return { end, orElse: false };
+      depth--;
+    } else if (word === 'else' && depth === 0) {
+      return { end, orElse: true };
+    } else if (word === 'newif') {
+      i = afterNewif(s, end) - 1;
+      continue;
+    } else if (isConditional(s, word, end)) {
+      depth++;
+    }
+    i = end - 1;
+  }
+  return { end: s.length, orElse: false };
 }
 
 /** Remove `%` comments (to end of line) from LaTeX text; `\%` is kept. */
@@ -578,9 +640,14 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
   // Groups open inside the formula. A definition in one is local to it,
   // which one pass of expansion cannot follow: its name renders nothing.
   let depth = 0;
+  // After a conditional, whether a definition runs is not known.
+  let conditional = false;
   const defs: Defs = {
     get: (name) => scopes.get(name),
-    set: (name, macro, global) => scopes.set(name, depth > 0 && !global ? null : macro, global)
+    set: (name, macro, global) => {
+      if (conditional) scopes.set(name, null, true);
+      else scopes.set(name, depth > 0 && !global ? null : macro, global);
+    }
   };
   for (let i = 0; i < tex.length; i++) {
     const c = tex.charCodeAt(i);
@@ -595,6 +662,7 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
     const word = tex.slice(i + 1, end);
     if (word === 'begin' || word === 'left' || word === 'begingroup' || word === 'bgroup') depth++;
     else if (word === 'end' || word === 'right' || word === 'endgroup' || word === 'egroup') depth--;
+    else if (isConditional(tex, word, end)) conditional = dead = true;
     if (DEFINERS.has(word)) {
       const after = readDefinition(tex, word, end, defs, globalBefore(tex, i), latex);
       if (after < 0) {
@@ -919,6 +987,27 @@ function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void 
         continue;
       }
       if (env !== 'document' && !scopes.push(ENV)) return;
+      continue;
+    }
+    if (word === 'iffalse') {
+      const skip = skipFalse(s, end);
+      // The \else branch runs; it is still a conditional until its \fi.
+      if (skip.orElse) scopes.cond++;
+      i = skip.end;
+      continue;
+    }
+    if (word === 'fi') {
+      if (scopes.cond > 0) scopes.cond--;
+      i = end;
+      continue;
+    }
+    if (word === 'newif') {
+      i = afterNewif(s, end);
+      continue;
+    }
+    if (isConditional(s, word, end)) {
+      scopes.cond++;
+      i = end;
       continue;
     }
     if (word === 'begingroup' || word === 'bgroup') {

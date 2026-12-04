@@ -135,6 +135,26 @@ test('a definition inside braces in math is local to them', () => {
   assert.deepEqual(all('markdown', '${\\gdef\\vec{\\mathbf}}$ then $\\vec v$').slice(-1), ['\\mathbf v']);
 });
 
+test('latex: \\iffalse ... \\fi is skipped, and a definition under any other conditional renders nothing', () => {
+  assert.deepEqual(all('latex', '\\iffalse\n\\renewcommand{\\vec}[1]{\\mathbf{#1}}\n\\fi\n\n$\\vec v$'), ['\\vec v']);
+  assert.deepEqual(all('latex', '\\iffalse $a$ \\fi $b$'), ['b']);
+  assert.deepEqual(all('latex', '\\iffalse \\ifx\\a\\b \\renewcommand\\vec{\\mathbf} \\fi $x$ \\fi $\\vec v$'), ['\\vec v']);
+  // Unclosed: the rest of the document is skipped, as TeX does.
+  assert.deepEqual(all('latex', '\\iffalse $a$\n\n$b$'), []);
+  // Which branch runs is not known here: the name renders nothing.
+  assert.deepEqual(all('latex', '\\ifdefined\\vec \\renewcommand\\vec{\\mathbf}\\fi\n$\\vec v$ $w$'), ['w']);
+  assert.deepEqual(all('latex', '\\iffalse \\def\\q{1} \\else \\def\\q{2} \\fi $\\q$ $w$'), ['w']);
+  // After \fi definitions hold again.
+  assert.deepEqual(all('latex', '\\ifx\\a\\b\\fi \\def\\q{1} $\\q$'), ['1']);
+  // Not conditionals: \iff, a macro with braced arguments, the name after \newif.
+  assert.deepEqual(all('latex', '$p \\iff q$ \\def\\q{1} $\\q$'), ['p \\iff q', '1']);
+  assert.deepEqual(all('latex', '\\ifdef{\\x}{a}{b} \\def\\q{1} $\\q$'), ['1']);
+  assert.deepEqual(all('latex', '\\newif\\ifdraft \\def\\q{1} $\\q$'), ['1']);
+  // In math too.
+  assert.deepEqual(all('latex', '$\\iffalse \\gdef\\vec{\\mathbf} \\fi$ $\\vec v$ $w$'), ['w']);
+  assert.deepEqual(all('markdown', '$\\iffalse \\def\\vec{\\mathbf} \\fi$ $\\vec v$ $w$'), ['w']);
+});
+
 test('latex: \\let, \\edef and unknown definers make their name unrenderable', () => {
   assert.deepEqual(all('latex', '\\let\\vect\\mathbf\n$\\vect{v}$ $w$'), ['w']);
   assert.deepEqual(all('latex', '$\\let\\foo\\bar x$ $\\edef\\foo{abc} x$ $y$'), ['y']);
