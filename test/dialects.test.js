@@ -604,6 +604,12 @@ silent('cpp a block is still a block', 'cpp', 'if (x) { y = a * b; }');
 // In JavaScript `{a, b}` is an object.
 silent('javascript a braced argument is an object', 'javascript', 'const m = Math.max({a, b});');
 
+// ------------------------------------------------- generic type arguments
+console.log('type arguments between a method and its call');
+// Rust's turbofish, `v.sum::<f64>()`: the method is still called.
+line('rust turbofish on a method', 'rust', 'let t = v.sum::<f64>() * 2.0;', 't = \\left(\\textstyle\\sum v\\right) \\cdot 2.0');
+line('rust turbofish on a method of a call', 'rust', 'let t = a.abs().max::<f64>(b);', 't = \\max\\left(\\left|a\\right|,\\;b\\right)');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one

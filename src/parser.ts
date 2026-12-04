@@ -395,6 +395,15 @@ export class Parser {
         this.i += 3;
         continue;
       }
+      // A member whose type arguments came between it and its call
+      // (`a.abs().max::<f64>(b)`): the call is the member's.
+      if (this.at('(') && node.t === 'method' && node.paren === false && node.args.length === 0) {
+        this.next();
+        const { args, named } = this.argList(')');
+        this.budget();
+        node = { t: 'method', name: node.name, recv: node.recv, args, named, paren: true };
+        continue;
+      }
       if (this.at('(')) {
         this.next();
         // C++'s initializer list as the only argument: `std::max({a, b, c})`.
