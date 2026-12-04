@@ -60,6 +60,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   implicitIntegers: 'b',
   unsignedTypes: 'l',
   unclearNames: 'l',
+  negativeRemUndefined: 'b',
   integerPowers: 'b',
   roundedIntTypes: 'l',
   integerLiterals: 'b',

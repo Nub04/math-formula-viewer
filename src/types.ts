@@ -472,6 +472,11 @@ export interface SyntaxSpec {
    */
   unclearNames?: string[];
   /**
+   * `%` with a negative operand is undefined (GLSL): a remainder of a value
+   * written negative (`-7 % 3`) is not drawn.
+   */
+  negativeRemUndefined?: boolean;
+  /**
    * A braced list as a call's only argument is an initializer list of its
    * arguments (C++ `std::max({a, b, c})`), not an object or a block.
    */

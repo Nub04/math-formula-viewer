@@ -953,6 +953,8 @@ const lua: SyntaxSpec = {
 const glsl: SyntaxSpec = {
   id: 'glsl',
   terminated: true,
+  // GLSL leaves `%` undefined when an operand is negative.
+  negativeRemUndefined: true,
   unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,

@@ -683,6 +683,14 @@ function isScalarValue(node: Node, dialect: Dialect): boolean {
   }
 }
 
+/** True for a value written with a leading minus: `-7`, `-(a + b)`. */
+function isWrittenNegative(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isWrittenNegative(node.inner, dialect);
+  if (node.t === 'unary') return dialect.prefix[node.op]?.sem === 'neg';
+  if (node.t === 'num') return node.v.startsWith('-');
+  return false;
+}
+
 /** True for a name an implicit type makes an integer: one beginning with I to N. */
 function isImplicitInteger(node: Node, dialect: Dialect): boolean {
   if (node.t !== 'name' || constantLatex(node.v, dialect) !== undefined) return false;
@@ -1254,6 +1262,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
 
     case 'binary': {
       let spec = infixSpec(node.op, dialect);
+      if ((spec?.sem === 'irem' || spec?.sem === 'rem') && dialect.negativeRemUndefined && (isWrittenNegative(node.l, dialect) || isWrittenNegative(node.r, dialect))) {
+        throw syntaxError('a remainder of a negative value, which the language leaves undefined');
+      }
       // The operands of an integer-only remainder are integers.
       if (spec?.sem === 'irem') node = { t: 'binary', op: node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
       // A cast's type operand must be a type: Swift's `7 as Double / 2` casts
