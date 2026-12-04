@@ -97,8 +97,7 @@ const N: Record<string, Notation> = {
   abs: { at: { 1: fn('\\left|#1\\right|') }, property: true },
   /** Rust's `a.abs_diff(b)`. */
   absdiff: { at: { 2: fn('\\left|#1-#<2>\\right|') } },
-  // Fortran's two-argument SIGN(a, b) is |a| with the sign of b.
-  sign: { at: { 1: op1('\\operatorname{sgn}'), 2: fn('\\operatorname{sgn}\\left(#2\\right)\\left|#1\\right|') } },
+  sign: { at: { 1: op1('\\operatorname{sgn}') } },
   copysign: { at: { 2: fn('\\operatorname{sgn}\\left(#2\\right)\\left|#1\\right|') } },
   floor: { at: { 1: fn('\\left\\lfloor #1 \\right\\rfloor') } },
   ceil: { at: { 1: fn('\\left\\lceil #1 \\right\\rceil') } },
@@ -242,6 +241,7 @@ N.atan = { at: { 1: op1('\\arctan'), 2: ATAN2 } };
 Object.assign(ALIASES, {
   squareroot: 'sqrt',
   clamp01: 'saturate',
+  nint: 'round',
   scalbn: 'ldexp',
   scalbln: 'ldexp',
   scalb: 'ldexp',

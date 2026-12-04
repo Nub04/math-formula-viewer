@@ -28,6 +28,9 @@ const Module = require('module');
 const path = require('path');
 
 const production = process.argv.includes('--production');
+// For measurement only: `--inline-dialects` compiles every language's syntax
+// into dist/engine.js instead of dist/dialects/*.json (see the readme).
+const inlineDialects = process.argv.includes('--inline-dialects');
 
 /** @type {import('esbuild').BuildOptions} */
 const common = {
@@ -124,7 +127,7 @@ function reportAll() {
   report(extensionConfig.outfile);
   report(engineConfig.outfile);
   report(rendererConfig.outfile);
-  if (production) {
+  if (production && !inlineDialects) {
     const dir = path.join(__dirname, 'dist', 'dialects');
     const files = fs.readdirSync(dir);
     const bytes = files.reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
@@ -140,7 +143,11 @@ async function main() {
       DIALECT_MANIFEST: JSON.stringify(manifest)
     };
     await esbuild.build({ ...extensionConfig, define });
-    await esbuild.build({ ...engineConfig, define });
+    await esbuild.build({
+      ...engineConfig,
+      define: inlineDialects ? { ...define, 'process.env.MFV_DIALECTS': '"inline"' } : define
+    });
+    if (inlineDialects) fs.rmSync(path.join(__dirname, 'dist', 'dialects'), { recursive: true, force: true });
     await esbuild.build(rendererConfig);
     reportAll();
     return;

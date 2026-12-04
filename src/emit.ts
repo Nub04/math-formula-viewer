@@ -387,7 +387,7 @@ function vocabularyArgs(args: Node[], named: NamedArg[] | undefined): Node[] | u
 /** Leading arguments that are type names (Zig `std.math.pow(f64, x, 2)`, `@mulAdd(f64, a, b, c)`). */
 function dropTypeArgs(args: Node[], dialect: Dialect): Node[] {
   let i = 0;
-  while (i < args.length - 1 && args[i].t === 'name' && castOf((args[i] as { v: string }).v, dialect) && dialect.id === 'zig') i++;
+  while (dialect.typeArgsFirst && i < args.length - 1 && args[i].t === 'name' && castOf((args[i] as { v: string }).v, dialect)) i++;
   return i ? args.slice(i) : args;
 }
 
@@ -474,7 +474,9 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
 
   // Where parentheses also index (MATLAB, Fortran), `x(k)` and `f(i - 1)`
   // with integer-like arguments are array elements: `x_k`.
-  if (dialect.indexParens && path.length === 0 && !named?.length && args.length > 0 && args.every(isIndexLike)) {
+  // Only a one-letter array name (`x(k)`, `h1(i)`): `window(n)`, `fib(k)`
+  // and `sinc(n)` stay function calls.
+  if (dialect.indexParens && path.length === 0 && /^[A-Za-z][0-9]*$/.test(name) && !named?.length && args.length > 0 && args.every(isIndexLike)) {
     return emitNode({ t: 'index', target: { t: 'name', v: name }, args }, dialect);
   }
 
@@ -866,9 +868,10 @@ function isPlainApplication(node: Node, dialect: Dialect): boolean {
   const { path, last } = splitPath(node.name, dialect);
   if (path.length === 0) return !last.startsWith('@');
   if (dialect.dotIsValue && lastSeparator(node.name, dialect) === '.') return false;
-  // An unknown function reached through a module path (`crate::isosig::f`)
-  // is program structure; `np.foo(x)` and `scipy.special.f(x)` stay drawn.
-  if (lastSeparator(node.name, dialect) === '::') return false;
+  // An unknown function reached through the crate's own module path
+  // (`crate::isosig::f`, `self::util::f`) is program structure; a library
+  // path (`std::expint(x)`, `scipy.special.f(x)`) stays drawn.
+  if (['crate', 'self', 'super'].includes(path[0])) return false;
   return path.every((seg) => /^[a-z][a-z0-9_]*$/.test(seg)) && /^[a-z]/.test(last) && squash(last) !== 'new';
 }
 

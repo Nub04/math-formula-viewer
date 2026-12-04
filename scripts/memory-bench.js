@@ -9,7 +9,9 @@
 //   nice -n 19 node scripts/memory-bench.js [--runs 11] [--json out.json]
 //
 // It reports
-//   - the size of dist/extension.js (raw and gzip) and of dist/dialects/;
+//   - the size of dist/extension.js (raw and gzip), of dist/engine.js (the
+//     parser, emitter and vocabulary, required on the first formula) and of
+//     dist/dialects/;
 //   - heap used after forced GC, as a delta from a baseline taken in the same
 //     fresh `node --expose-gc` process, median over --runs processes:
 //       act   after require('extension.js') + activate() with a stub vscode
@@ -50,7 +52,25 @@ const LINES = {
   hpppl: 'Y:=SQRT(A*A+B*B);',
   'hp-ppl': 'Y:=SQRT(A*A+B*B);',
   hpprime: 'Y:=SQRT(A*A+B*B);',
-  hpprgm: 'Y:=SQRT(A*A+B*B);'
+  hpprgm: 'Y:=SQRT(A*A+B*B);',
+  go: 'y := math.Sqrt(a*a + b*b)',
+  kotlin: 'val y = sqrt(a * a + b * b)',
+  swift: 'let y = sqrt(a * a + b * b)',
+  scala: 'val y = math.sqrt(a * a + b * b)',
+  dart: 'final y = sqrt(a * a + b * b);',
+  zig: 'const y = @sqrt(a * a + b * b);',
+  julia: 'y = sqrt(a^2 + b^2)',
+  matlab: 'y = sqrt(a.^2 + b.^2);',
+  octave: 'y = sqrt(a.^2 + b.^2);',
+  r: 'y <- sqrt(a^2 + b^2)',
+  FortranFreeForm: 'y = sqrt(a**2 + b**2)',
+  fortran: 'y = sqrt(a**2 + b**2)',
+  fortran90: 'y = sqrt(a**2 + b**2)',
+  'fortran-modern': 'y = sqrt(a**2 + b**2)',
+  FortranFixedForm: '      Y = SQRT(A**2 + B**2)',
+  'fortran_fixed-form': '      Y = SQRT(A**2 + B**2)',
+  lua: 'local y = math.sqrt(a * a + b * b)',
+  wgsl: 'let y = sqrt(a * a + b * b);'
 };
 function lineFor(languageId) {
   const text = Object.prototype.hasOwnProperty.call(LINES, languageId) ? LINES[languageId] : C_LINE;
@@ -87,6 +107,8 @@ function main() {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mfv-bench-'));
   try {
     fs.copyFileSync(extFile, path.join(work, 'extension.js'));
+    const engineFile = path.join(dist, 'engine.js');
+    if (fs.existsSync(engineFile)) fs.copyFileSync(engineFile, path.join(work, 'engine.js'));
     const dialectDir = path.join(dist, 'dialects');
     const dialectFiles = fs.existsSync(dialectDir) ? fs.readdirSync(dialectDir) : [];
     if (dialectFiles.length) fs.cpSync(dialectDir, path.join(work, 'dialects'), { recursive: true });
@@ -97,6 +119,7 @@ function main() {
     fs.writeFileSync(path.join(work, 'warm.js'), 'module.exports = 1;\n');
 
     const bundle = fs.readFileSync(extFile);
+    const engine = fs.existsSync(engineFile) ? fs.readFileSync(engineFile) : Buffer.alloc(0);
     const dialectBytes = dialectFiles.reduce((n, f) => n + fs.statSync(path.join(dialectDir, f)).size, 0);
 
     const samples = [];
@@ -122,6 +145,8 @@ function main() {
       runs,
       bundleBytes: bundle.length,
       bundleGzipBytes: zlib.gzipSync(bundle, { level: 9 }).length,
+      engineBytes: engine.length,
+      engineGzipBytes: engine.length ? zlib.gzipSync(engine, { level: 9 }).length : 0,
       dialectFiles: dialectFiles.length,
       dialectBytes,
       registrations: first.registrations,
@@ -138,6 +163,7 @@ function main() {
     const kb = (s) => `${(s.median / 1024).toFixed(1)} KB [${(s.min / 1024).toFixed(1)}..${(s.max / 1024).toFixed(1)}]`;
     console.log(`node ${result.node}, ${runs} runs, heap after forced GC, median [min..max], stub renderer`);
     console.log(`  bundle dist/extension.js   ${result.bundleBytes} B (gzip ${result.bundleGzipBytes} B)`);
+    if (result.engineBytes) console.log(`  dist/engine.js (first use) ${result.engineBytes} B (gzip ${result.engineGzipBytes} B)`);
     console.log(
       `  dist/dialects/             ${result.dialectFiles ? `${result.dialectFiles} files, ${result.dialectBytes} B, read on first use` : 'none'}`
     );

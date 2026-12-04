@@ -112,23 +112,36 @@ function hasFloatLiteral(node: Node): boolean {
   return kids.some(hasFloatLiteral);
 }
 
+/** True for an integer literal: `2`, `10`. */
+const isIntLiteral = (node: Node): boolean => node.t === 'num' && /^[0-9]+$/.test(node.v);
+
 /**
- * In a statement that declares an integer (`int half = n / 2 * 2;`), a
- * division whose operands hold no floating-point value divides integers:
- * it truncates. Rewritten so the emitter draws it so.
+ * In a statement that declares an integer (`int half = n / 2 * 2;`), the
+ * types of the operands decide what `/` means, and they are not on the
+ * line. A division by or of an integer literal with no floating-point value
+ * beside it is read as integer division, which truncates, and rewritten so
+ * the emitter draws it so. Any other division (`x / dx`) could be either:
+ * `undefined`, and the statement is not drawn.
  */
-function integerDivision(node: Node, dialect: Dialect): Node {
+function integerDivision(node: Node, dialect: Dialect): Node | undefined {
   switch (node.t) {
     case 'binary': {
       const l = integerDivision(node.l, dialect);
       const r = integerDivision(node.r, dialect);
-      const isDiv = dialect.infix[node.op]?.sem === 'div';
-      return { t: 'binary', op: isDiv && !hasFloatLiteral(node.l) && !hasFloatLiteral(node.r) ? TRUNCDIV_OP : node.op, l, r };
+      if (!l || !r) return undefined;
+      if (dialect.infix[node.op]?.sem !== 'div') return { t: 'binary', op: node.op, l, r };
+      if (hasFloatLiteral(node.l) || hasFloatLiteral(node.r)) return { t: 'binary', op: node.op, l, r };
+      if (!isIntLiteral(node.l) && !isIntLiteral(node.r)) return undefined;
+      return { t: 'binary', op: TRUNCDIV_OP, l, r };
     }
-    case 'group':
-      return { t: 'group', inner: integerDivision(node.inner, dialect) };
-    case 'unary':
-      return { t: 'unary', op: node.op, arg: integerDivision(node.arg, dialect) };
+    case 'group': {
+      const inner = integerDivision(node.inner, dialect);
+      return inner && { t: 'group', inner };
+    }
+    case 'unary': {
+      const arg = integerDivision(node.arg, dialect);
+      return arg && { t: 'unary', op: node.op, arg };
+    }
     default:
       return node;
   }
@@ -207,7 +220,11 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
         const v = values[0];
         if (v.t !== 'call' || resolveName(v.name, v.args.length, 'free', dialect)) return undefined;
       }
-      if (statement.declaredInt) values = values.map((v) => integerDivision(v, dialect));
+      if (statement.declaredInt) {
+        const rewritten = values.map((v) => integerDivision(v, dialect));
+        if (rewritten.some((v) => !v)) return undefined;
+        values = rewritten as Node[];
+      }
       // A label with a letter that has no glyph here is left off, rather
       // than drawn cut short (`caf` for `café`): the value alone is drawn.
       if (targets.length === 1 && !isDrawableName(targets[0])) {

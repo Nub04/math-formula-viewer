@@ -87,7 +87,10 @@ const CASES: Array<[string, string, Expect]> = [
   ['rust', 'let y = v.sum()[0];', 'math'],
   ['hpppl', 'Y:=SUM(A)[1]*PRODUCT(A)[2];', 'math'],
   // a fraction or a power beside a modulo needs no group
-  ['c', 'int r = a / b % c + a % pow(b, 2) + a * b % c;', 'math'],
+  // (No `int` on the C line: with it, `a / b` could be integer or real
+  // division depending on types the line does not show, so it is silent.)
+  ['c', 'r = a / b % c + a % pow(b, 2) + a * b % c;', 'math'],
+  ['c', 'int r = a / b % c;', 'noise'],
   ['python', 'r = a // b % c + a % b**2 - (a % b) * c', 'math'],
   ['hpppl', 'R:=A MOD B^2;', 'math']
 ];

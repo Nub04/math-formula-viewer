@@ -371,6 +371,33 @@ eq('hpppl PRODUCT indexed', render('hpppl', 'PRODUCT(A)[1]'), '\\left(\\textstyl
 eq('python transpose of a sum', render('python', 'np.transpose(sum(x))'), '\\left(\\textstyle\\sum x\\right)^{\\mathsf{T}}');
 eq('python negated sum indexed', render('python', '(-sum(x))[0]'), '\\left(-\\textstyle\\sum x\\right)_{0}');
 
+// ------------------------------------------------- names that must not be read as more than they say
+console.log('a name is never given a meaning it does not have');
+// length(x) counts elements in R, MATLAB and Julia; in GLSL it is the norm.
+line('r length counts', 'r', 'n <- length(x)', 'n = \\operatorname{length}\\left(x\\right)');
+line('matlab length counts', 'matlab', 'n = length(x);', 'n = \\operatorname{length}\\left(x\\right)');
+line('julia length counts', 'julia', 'n = length(x)', 'n = \\operatorname{length}\\left(x\\right)');
+line('glsl length is the norm', 'glsl', 'float l = length(v);', 'l = \\left\\|v\\right\\|');
+// rnorm draws random normals in R; it is not a reciprocal norm.
+line('r rnorm is not 1/norm', 'r', 'x <- rnorm(100)', 'x = \\operatorname{rnorm}\\left(100\\right)');
+line('cuda rnorm3df is the reciprocal norm', 'cuda-cpp', 'float r = rnorm3df(a, b, c);', 'r = \\frac{1}{\\sqrt{a^{2}+b^{2}+c^{2}}}');
+// glm's distance2 is the squared distance, not a two-dimensional one.
+line('c distance2 stays a call', 'c', 'double d = distance2(a, b);', 'd = \\operatorname{distance2}\\left(a,\\;b\\right)');
+// Fortran: NINT rounds, SIGN(a, b) copies a sign, REAL(z) depends on z.
+line('fortran nint rounds', 'FortranFreeForm', 'i = nint(x)', 'i = \\operatorname{round}\\left(x\\right)');
+line('fortran sign of two', 'FortranFreeForm', 's = sign(a, b)', 's = \\operatorname{sgn}\\left(b\\right)\\left|a\\right|');
+line('fortran real stays a call', 'FortranFreeForm', 'a = real(z) + 1', 'a = \\operatorname{real}\\left(z\\right) + 1');
+line('c sign of two stays a call', 'c', 'double s = sign(a, b);', 's = \\operatorname{sign}\\left(a,\\;b\\right)');
+// Parentheses index only a one-letter array; a named function stays a call.
+line('matlab index and call', 'matlab', 'y = window(n) .* x(k);', 'y = \\operatorname{window}\\left(n\\right) \\odot x_{k}');
+// Integer division is drawn only where the line shows it is one.
+line('c int halving truncates', 'c', 'int half = n / 2 * 2;', '\\mathit{half} = \\operatorname{trunc}\\left(\\frac{n}{2}\\right) \\cdot 2');
+silent('c int of an unknown division', 'c', 'int i = x / dx * k;');
+// Library paths are drawn; the crate's own module paths are not.
+line('cpp library special function', 'cpp', 'double j = std::cyl_bessel_j(nu, x);', 'j = \\operatorname{cyl\\_bessel\\_j}\\left(\\nu,\\;x\\right)');
+silent('rust crate path', 'rust', 'let back = crate::isosig::to_isosig(&mine);');
+silent('rust counter step', 'rust', 'rep.props_checked += 1;');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

@@ -571,6 +571,7 @@ const zig: SyntaxSpec = {
   member: ['.'],
   numSuffix: [],
   identLead: '@',
+  typeArgsFirst: true,
   floatTypes: ZIG_FLOAT,
   intTypes: ['@intFromFloat', 'i8', 'i16', 'i32', 'i64', 'i128', 'u8', 'u16', 'u32', 'u64', 'u128', 'usize', 'isize', 'comptime_int'],
   declWords: ['const', 'var', 'pub', 'comptime'],
@@ -643,8 +644,8 @@ const julia: SyntaxSpec = {
   floatTypes: ['Float64', 'Float32', 'float'],
   declWords: ['const', 'local', 'global'],
   directiveLeads: ['@'],
-  // Julia's log(b, x) takes the base first.
-  conventions: { 'log/2': 'base-first' }
+  // Julia's log(b, x) takes the base first; length(x) counts elements.
+  conventions: { 'log/2': 'base-first', 'length/1': 'generic' }
 };
 
 /** MATLAB and Octave share a table: Octave's extras are spellings MATLAB never uses. */
@@ -694,7 +695,9 @@ const matlab: SyntaxSpec = {
   indexParens: true,
   quotePostfix: true,
   conditionWords: ['if', 'elseif', 'while', 'until'],
-  directiveLeads: ['@']
+  directiveLeads: ['@'],
+  // length(x) counts elements.
+  conventions: { 'length/1': 'generic' }
 };
 
 const r: SyntaxSpec = {
@@ -740,7 +743,7 @@ const r: SyntaxSpec = {
   imagSuffix: ['i'],
   directiveLeads: [],
   // R's t(X) is the transpose and Mod(z) the complex modulus.
-  conventions: { 't/1': 'transpose', 'mod/1': 'abs' }
+  conventions: { 't/1': 'transpose', 'mod/1': 'abs', 'length/1': 'generic' }
 };
 
 const FORTRAN_OPS: Ops = {
@@ -781,11 +784,13 @@ const fortranBase = {
   indexParens: true,
   dottedOps: true,
   caseInsensitive: true,
-  floatTypes: ['real', 'dble', 'dfloat'],
-  intTypes: ['int', 'nint'],
+  floatTypes: ['dble', 'dfloat'],
+  intTypes: ['int'],
   conditionWords: ['if', 'IF', 'elseif', 'ELSEIF'],
-  // Fortran's MOD truncates (sign of the dividend); MODULO is the floored one.
-  conventions: { 'mod/2': 'rem' }
+  // Fortran's MOD truncates (sign of the dividend); MODULO is the floored
+  // one. SIGN(a, b) is |a| with the sign of b. REAL(z) is a conversion or
+  // the real part depending on the type of z, so it is drawn as written.
+  conventions: { 'mod/2': 'rem', 'sign/2': 'copysign', 'real/1': 'generic', 'real/2': 'generic' }
 };
 
 const fortran: SyntaxSpec = {

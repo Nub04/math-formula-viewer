@@ -86,6 +86,9 @@ export function splitPath(name: string, dialect?: Dialect): Split {
  */
 const WORDS_ENDING_IN_SUFFIX_LETTER: ReadonlySet<string> = new Set(['modf', 'frexpf']);
 
+/** Stems whose digit suffix is an argument count: `norm3d`, `rnorm4d`, Metal's `max3`. */
+const DIMENSIONED: ReadonlySet<string> = new Set(['norm', 'rnorm', 'max', 'min']);
+
 /** One way of reading a decorated name: its stem and what the decoration means. */
 interface Candidate {
   stem: string;
@@ -110,9 +113,10 @@ function candidates(last: string): Candidate[] {
     if (stem.length === 0) return;
     const s = squash(stem);
     if (!out.some((c) => c.stem === s)) out.push({ stem: s });
-    // A dimension suffix: `norm3d`, `rnorm4d`, `max3`.
+    // A dimension suffix: `norm3d`, `rnorm4d`, `max3`. Only where the
+    // suffix is known to count arguments: glm's `distance2` is squared.
     const m = /^(.*[a-z])([2-9])d?$/.exec(s);
-    if (m && !out.some((c) => c.stem === m[1] && c.dim === Number(m[2]))) out.push({ stem: m[1], dim: Number(m[2]) });
+    if (m && DIMENSIONED.has(m[1]) && !out.some((c) => c.stem === m[1] && c.dim === Number(m[2]))) out.push({ stem: m[1], dim: Number(m[2]) });
   };
 
   for (const suffix of ['Exact', 'Estimate', 'Checked']) {
@@ -185,13 +189,15 @@ interface Modifier {
 }
 
 const MODIFIERS: Modifier[] = [
-  // Reciprocal: `rsqrt`, `rcbrt`, `rhypot`, `rnorm3d`, `inversesqrt`,
-  // `ReciprocalSqrtEstimate`.
+  // Reciprocal: `rsqrt`, `rcbrt`, `rhypot`, `inversesqrt`,
+  // `ReciprocalSqrtEstimate`; CUDA's `rnorm3d` arrives here as `rhypot`
+  // through its dimension suffix. Not a bare `rnorm`, which in R draws
+  // random normals.
   ...['r', 'inverse', 'reciprocal', 'recip'].map(
     (affix): Modifier => ({
       affix,
       at: 'prefix',
-      bases: new Set(['sqrt', 'cbrt', 'hypot', 'norm']),
+      bases: new Set(['sqrt', 'cbrt', 'hypot']),
       apply: (spec) => wrap(spec, '\\frac{1}{', '}')
     })
   ),
