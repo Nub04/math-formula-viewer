@@ -381,7 +381,9 @@ function docContext(document: vscode.TextDocument): string {
   if (document.uri?.scheme !== 'vscode-notebook-cell') return '';
   try {
     return docs().contextKey(vscode, document);
-  } catch {
+  } catch (err) {
+    // The key is then one no scan matches, so the hover is computed afresh.
+    logFailure('notebook context', JSON.stringify(excerpt(document.uri.toString())), err);
     return '?';
   }
 }
@@ -468,8 +470,9 @@ function unload(specifier: string): void {
   let file: string;
   try {
     file = require.resolve(specifier);
-  } catch {
-    return;
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'MODULE_NOT_FOUND') return;
+    throw err;
   }
   const loaded = require.cache[file];
   delete require.cache[file];
