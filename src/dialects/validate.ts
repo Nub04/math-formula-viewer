@@ -76,6 +76,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   directiveLeads: 'l',
   typeArgsFirst: 'b',
   imagNames: 'l',
+  braceLists: 'b',
   genericCalls: 'b',
   dotIsValue: 'b',
   fixedForm: 'b',

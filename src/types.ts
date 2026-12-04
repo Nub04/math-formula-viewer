@@ -139,6 +139,8 @@ export interface CallNode {
   args: Node[];
   /** Keyword arguments. */
   named?: NamedArg[];
+  /** The arguments were written as one braced list, C++'s `std::max({a, b, c})`. */
+  spread?: boolean;
 }
 
 /** A postfix operator application (`A'`, `x!`). */
@@ -305,6 +307,11 @@ export interface SyntaxSpec {
   typeArgsFirst?: boolean;
   /** Names that are the imaginary unit itself (Julia `im`). */
   imagNames?: string[];
+  /**
+   * A braced list as a call's only argument is an initializer list of its
+   * arguments (C++ `std::max({a, b, c})`), not an object or a block.
+   */
+  braceLists?: boolean;
   /** `name<T>(x)` is a generic call (`static_cast<double>(x)`, `vec3<f32>(...)`). */
   genericCalls?: boolean;
   /** `.` always selects from a value; namespaces are written `::` (C++, Rust). */

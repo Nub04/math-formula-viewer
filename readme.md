@@ -84,6 +84,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   declaration that writes no type and holds integers alone divides them as
   integers: `let r = 7 / 2` is `\operatorname{trunc}(7/2)`, while
   `let r: Double = 7 / 2` and `let r = 7 / 2 * x` stay fractions.
+- `braceLists` (C, C++, CUDA). A braced list that is a call's only argument
+  is an initializer list of its arguments, drawn only into a notation of any
+  arity: `std::max({a, b, c})` is `\max(a, b, c)`. Elsewhere a brace is a
+  block or an object, and the line is not drawn.
 
 ### How a name is read
 

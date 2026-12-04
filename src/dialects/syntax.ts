@@ -76,6 +76,7 @@ const c: SyntaxSpec = {
   id: 'c',
   dotIsValue: true,
   genericCalls: true,
+  braceLists: true,
   languages: ['c', 'cpp', 'cuda', 'cuda-cpp'],
   intQuotient: true,
   ...C_COMMENTS,

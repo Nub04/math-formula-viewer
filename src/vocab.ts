@@ -390,6 +390,11 @@ export function canonical(squashed: string): string | undefined {
   return Object.prototype.hasOwnProperty.call(N, key) ? key : undefined;
 }
 
+/** True for a notation of any number of arguments (`min`, `max`, `gcd`, `hypot`). */
+export function isVariadic(n: Notation): boolean {
+  return typeof n.at === 'function';
+}
+
 /** The template of `notation` at `arity`. */
 export function templateAt(n: Notation, arity: number): FuncSpec | undefined {
   if (typeof n.at === 'function') return n.at(arity);

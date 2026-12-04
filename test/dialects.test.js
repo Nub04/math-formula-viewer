@@ -590,6 +590,20 @@ line('csharp double.Epsilon times x', 'csharp', 'double eps = double.Epsilon * x
 line('csharp Double.Epsilon', 'csharp', 'double eps = Double.Epsilon;', '\\mathit{eps} = 2^{-1074}');
 line('rust f64::EPSILON is still the machine epsilon', 'rust', 'let e = f64::EPSILON;', 'e = \\varepsilon');
 
+// ------------------------------------------------- braced argument lists
+console.log('a braced list as the only argument');
+// C++'s `std::max({a, b, c})` takes an initializer list: the maximum of its
+// elements. Drawn only where the call is then a notation of any arity.
+line('cpp max of an initializer list', 'cpp', 'auto mx3 = std::max({a, b, c});', '\\mathit{mx}_{3} = \\max\\left(a,\\;b,\\;c\\right)');
+line('cpp min of an initializer list in a sum', 'cpp', 'double m = std::min({x, y * 2, z}) + 1;', 'm = \\min\\left(x,\\;y \\cdot 2,\\;z\\right) + 1');
+silent('cpp a braced list to an unknown function', 'cpp', 'auto r = f({a, b});');
+silent('cpp a braced list to a constructor', 'cpp', 'auto v = std::vector<double>({a, b});');
+silent('cpp a braced list beside another argument', 'cpp', 'auto m = std::max({a, b}, cmp);');
+silent('cpp a braced list to a fixed-arity notation', 'cpp', 'auto r = std::sqrt({a});');
+silent('cpp a block is still a block', 'cpp', 'if (x) { y = a * b; }');
+// In JavaScript `{a, b}` is an object.
+silent('javascript a braced argument is an object', 'javascript', 'const m = Math.max({a, b});');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one

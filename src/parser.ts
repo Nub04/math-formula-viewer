@@ -397,6 +397,16 @@ export class Parser {
       }
       if (this.at('(')) {
         this.next();
+        // C++'s initializer list as the only argument: `std::max({a, b, c})`.
+        if (node.t === 'name' && this.d.braceLists && this.at('{')) {
+          this.next();
+          const { args, named } = this.argList('}');
+          if (named.length || args.length === 0) throw syntaxError('braced list that is not a list of values');
+          if (!this.eat(')')) throw syntaxError('braced list beside other arguments');
+          this.budget();
+          node = { t: 'call', name: node.v, args, named: [], spread: true };
+          continue;
+        }
         const { args, named } = this.argList(')');
         this.budget();
         if (node.t === 'name') {

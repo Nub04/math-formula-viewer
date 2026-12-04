@@ -235,12 +235,33 @@ export function lineStatements(code: string, dialect: Dialect, limits: Limits, c
   return out.slice(0, cap);
 }
 
+/**
+ * True when every brace in `toks` encloses a flat list that is a call's
+ * only argument: `f({a, b})`, never `if (c) {`, `{a, {b}}` or `f({a}, b)`.
+ */
+function bracesAreArgumentLists(toks: Token[]): boolean {
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.kind !== 'punct') continue;
+    if (t.text === '}') return false; // a close with no open before it
+    if (t.text !== '{') continue;
+    if (i < 2 || toks[i - 1].text !== '(' || toks[i - 2].kind !== 'ident') return false;
+    let j = i + 1;
+    while (j < toks.length && !(toks[j].kind === 'punct' && (toks[j].text === '}' || toks[j].text === '{'))) j++;
+    if (j >= toks.length || toks[j].text !== '}' || toks[j + 1]?.text !== ')') return false;
+    i = j + 1;
+  }
+  return true;
+}
+
 function readStatement(seg: string, dialect: Dialect, limits: Limits): Statement[] | undefined {
   const trimmed = seg.trim();
   if (dialect.directiveLeads?.some((lead) => trimmed.startsWith(lead))) return undefined;
   if (dialect.refuse?.some((r) => trimmed.includes(r))) return undefined;
   // Braces open or close a block: a header, a lambda, a table, not a formula.
-  if (trimmed.includes('{') || trimmed.includes('}')) return undefined;
+  // Where a braced list may be a call's only argument, that one form stays.
+  const braces = trimmed.includes('{') || trimmed.includes('}');
+  if (braces && !dialect.braceLists) return undefined;
 
   let toks: Token[];
   try {
@@ -250,6 +271,7 @@ function readStatement(seg: string, dialect: Dialect, limits: Limits): Statement
   }
   // Drop the eof token.
   if (toks.length && toks[toks.length - 1].kind === 'eof') toks = toks.slice(0, -1);
+  if (braces && !bracesAreArgumentLists(toks)) return undefined;
   return readTokens(seg, toks, 0, toks.length, dialect, 0);
 }
 

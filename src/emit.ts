@@ -14,10 +14,11 @@
  * the whole of the injection defence.
  */
 
-import { stripDigitSeparators, stripNumericSuffix } from './lexer';
+import { stripDigitSeparators, stripNumericSuffix, syntaxError } from './lexer';
 import { constantLatex, displayName, isLibrarySpelling, isMathNamespace, isMathWord, isValueQualifier, resolveName, splitPath, squash, type Resolved } from './names';
 import { INFIX_NOTATION, P } from './ops';
 import type { Dialect, Emitted, FuncSpec, NamedArg, Node, OpSpec } from './types';
+import { isVariadic, notation } from './vocab';
 
 // ---------------------------------------------------------------- identifiers
 
@@ -938,11 +939,20 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       return emitMethodNode(node, dialect);
 
     case 'call':
+      // A braced list of arguments is drawn only into a notation of any arity.
+      if (node.spread && !spreadsInto(node.name, node.args.length, dialect)) throw syntaxError('braced list');
       return emitCallNode(node.name, node.args, node.named, dialect);
 
     default:
       return { tex: '\\square', prec: 100 };
   }
+}
+
+/** True when a call reads as a notation that takes any number of arguments, `std::max`. */
+function spreadsInto(name: string, arity: number, dialect: Dialect): boolean {
+  const hit = resolveName(name, arity, 'free', dialect);
+  const n = hit ? notation(hit.key) : undefined;
+  return n !== undefined && isVariadic(n);
 }
 
 /** Render a whole expression tree to LaTeX. */
