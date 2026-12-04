@@ -20,7 +20,7 @@ Documents).
 | Go | `go` | `math.Mod` truncates |
 | Kotlin | `kotlin` | `a.inv()` is the bitwise complement and is not drawn |
 | Swift | `swift` | |
-| Scala | `scala` | |
+| Scala | `scala` | `xs.sum` and `x.abs` without parentheses are the operators; `**`, which Scala does not define, is not drawn |
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
 | Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first; `x::Float64 = ...` annotates x |

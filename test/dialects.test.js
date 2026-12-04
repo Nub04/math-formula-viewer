@@ -1604,6 +1604,10 @@ line('python torch.mul', 'python', 'C = torch.mul(A, B)', R`C = A \odot B`);
 line('python tf.multiply', 'python', 'C = tf.multiply(A, B)', R`C = A \odot B`);
 line('python operator.mul is a product', 'python', 'C = operator.mul(a, b)', R`C = a \cdot b`);
 
+console.log('scala **');
+// Scala has no `**`: what a library makes it is not known.
+silent('scala a ** b', 'scala', 'val y = a ** b');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

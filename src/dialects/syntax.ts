@@ -550,9 +550,9 @@ const scala: SyntaxSpec = {
     '*': [13, 'mul'],
     '/': [13, 'div'],
     '%': [13, 'rem'],
-    // `**` is not a standard Double operator; library power operators spell
-    // it so, and it binds at the level of `*`, left to right.
-    '**': [13, 'pow']
+    // `**` is not a Scala operator: a library that defines it may mean a
+    // power or anything else, so a line with it is not drawn.
+    '**': [13, 'refuse']
   },
   prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'], ...INC_DEC },
   assign: ['='],
