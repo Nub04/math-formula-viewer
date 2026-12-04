@@ -18,11 +18,20 @@ import { DEFAULT_LIMITS, type Dialect, Limits, Token } from './types';
  * expressions, so these are thrown and caught all the time; only the message
  * is ever read, so no stack trace is captured for them.
  */
+/**
+ * Why a piece of source is not drawn: a line the engine does not read, or
+ * one it reads and refuses. Anything else thrown while drawing is a fault.
+ */
+export class SourceError extends Error {}
+
+/** True for an error that says why a line is not drawn, not a fault. */
+export const isSourceError = (e: unknown): e is SourceError => e instanceof SourceError;
+
 export function syntaxError(message: string): Error {
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = 0;
   try {
-    return new Error(message);
+    return new SourceError(message);
   } finally {
     Error.stackTraceLimit = limit;
   }

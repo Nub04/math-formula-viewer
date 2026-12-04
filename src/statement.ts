@@ -34,6 +34,12 @@ export interface Statement {
   inferred?: boolean;
   /** A type annotation of one word (`let y: i32 = ...`, Go's `var q int = ...`). */
   annotation?: string;
+  /**
+   * For `assign`: the `=` is an equation's, not an assignment's (Modelica's
+   * equation section), so `x = 2*x + 1` is drawn with `=` even when the
+   * target is on the right.
+   */
+  equation?: boolean;
   /** For `equation`: the left side's source (`text` is the right side). */
   lhs?: string;
   /** For `define`: the function name and its parameter names. */
@@ -565,6 +571,7 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   }
 
   const statement: Statement = { kind: 'assign', text, targets };
+  if (dialect.equations && op === '=') statement.equation = true;
   if (declaredInt) statement.declaredInt = true;
   if (typeWords?.length) statement.typeWords = typeWords;
   if (annotation && targets.length === 1) statement.annotation = annotation;

@@ -761,6 +761,12 @@ Template placeholders in the vocabulary:
 
 ## Correctness notes
 
+An assignment that reads its own target is drawn as an update:
+`x = x * 2 + 1` is `x \leftarrow x \cdot 2 + 1`, not the equation whose only
+solution is -1, and the same holds for `a, b = b, a + b` and `x(i) = x(i) * 2`.
+A Modelica equation (`x = 2*x + 1` in an equation section) is an equation and
+keeps `=`; Modelica's `:=` is an assignment.
+
 The component-wise power `.^` (MATLAB, Octave, Julia, Stan, Modelica) is
 drawn `A^{\circ 2}`, the Hadamard power, so `A.^-1` is never read as the
 inverse `A^{-1}`; a number raised component-wise (`2 .^ A`) is not drawn.

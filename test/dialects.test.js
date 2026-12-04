@@ -651,7 +651,7 @@ line('rust FRAC_PI_2 is pi over two, E_1 a variable', 'rust', 'let res = FRAC_PI
 line('javascript Infinity', 'javascript', 'const res = x / Infinity;', '\\mathit{res} = \\frac{x}{\\infty}');
 // A name the line assigns to or indexes is a variable, whatever it spells.
 line('julia indexed pi is a variable', 'julia', 'res = pi[k] + 1', '\\mathit{res} = \\mathit{pi}_{k} + 1');
-line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} = \\mathit{pi} + 1');
+line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} \\leftarrow \\mathit{pi} + 1');
 // `++` is one operator in Julia's parser (a call to ++, at the level of +),
 // and `--` is not an operator at all: neither is two signs.
 silent('julia a ++ b is not a + +b', 'julia', 'y = a ++ b');
@@ -663,10 +663,10 @@ line('julia a - -b still has two signs', 'julia', 'y = a - -b', 'y = a - -b');
 line('julia - -x still has two signs', 'julia', 'y = - -x', 'y = -\\left(-x\\right)');
 line('julia a + +b still has two signs', 'julia', 'y = a + +b', 'y = a + +b');
 // Fortran names ignore case: `PI` and `pi` are one variable.
-line('fortran assigned PI is the variable pi', 'FortranFreeForm', 'PI = pi + 1', '\\mathit{PI} = \\mathit{pi} + 1');
-line('fortran assigned pi is the variable PI', 'FortranFreeForm', 'pi = PI * 2', '\\mathit{pi} = \\mathit{PI} \\cdot 2');
-line('fortran assigned pi in one case is a variable', 'FortranFreeForm', 'pi = pi * 2', '\\mathit{pi} = \\mathit{pi} \\cdot 2');
-line('python assigned inf is a variable', 'python', 'inf = inf * 2', '\\mathit{inf} = \\mathit{inf} \\cdot 2');
+line('fortran assigned PI is the variable pi', 'FortranFreeForm', 'PI = pi + 1', '\\mathit{PI} \\leftarrow \\mathit{pi} + 1');
+line('fortran assigned pi is the variable PI', 'FortranFreeForm', 'pi = PI * 2', '\\mathit{pi} \\leftarrow \\mathit{PI} \\cdot 2');
+line('fortran assigned pi in one case is a variable', 'FortranFreeForm', 'pi = pi * 2', '\\mathit{pi} \\leftarrow \\mathit{pi} \\cdot 2');
+line('python assigned inf is a variable', 'python', 'inf = inf * 2', '\\mathit{inf} \\leftarrow \\mathit{inf} \\cdot 2');
 
 // Traps that caught one of the earlier prototypes, held here for good.
 line('rust statrs gamma is the capital Gamma', 'rust', 'let g = statrs::function::gamma::gamma(x) * statrs::function::erf::erf(y);', 'g = \\Gamma\\left(x\\right) \\cdot \\operatorname{erf}\\left(y\\right)');
@@ -953,10 +953,10 @@ eq('python a name spelled out in one statement is spelled out in all', lineFormu
 // One name, one look. Where case is ignored a name may be written in any
 // case, but a Greek letter's case is a different glyph: Pi beside PI is
 // spelled out, not drawn as the capital letter Pi.
-line('fortran one variable in two cases', 'FortranFreeForm', 'A = a*2', 'A = a \\cdot 2');
-line('fortran PI beside Pi', 'FortranFreeForm', 'PI = Pi * 2', '\\mathit{PI} = \\mathit{Pi} \\cdot 2');
-line('fortran Delta beside delta', 'FortranFreeForm', 'Delta = delta * 2', '\\mathit{Delta} = \\mathit{delta} \\cdot 2');
-line('fortran one variable in one case', 'FortranFreeForm', 'A = A*2', 'A = A \\cdot 2');
+line('fortran one variable in two cases', 'FortranFreeForm', 'A = a*2', 'A \\leftarrow a \\cdot 2');
+line('fortran PI beside Pi', 'FortranFreeForm', 'PI = Pi * 2', '\\mathit{PI} \\leftarrow \\mathit{Pi} \\cdot 2');
+line('fortran Delta beside delta', 'FortranFreeForm', 'Delta = delta * 2', '\\mathit{Delta} \\leftarrow \\mathit{delta} \\cdot 2');
+line('fortran one variable in one case', 'FortranFreeForm', 'A = A*2', 'A \\leftarrow A \\cdot 2');
 line('fortran PI alone is the constant', 'FortranFreeForm', 'x = PI * 2', 'x = \\pi \\cdot 2');
 // The same name, or the same constant spelled two ways, is one thing.
 line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');
@@ -1069,8 +1069,8 @@ line('wolfram division binds tighter than side by side', 'wolfram', 'q = x/2 y',
 line('wolfram a power binds tighter than side by side', 'wolfram', 'q = x^2y', R`q = x^{2} y`);
 line('wolfram a parenthesis after a name multiplies', 'wolfram', 'v = c(x + 1)', R`v = c \cdot \left(x + 1\right)`);
 line('wolfram two numbers side by side', 'wolfram', 'y = 2 3', R`y = 2 \cdot 3`);
-line('wolfram a number against a name', 'wolfram', 'y = 2x + 3y', R`y = 2 x + 3 y`);
-line('wolfram a space before a minus subtracts', 'wolfram', 'y = x -y', R`y = x - y`);
+line('wolfram a number against a name', 'wolfram', 'y = 2x + 3y', R`y \leftarrow 2 x + 3 y`);
+line('wolfram a space before a minus subtracts', 'wolfram', 'y = x -y', R`y \leftarrow x - y`);
 line('wolfram groups side by side', 'wolfram', 'y = (a + b) (c + d)', R`y = \left(a + b\right) \cdot \left(c + d\right)`);
 line('wolfram calls side by side', 'wolfram', 'y = Exp[x] Log[x]', R`y = e^{x} \ln\left(x\right)`);
 line('wolfram the imaginary unit and pi', 'wolfram', 'h = Exp[I Pi] + 1', R`h = e^{i \pi} + 1`);
@@ -1181,7 +1181,7 @@ console.log('random generators');
 // A generator's method draws a sample, never the special function.
 line('python np.random.binomial is a sample', 'python', 'k = np.random.binomial(n, p)', 'k = \\operatorname{np.random.binomial}\\left(n,\\;p\\right)');
 line('python rng.beta is a sample', 'python', 'k = rng.beta(a, b)', 'k = \\operatorname{rng.beta}\\left(a,\\;b\\right)');
-line('python np.random.gamma is a sample', 'python', 'k = np.random.gamma(k)', 'k = \\operatorname{np.random.gamma}\\left(k\\right)');
+line('python np.random.gamma is a sample', 'python', 'k = np.random.gamma(k)', 'k \\leftarrow \\operatorname{np.random.gamma}\\left(k\\right)');
 line('python scipy.special.beta is still the Beta function', 'python', 'k = scipy.special.beta(a, b)', 'k = \\mathrm{B}\\left(a,\\;b\\right)');
 
 console.log('norms and polar');
@@ -1283,6 +1283,19 @@ silent('rust div_euclid by a name', 'rust', 'let r = a.div_euclid(b);');
 silent('rust rem_euclid by a name', 'rust', 'let r = a.rem_euclid(m);');
 line('rust div_euclid by a positive number', 'rust', 'let q = a.div_euclid(2);', R`q = \left\lfloor \frac{a}{2} \right\rfloor`);
 line('rust rem_euclid by two pi', 'rust', 'let r = theta.rem_euclid(2.0 * PI);', R`r = \theta\bmod \left(2.0 \cdot \pi\right)`);
+
+console.log('self-updates');
+// An assignment that reads its own target is an update, drawn with a left arrow.
+line('c self-update', 'c', 'x = x * 2 + 1;', R`x \leftarrow x \cdot 2 + 1`);
+line('python self-update', 'python', 'x = x * 2 + 1', R`x \leftarrow x \cdot 2 + 1`);
+line('r self-update', 'r', 'x <- x * 2 + 1', R`x \leftarrow x \cdot 2 + 1`);
+line('hp ppl self-update', 'hpppl', 'X := X*2 + 1;', R`X \leftarrow X \cdot 2 + 1`);
+line('matlab indexed self-update', 'matlab', 'x(i) = x(i) * 2;', R`x_{i} \leftarrow x_{i} \cdot 2`);
+line('python tuple self-update', 'python', 'x, y = y, x + y', R`\left(x,\;y\right) \leftarrow \left(y,\;x + y\right)`);
+line('modelica algorithm self-update', 'modelica', 'x := 2*x + 1;', R`x \leftarrow 2 \cdot x + 1`);
+line('modelica equation keeps its sign', 'modelica', 'x = 2*x + 1;', R`x = 2 \cdot x + 1`);
+line('python an assignment that does not read its target', 'python', 'y = x * 2', R`y = x \cdot 2`);
+line('julia a definition is not an update', 'julia', 'f(x) = x^2', R`f\left(x\right) = x^{2}`);
 
 console.log('');
 if (failures.length) {

@@ -422,7 +422,7 @@ export function identTex(name: string, dialect: Dialect): string {
 function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   // A name with a letter that has no glyph here (`café`) would be drawn cut
   // short, as another name. Nothing is drawn instead.
-  if (!isDrawableName(name)) throw new Error('undrawable name');
+  if (!isDrawableName(name)) throw syntaxError('undrawable name');
   const variable = asVariable || dialect.variables?.has(foldCase(name, dialect)) === true;
   if (!variable && dialect.imagNames?.includes(name)) return imaginaryUnit(dialect);
   const constant = variable ? undefined : constantLatex(name, dialect);
@@ -926,11 +926,11 @@ function integerOperand(node: Node, dialect: Dialect): Node {
     case 'binary': {
       const sem = infixSpec(node.op, dialect)?.sem;
       if (sem !== 'add' && sem !== 'sub' && sem !== 'mul' && sem !== 'div') return node;
-      if (sem === 'div' && !truncatesIntegers(dialect)) throw new Error('an integer division whose rounding is not stated');
+      if (sem === 'div' && !truncatesIntegers(dialect)) throw syntaxError('an integer division whose rounding is not stated');
       return { t: 'binary', op: sem === 'div' ? TRUNCDIV_OP : node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
     }
     case 'num':
-      if (isFloatLiteral(node.v)) throw new Error('a remainder of a floating-point value');
+      if (isFloatLiteral(node.v)) throw syntaxError('a remainder of a floating-point value');
       return node;
     default:
       return node;

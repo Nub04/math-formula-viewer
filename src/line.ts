@@ -17,7 +17,7 @@ import { canonical } from './vocab';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
 import { termEngine } from './termload';
-import { tokenize } from './lexer';
+import { isSourceError, tokenize } from './lexer';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type Node, type Token } from './types';
 
 /** Split `text` at commas outside brackets. */
@@ -156,6 +156,46 @@ function mayBeReal(node: Node, dialect: Dialect): boolean {
     default:
       return false;
   }
+}
+
+/** The name a target stores into: `x`, `self.x`, the `a` of `a[i]` and MATLAB's `a(i)`. */
+function storedName(target: string, dialect: Dialect, limits: Limits): string | undefined {
+  let node: Node;
+  try {
+    node = Parser.parse(target, dialect, limits);
+  } catch (e) {
+    if (isSourceError(e)) return undefined;
+    throw e;
+  }
+  while (node.t === 'unary' || node.t === 'index' || node.t === 'group') node = node.t === 'unary' ? node.arg : node.t === 'index' ? node.target : node.inner;
+  if (node.t === 'name') return foldCase(node.v, dialect);
+  if (node.t === 'call') return foldCase(node.name, dialect);
+  return undefined;
+}
+
+/** Every name a value reads, as a name or a callee, case-folded where the language folds case. */
+function namesRead(node: Node, dialect: Dialect, out: Set<string>): Set<string> {
+  if (node.t === 'name') out.add(foldCase(node.v, dialect));
+  else if (node.t === 'call') out.add(foldCase(node.name, dialect));
+  else if (node.t === 'lambda') return out;
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item && typeof item === 'object') namesRead('t' in item ? (item as Node) : (item as { value: Node }).value, dialect, out);
+      }
+    } else if (value && typeof value === 'object' && 't' in value) namesRead(value as Node, dialect, out);
+  }
+  return out;
+}
+
+/** True when an assignment reads one of its targets: `x = x * 2 + 1`, `a, b = b, a + b`. */
+function selfUpdate(targets: string[], values: Node[], dialect: Dialect, limits: Limits): boolean {
+  const read = new Set<string>();
+  for (const v of values) namesRead(v, dialect, read);
+  return targets.some((t) => {
+    const name = storedName(t, dialect, limits);
+    return name !== undefined && read.has(name);
+  });
 }
 
 /** True for arithmetic of integer literals alone: `7`, `-(7 + 1) * 2`. */
@@ -539,7 +579,10 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       if (computedIndex && values.some((v) => !isMathematical(v, dialect, { kind: 'assign' }) && v.t !== 'name' && v.t !== 'num' && v.t !== 'index')) return undefined;
       const labelTex = labels.length === 1 ? labels[0]!.tex : paren(labels.map((l) => l!.tex).join(',\\;'));
       const body = named ?? (values.length === 1 ? valueTex(values[0], dialect) : paren(values.map((v) => emitNode(v, dialect).tex).join(',\\;')));
-      return wrapDisplay(`${labelTex} = ${body}`);
+      // A target that is also read on the right is updated, not equated:
+      // `x = x * 2 + 1` is x <- 2x + 1, not the equation whose root is -1.
+      const updates = !statement.equation && selfUpdate(targets, values, dialect, limits);
+      return wrapDisplay(`${labelTex} ${updates ? '\\leftarrow' : '='} ${body}`);
     }
     default:
       return undefined;
