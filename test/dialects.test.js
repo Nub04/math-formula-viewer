@@ -1297,6 +1297,15 @@ line('modelica equation keeps its sign', 'modelica', 'x = 2*x + 1;', R`x = 2 \cd
 line('python an assignment that does not read its target', 'python', 'y = x * 2', R`y = x \cdot 2`);
 line('julia a definition is not an update', 'julia', 'f(x) = x^2', R`f\left(x\right) = x^{2}`);
 
+console.log('fortran implicit integers');
+// Fixed-form Fortran's implicit typing makes I to N names integers.
+silent('fortran fixed N / 2 may truncate', 'FortranFixedForm', '      Y = N / 2');
+silent('fortran fixed I / J may truncate', 'FortranFixedForm', '      Y = I / J');
+silent('fortran fixed K ** (-1) may be integer', 'FortranFixedForm', '      Y = K ** (-1)');
+line('fortran fixed X / 2 is real', 'FortranFixedForm', '      Y = X / 2', R`Y = \frac{X}{2}`);
+line('fortran fixed N / 2.0 is real', 'FortranFixedForm', '      Y = N / 2.0', R`Y = \frac{N}{2.0}`);
+line('fortran free n / 2 is not decided by implicit typing', 'FortranFreeForm', 'y = n / 2', R`y = \frac{n}{2}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

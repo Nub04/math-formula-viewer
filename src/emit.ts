@@ -639,6 +639,42 @@ function notationArgs(spec: FuncSpec, args: Node[], offset: number, dialect: Dia
   });
 }
 
+/** True for a name an implicit type makes an integer: one beginning with I to N. */
+function isImplicitInteger(node: Node, dialect: Dialect): boolean {
+  if (node.t !== 'name' || constantLatex(node.v, dialect) !== undefined) return false;
+  const first = node.v[0]?.toUpperCase();
+  return first !== undefined && first >= 'I' && first <= 'N' && !node.v.includes('%');
+}
+
+/** True for a value made of integer literals and implicitly integer names alone. */
+function implicitlyIntegral(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return isIntegerValue(node, dialect);
+    case 'name':
+      return isImplicitInteger(node, dialect);
+    case 'group':
+      return implicitlyIntegral(node.inner, dialect);
+    case 'unary':
+      return implicitlyIntegral(node.arg, dialect);
+    case 'binary': {
+      const sem = dialect.infix[node.op]?.sem;
+      return (sem === 'add' || sem === 'sub' || sem === 'mul' || sem === 'div' || sem === 'pow') && implicitlyIntegral(node.l, dialect) && implicitlyIntegral(node.r, dialect);
+    }
+    default:
+      return false;
+  }
+}
+
+/** True when a value holds a name an implicit type makes an integer. */
+function holdsImplicitInteger(node: Node, dialect: Dialect): boolean {
+  if (isImplicitInteger(node, dialect)) return true;
+  if (node.t === 'group') return holdsImplicitInteger(node.inner, dialect);
+  if (node.t === 'unary') return holdsImplicitInteger(node.arg, dialect);
+  if (node.t === 'binary') return holdsImplicitInteger(node.l, dialect) || holdsImplicitInteger(node.r, dialect);
+  return false;
+}
+
 /**
  * True for a value written as positive: a number other than zero (`3`,
  * `2.5`, `4_u32`), π, and sums, products and quotients of them (`2.0 * PI`).
@@ -1198,6 +1234,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // Without mixed arithmetic, one operand shown to be an integer makes both.
       if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
+      // Fortran's implicit typing: `N / 2` and `N ** (-1)` may be integer arithmetic.
+      if ((spec.sem === 'div' || (spec.sem === 'pow' && isNegatedInteger(node.r, dialect))) && dialect.implicitIntegers && implicitlyIntegral(node.l, dialect) && implicitlyIntegral(node.r, dialect) && (holdsImplicitInteger(node.l, dialect) || holdsImplicitInteger(node.r, dialect))) {
+        throw syntaxError('arithmetic on names that are integers by implicit typing');
+      }
       // An integer to a negative integer power is 0 or ±1 where powers stay integers.
       if (spec.sem === 'pow' && dialect.integerPowers && isIntegerValue(node.l, dialect) && isNegatedInteger(node.r, dialect)) throw syntaxError('an integer to a negative power');
       // MATLAB's integer types round a quotient to the nearest integer (int32(7) / 2 is 4).

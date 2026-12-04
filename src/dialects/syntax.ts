@@ -894,7 +894,9 @@ const fortranFixed: SyntaxSpec = {
   lineComment: ['!'],
   blockComment: [],
   ...fortranBase,
-  fixedForm: true
+  fixedForm: true,
+  // Fixed-form code leans on implicit typing: `N` is an integer and `N / 2` truncates.
+  implicitIntegers: true
 };
 
 const lua: SyntaxSpec = {

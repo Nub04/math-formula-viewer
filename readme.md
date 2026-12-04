@@ -111,6 +111,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   division: `x as i32 / y` is `\operatorname{trunc}(\operatorname{trunc}(x)/y)`,
   as is Swift's `Int(x) / y`. A literal alone does not decide it (Swift's and
   Go's literals take their type from context).
+- `implicitIntegers` (fixed-form Fortran). A name beginning with I to N is
+  an integer unless declared otherwise, so a division or a negative power of
+  such names and integer literals (`Y = N / 2`, `K ** (-1)`) may be integer
+  arithmetic and is not drawn; `X / 2` and `N / 2.0` are. Free-form code is
+  taken to say `IMPLICIT NONE`.
 - `narrowsImplicitly` (C, C++, CUDA, HLSL, Metal). A real value given to an
   integer declaration is converted by truncation, so `int k = x * 0.5;` is
   `k = \operatorname{trunc}(x \cdot 0.5)` and `int r = sqrt(x);` is

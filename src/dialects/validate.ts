@@ -57,6 +57,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   docMarkers: 'L',
   terminated: 'b',
   narrowsImplicitly: 'b',
+  implicitIntegers: 'b',
   integerPowers: 'b',
   roundedIntTypes: 'l',
   integerLiterals: 'b',

@@ -353,6 +353,12 @@ export interface SyntaxSpec {
    * Metal): `int k = x * 0.5;` truncates, and is drawn trunc(x \cdot 0.5).
    */
   narrowsImplicitly?: boolean;
+  /**
+   * Names beginning with I to N are integers unless declared otherwise
+   * (Fortran's implicit typing): a division or a negative power of such
+   * names and integer literals may be integer arithmetic, and is not drawn.
+   */
+  implicitIntegers?: boolean;
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */
