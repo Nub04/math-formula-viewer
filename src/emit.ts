@@ -475,15 +475,39 @@ function dropTypeArgs(args: Node[], dialect: Dialect): Node[] {
   return i ? args.slice(i) : args;
 }
 
+/**
+ * Record the constants a template draws, e (`e^{x}`) and i (`cis`,
+ * `complex`), so that a variable of the same look on the statement is
+ * found; where one is, spell them `\exp(x)` and `\sqrt{-1}`.
+ */
+function templateConstants(latex: string, dialect: Dialect): string {
+  let out = latex;
+  if (out.includes('{i ') || out.includes(' i\\,')) {
+    if (dialect.literal?.has('k:i')) out = out.split('{i ').join('{\\sqrt{-1}\\, ').split(' i\\,').join(' \\sqrt{-1}\\,');
+    else noteDrawn(dialect, 'k:i', 'i');
+  }
+  const at = out.indexOf('e^{');
+  if (at >= 0 && (at === 0 || out[at - 1] === ',')) {
+    if (!dialect.literal?.has('k:e')) {
+      noteDrawn(dialect, 'k:e', 'e');
+      return out;
+    }
+    let depth = 0;
+    let end = at + 2;
+    for (; end < out.length; end++) {
+      if (out[end] === '{') depth++;
+      else if (out[end] === '}' && --depth === 0) break;
+    }
+    out = `${out.slice(0, at)}\\exp\\left(${out.slice(at + 3, end)}\\right)${out.slice(end + 1)}`;
+  }
+  return out;
+}
+
 /** Render a call from a resolved notation. */
 export function emitCall(resolved: Resolved | { spec: FuncSpec }, args: Emitted[], dialect?: Dialect): Emitted {
   let { latex } = resolved.spec;
   if (latex === '#(1)^{#2}' && args[0]?.euler && args.length === 2) return { tex: `\\exp\\left(${args[1].tex}\\right)`, prec: 100 };
-  // `e^{x}` draws the constant e. Beside a variable named e it is `\exp`.
-  if (dialect && latex.startsWith('e^{')) {
-    if (dialect.literal?.has('k:e')) latex = `\\exp\\left(#1\\right)${latex.slice(latex.indexOf('}') + 1)}`;
-    else noteDrawn(dialect, 'k:e', 'e');
-  }
+  if (dialect) latex = templateConstants(latex, dialect);
   const last = trailingChild(latex)?.child;
   const raw = args.map((arg) => arg.tex);
   const guarded = args.map((arg, i) =>

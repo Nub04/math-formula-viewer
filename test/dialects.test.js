@@ -506,6 +506,8 @@ line('julia a variable e beside the constant', 'julia', 'res = e - ℯ', '\\math
 line('python Infinity is a name', 'python', 'res = x / Infinity', '\\mathit{res} = \\frac{x}{\\mathit{Infinity}}');
 line('c INFINITY is the math.h macro', 'c', 'double res = x / INFINITY;', '\\mathit{res} = \\frac{x}{\\infty}');
 line('python a lower-case infinity is a name', 'python', 'res = x / infinity', '\\mathit{res} = \\frac{x}{\\mathit{infinity}}');
+line('julia a variable e beside cis', 'julia', 'z = e * cis(t)', 'z = e \\cdot \\exp\\left(i t\\right)');
+line('python a variable i beside complex', 'python', 'z = i + complex(a, b)', 'z = i + \\left(a + \\sqrt{-1}\\,b\\right)');
 // The same name, or the same constant spelled two ways, is one thing.
 line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');
 line('python different names stay styled', 'python', 'y = x0 + x1', 'y = x_{0} + x_{1}');
