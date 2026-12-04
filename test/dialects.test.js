@@ -549,6 +549,12 @@ silent('python leading zero literal', 'python', 'q = 010 + y');
 line('c leading zero float is decimal', 'c', 'x = 010.5 + y;', 'x = 010.5 + y');
 line('c zero alone is zero', 'c', 'x = 0 + y;', 'x = 0 + y');
 silent('rust leading zero literal', 'rust', 'let x = 010 + y;');
+// The test reads the digits after separators go: `0_10`, `0'10` are octal 010.
+silent('java leading zero behind a separator', 'java', 'int q = 0_10 / 3;');
+silent('go leading zero behind a separator', 'go', 'q := 0_10 + y');
+silent('cpp leading zero behind a quote separator', 'cpp', "int q = 0'10 / 3;");
+line('java separated thousands still draw', 'java', 'int q = 1_000 + y;', 'q = 1000 + y');
+line('fortran a zero with a kind is zero', 'FortranFreeForm', 'x = 0_8 + y', 'x = 0 + y');
 // GLSL, HLSL and WGSL do not state how integer division rounds, so a
 // division the line shows to be integer is not drawn there, under `%` or in
 // an integer declaration. Swift's and Metal's truncate.

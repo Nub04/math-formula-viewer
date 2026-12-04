@@ -13,7 +13,7 @@
  * not drawn. That is the cardinal rule at this level: never guess at syntax.
  */
 
-import { syntaxError, tokenize } from './lexer';
+import { stripDigitSeparators, syntaxError, tokenize } from './lexer';
 import { PATTERN, REFUSE } from './ops';
 import {
   DEFAULT_LIMITS,
@@ -64,7 +64,11 @@ function stringBody(text: string): string {
 }
 
 /** True for an integer literal written with a leading zero (`010`, `00`, `010u`), not a decimal float (`010.5`, `0e1`). */
-function isZeroLed(text: string): boolean {
+function isZeroLed(literal: string, dialect: Dialect): boolean {
+  // The digits as the language reads them: a Fortran kind (`0_8`) cut off,
+  // then the separators dropped, so `0_10` and `0'10` are seen as `010`.
+  const kind = dialect.numSuffix.includes('_*') ? literal.indexOf('_') : -1;
+  const text = stripDigitSeparators(kind > 0 ? literal.slice(0, kind) : literal);
   if (text.length < 2 || text[0] !== '0' || text[1] < '0' || text[1] > '9') return false;
   for (let i = 2; i < text.length; i++) {
     const c = text[i];
@@ -308,7 +312,7 @@ export class Parser {
       this.budget();
       // `010` is 8 in C, an error in Python and 10 in Rust; drawn as written
       // it reads ten. Not drawn in any language.
-      if (isZeroLed(tok.text)) throw syntaxError('leading-zero literal');
+      if (isZeroLed(tok.text, this.d)) throw syntaxError('leading-zero literal');
       const num: Node = { t: 'num', v: tok.text };
       // Julia: a numeric literal written against a name or a `(` is a
       // coefficient, `2x` and `2(x + 1)`, binding tighter than `*` and `/`.
