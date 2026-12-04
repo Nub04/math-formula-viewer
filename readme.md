@@ -23,7 +23,7 @@ Documents).
 | Scala | `scala` | |
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
-| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first |
+| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first; `x::Float64 = ...` annotates x |
 | MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements; `solve(A, b)` is A^{-1} b and `solve(A)` the inverse |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
@@ -119,6 +119,8 @@ the squared magnitude). A few syntax flags also drive a reading:
   integer literal, where integer arithmetic wraps. A power of integer
   literals past the width of its type (the literal's suffix, or this) is
   not drawn: Julia's `2^64` is 0, and Rust's `2u8.pow(9)` overflows.
+- `colonsAnnotate` (Julia). `x::Float64 = a * 2` gives x the type after
+  `::`; elsewhere, as in Fortran's `real :: x`, the names follow the `::`.
 - `parenlessCalls` (Scala). A parenless member may be a method call, so
   `xs.sum` and `x.abs` are the sum and the absolute value. Elsewhere
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while

@@ -479,6 +479,8 @@ export interface SyntaxSpec {
    * Elsewhere such a member is a field named so.
    */
   parenlessCalls?: boolean;
+  /** `name::Type` annotates the name before it with a type (Julia), where Fortran's `real :: x` names after. */
+  colonsAnnotate?: boolean;
   /** Calls may name the type to compute in first (Zig `@mulAdd(f64, a, b, c)`). */
   typeArgsFirst?: boolean;
   /** Names that are the imaginary unit itself (Julia `im`). */

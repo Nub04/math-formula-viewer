@@ -676,6 +676,8 @@ const julia: SyntaxSpec = {
   id: 'julia',
   // An integer literal is an Int64, whose arithmetic wraps: `2^64` is 0.
   intBits: 64,
+  // `x::Float64 = ...` annotates x.
+  colonsAnnotate: true,
   lambda: '->',
   languages: ['julia'],
   lineComment: ['#'],

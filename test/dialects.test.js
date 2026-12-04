@@ -1552,6 +1552,11 @@ silent('rust -1i32 as u32', 'rust', 'let y = -1i32 as u32;');
 silent('rust (-5i64) as u64', 'rust', 'let y = (-5i64) as u64;');
 line('rust a floor as usize still truncates', 'rust', 'let i = (x / step).floor() as usize;', R`i = \operatorname{trunc}\left(\left\lfloor \frac{x}{\mathit{step}} \right\rfloor\right)`);
 
+console.log('julia type annotations');
+// Julia's `x::T = ...` annotates x with a type.
+line('julia an annotated assignment', 'julia', 'x::Float64 = a*2', R`x = a \cdot 2`);
+line('julia a local annotated assignment', 'julia', 'local x::Float64 = a*2', R`x = a \cdot 2`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

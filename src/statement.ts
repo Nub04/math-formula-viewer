@@ -524,14 +524,24 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   if (lhsFrom >= lhsTo) return undefined;
 
   // Fortran's `real(dp), parameter :: x`: the names follow the `::`.
-  if (!dialect.member.includes('::')) {
+  // Julia's `x::Float64 = ...`: the name comes first, the type after.
+  let colonType: string | undefined;
+  if (dialect.colonsAnnotate) {
+    const dc = topLevel(toks, lhsFrom, lhsTo, (t) => t.text === '::');
+    if (dc.length > 1) return undefined;
+    if (dc.length) {
+      if (dc[0] + 2 !== lhsTo || toks[dc[0] + 1].kind !== 'ident') return undefined;
+      colonType = toks[dc[0] + 1].text;
+      lhsTo = dc[0];
+    }
+  } else if (!dialect.member.includes('::')) {
     const dc = topLevel(toks, lhsFrom, lhsTo, (t) => t.text === '::');
     if (dc.length) lhsFrom = dc[dc.length - 1] + 1;
   }
   // Annotation: `x: f64`, `val r: Double`. The name comes before the colon.
   const colon = topLevel(toks, lhsFrom, lhsTo, (t) => t.text === ':');
-  let typed = colon.length > 0;
-  let annotation: string | undefined;
+  let typed = colon.length > 0 || colonType !== undefined;
+  let annotation: string | undefined = colonType;
   if (colon.length) {
     if (colon[0] + 2 === lhsTo && toks[colon[0] + 1].kind === 'ident') annotation = toks[colon[0] + 1].text;
     lhsTo = colon[0];
