@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isFloatLiteral, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, subscriptDialect, calleeTex, emitNode, namedCallTex, foldCase, identTex, isFloatLiteral, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment, type BlockState } from './extract';
 import { constantLatex, splitPath, squash } from './names';
@@ -71,7 +71,7 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
       if (dialect.indexParens) {
         const base = labelLatex(node.name, dialect, limits);
         if (!base) return undefined;
-        const sub = node.args.map((a) => emitNode(a, dialect).tex).join(',');
+        const sub = node.args.map((a) => emitNode(a, subscriptDialect(dialect)).tex).join(',');
         const tex = `${/[_^]/.test(base.tex) ? `{${base.tex}}` : base.tex}_{${sub}}`;
         noteDrawn(dialect, `x:v:${foldCase(node.name, dialect)}[${sub}]`, tex);
         return { tex };

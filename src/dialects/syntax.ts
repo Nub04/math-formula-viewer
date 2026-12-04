@@ -318,6 +318,9 @@ const python: SyntaxSpec = {
 
 const hpppl: SyntaxSpec = {
   id: 'hpppl',
+  // `e` and `i` are Euler's number and the imaginary unit unless a program
+  // reuses them as variables, which the line does not show.
+  unclearNames: ['e', 'i'],
   languages: ['hpppl', 'hp-ppl', 'hpprime', 'hpprgm'],
   ...C_COMMENTS,
   stringDelims: ['"'],
@@ -802,7 +805,10 @@ const matlab: SyntaxSpec = {
   numSuffix: [],
   imagSuffix: ['i', 'j', 'I', 'J'],
   // Octave reads a bare I or J as the imaginary unit; MATLAB as a variable.
-  unclearNames: ['I', 'J'],
+  // Both predefine i and j as the imaginary unit and Octave e as Euler's
+  // number, yet programs reuse them as variables: unless the line assigns
+  // them, which reading holds is not on the line.
+  unclearNames: ['I', 'J', 'i', 'j', 'e'],
   indexParens: true,
   quotePostfix: true,
   conditionWords: ['if', 'elseif', 'while', 'until'],
@@ -1235,8 +1241,10 @@ const sage: SyntaxSpec = {
   infix: { ...python.infix, '^': [60, 'pow', 'R'], '^^': [18, 'xor'] },
   compound: [...python.compound, '^^='],
   callTargets: true,
-  // `I` is Sage's imaginary unit.
+  // `I` is Sage's imaginary unit. `i` and `e` are predefined too, as the
+  // imaginary unit and Euler's number, but often reused as variables.
   imagNames: ['I'],
+  unclearNames: ['i', 'e'],
   // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
   conventions: { ...python.conventions, oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };

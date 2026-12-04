@@ -947,7 +947,10 @@ never looks like them on its own line either. Sage's `I` is the imaginary
 unit and its `euler_gamma` and `golden_ratio` are γ and φ. Octave reads a
 bare `I` or `J` as the imaginary unit where MATLAB reads a variable, and
 the two share one table, so a line that reads one it does not assign is not
-drawn. If spelling out still leaves two alike, nothing is drawn. The
+drawn. The same holds for names a language predefines as e or i but
+programs often reuse as variables: `i`, `j` and `e` in MATLAB and Octave,
+`i` and `e` in Sage and HP PPL. In an index (`x(i)`) such a name is a
+variable all the same. If spelling out still leaves two alike, nothing is drawn. The
 statements of one line are drawn side by side, so the same holds across
 them: `const n = a * 2; const w: u8 = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that

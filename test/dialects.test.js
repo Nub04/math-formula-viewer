@@ -1637,6 +1637,17 @@ console.log('lean division by zero');
 silent('lean a real divided by zero', 'lean4', 'theorem t (x : ℝ) : x / 0 = 0 := by simp');
 line('lean a real divided by two', 'lean4', 'theorem t (x : ℝ) : x / 2 = x * 0.5 := by sorry', R`\frac{x}{2} = x \cdot 0.5`);
 
+console.log('predefined e and i');
+// e and i that the language predefines as constants, but a program may
+// reuse as variables, are not drawn unless the line assigns them.
+silent('sage e^x', 'sage', 'y = e^x');
+silent('sage i*x', 'sage', 'y = i*x');
+silent('octave e^x', 'octave', 'y = e^x;');
+silent('matlab i*x', 'matlab', 'y = i*x;');
+silent('hpppl e^X', 'hpppl', 'Y := e^X;');
+silent('hpppl i*X', 'hpppl', 'Y := i*X;');
+eq('sage e assigned on the line is a variable', lineFormulas('sage', 'e = 2; y = e^x', DEFAULT_LIMITS).join(' | '), R`y = e^{x}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

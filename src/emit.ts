@@ -521,6 +521,17 @@ function isFactorization(node: Node, dialect: Dialect): boolean {
   return false;
 }
 
+/**
+ * The language inside a subscript. A subscript is a number: in a shading
+ * language, a product there is one of numbers. And an index is an integer,
+ * never the imaginary unit or Euler's number: MATLAB's `x(i)`.
+ */
+export function subscriptDialect(dialect: Dialect): Dialect {
+  let within = dialect.infix['*']?.sem === 'vmul' && !dialect.scalarResult ? { ...dialect, scalarResult: true } : dialect;
+  if (within.unclearNames?.length) within = { ...within, unclearNames: within.unclearNames.filter((n) => n !== 'i' && n !== 'j' && n !== 'e') };
+  return within;
+}
+
 /** Integer types spelled as classes: Java's `Integer`, Swift's and Kotlin's `Int`, .NET's `Int32`. */
 const INTEGER_CLASSES: ReadonlySet<string> = new Set(['Integer', 'Long', 'Short', 'Byte', 'Int', 'UInt', 'Int8', 'Int16', 'Int32', 'Int64', 'UInt8', 'UInt16', 'UInt32', 'UInt64', 'BigInteger']);
 
@@ -1419,8 +1430,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
     case 'index': {
       // An indexed name is an array: `pi[k]` is not the constant.
       const target = node.target.t === 'name' ? emitName(node.target.v, dialect, true) : emitNode(node.target, dialect);
-      // A subscript is a number: in a shading language, a product there is one of numbers.
-      const within = dialect.infix['*']?.sem === 'vmul' && !dialect.scalarResult ? { ...dialect, scalarResult: true } : dialect;
+      const within = subscriptDialect(dialect);
       const subscript = node.args.map((arg) => emitNode(arg, within).tex).join(',');
       const base = target.prec < 100 ? paren(target.tex) : (target.open ?? target.tex);
       const tex = `${base.includes('_') || base.includes('^') ? `{${base}}` : base}_{${subscript}}`;
