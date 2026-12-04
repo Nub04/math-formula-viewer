@@ -7,6 +7,8 @@ node_modules/**
 src/**
 test/**
 out/**
+scripts/**
+tools/**
 
 esbuild.js
 tsconfig.json

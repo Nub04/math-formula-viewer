@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { dialectFor } from '../../src/dialects/index';
 import { NUMERIC_SUFFIXES, OPERATORS, numericSuffixAt, tokenize } from '../../src/lexer';
 import { Parser } from '../../src/parser';
+import { DEFAULT_LIMITS } from '../../src/types';
 
 const lex = (input: string, extra = ''): string =>
   tokenize(input, undefined, extra)
@@ -75,4 +76,55 @@ test('parse failures still throw Errors with the same messages', () => {
   const limit = Error.stackTraceLimit;
   assert.throws(() => Parser.parse('a b', c));
   assert.equal(Error.stackTraceLimit, limit);
+});
+
+test('the parser budgets hold on hostile input', () => {
+  const c = dialectFor('c')!;
+  const wide = { ...DEFAULT_LIMITS, maxChars: 2000 };
+  // Depth: 23 groups parse, 24 do not.
+  assert.doesNotThrow(() => Parser.parse('('.repeat(23) + 'x' + ')'.repeat(23), c));
+  assert.throws(() => Parser.parse('('.repeat(24) + 'x' + ')'.repeat(24), c), { message: 'nesting too deep' });
+  assert.throws(() => Parser.parse('sqrt('.repeat(30) + 'x' + ')'.repeat(30), c), { message: 'nesting too deep' });
+  assert.throws(() => Parser.parse('('.repeat(150) + 'x', c), { message: 'nesting too deep' });
+  // Tokens: the cap holds even when the character budget is raised.
+  assert.throws(() => Parser.parse('a+'.repeat(300) + 'b', c, wide), { message: 'token budget exceeded' });
+  // A prefix chain is bounded by the token budget rather than the depth cap,
+  // and the longest one that fits still parses without exhausting the stack.
+  // The signs are spaced: `--` is C's decrement.
+  assert.doesNotThrow(() => Parser.parse('- '.repeat(399) + 'x', c, wide));
+  assert.throws(() => Parser.parse('- '.repeat(400) + 'x', c, wide), { message: 'token budget exceeded' });
+});
+
+test('a letter outside ASCII is part of a name when it has case, and is found without a regex', () => {
+  const c = dialectFor('c')!;
+  const kinds = (input: string) => tokenize(input, undefined, '', c).map((t) => `${t.kind}:${t.text}`).join(' ');
+  assert.equal(kinds('λ + é + ß + µ + ϕ'), 'ident:λ op:+ ident:é op:+ ident:ß op:+ ident:µ op:+ ident:ϕ eof:');
+  assert.equal(kinds('Ωx2'), 'ident:Ωx2 eof:');
+  // Symbols are not letters, and a letter without case (CJK, Hebrew) is not
+  // read as part of a name: such a line renders nothing rather than guessing.
+  for (const input of ['∇x', 'x∇', '变量 + 1', 'א + 1']) {
+    assert.throws(() => tokenize(input, undefined, '', c), input);
+  }
+});
+
+test('a character with case that is not a letter is not part of a name', () => {
+  const c = dialectFor('c')!;
+  // Roman numerals and circled letters have case but are not letters, nor is
+  // the combining iota subscript: a line using one renders nothing.
+  for (const input of ['\u2170 + 1', '\u2161 + 1', 'x\u2170', '\u24d8 + 1', '\u24b6 + 1', 'a\u0345']) {
+    assert.throws(() => tokenize(input, undefined, '', c), input);
+  }
+  // Every character outside ASCII that the lexer reads as part of a name is
+  // a Unicode letter. The regex is the test's yardstick, not the lexer's.
+  const letter = /^\p{L}$/u;
+  for (let code = 128; code < 0x10000; code++) {
+    const ch = String.fromCharCode(code);
+    let toks;
+    try {
+      toks = tokenize('x' + ch, undefined, '', c);
+    } catch {
+      continue;
+    }
+    if (toks.length === 2 && toks[0].text === 'x' + ch) assert.ok(letter.test(ch), `U+${code.toString(16)} read as a name character`);
+  }
 });

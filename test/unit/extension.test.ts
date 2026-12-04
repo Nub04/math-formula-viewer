@@ -68,7 +68,7 @@ const vscode: any = {
     onDidChangeActiveColorTheme: on('theme')
   },
   languages: {
-    registerHoverProvider: (_language: string, provider: unknown) => {
+    registerHoverProvider: (_selector: unknown, provider: unknown) => {
       hoverProvider = provider;
       return { dispose() {} };
     }
@@ -110,14 +110,15 @@ const originalLoad = (Module as any)._load;
   return originalLoad.call(this, request, ...rest);
 };
 
-// The extension reaches its renderer with a real `import('./render.js')`,
-// which does not go through Module._load, so a stand-in file is written next
-// to this bundle (out/unit/, which is not tracked) and forwards to the fake.
+// The extension reaches its renderer with a real `require('./render.js')`,
+// which esbuild leaves to Node, so a stand-in file is written next to this
+// bundle (out/unit/, which is not tracked) and forwards to the fake.
 (globalThis as any).__fakeRenderer = fakeRenderer;
-fs.writeFileSync(
-  path.join(__dirname, 'render.js'),
-  'exports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n'
-);
+// Test files run in parallel and activation.test.ts writes the same file, so
+// it is written only when it is not already there.
+const stub = 'globalThis.__rendererLoads = (globalThis.__rendererLoads || 0) + 1;\nexports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
+const stubFile = path.join(__dirname, 'render.js');
+if (!fs.existsSync(stubFile) || fs.readFileSync(stubFile, 'utf8') !== stub) fs.writeFileSync(stubFile, stub);
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const extension = require('../../src/extension');
@@ -428,4 +429,242 @@ test('the render cache is bounded by the data URIs it stores', async () => {
   } finally {
     fakeRenderer.padTo = 0;
   }
+});
+
+/** The LaTeX a hover drew, read back out of the fake renderer's data URI. */
+async function hoverLatex(lines: string[], line: number, character: number): Promise<string | undefined> {
+  const editor = makeEditor(lines);
+  const hover = await hoverProvider.provideHover(editor.document, new Position(line, character), {
+    isCancellationRequested: false
+  });
+  const m = /base64,([A-Za-z0-9+/=]+)/.exec(hover?.contents.value ?? '');
+  return m ? Buffer.from(m[1], 'base64').toString() : undefined;
+}
+
+test('an assigned name that cannot be drawn leaves the line undrawn, not drawn as a box, cut short or without its label', async () => {
+  setSettings({});
+  // A Greek letter is drawn as itself: the label is kept.
+  assert.equal(await hoverLatex(['double \u03bb = cnl / fnl;'], 0, 13), '\\lambda = \\frac{\\mathit{cnl}}{\\mathit{fnl}}');
+  // C++ accepts these names; LaTeX gets no glyph for them from this
+  // extension, and the value alone would drop the label.
+  assert.equal(await hoverLatex(['double caf\u00e9 = anl * bnl;'], 0, 16), undefined);
+  assert.equal(await hoverLatex(['double \u00e9t = anl * bnl;'], 0, 14), undefined);
+  // Names it can draw keep their label.
+  assert.equal(await hoverLatex(['double ynl = anl * bnl;'], 0, 14), '\\mathit{ynl} = \\mathit{anl} \\cdot \\mathit{bnl}');
+});
+
+/** {@link hoverLatex} in a given language. */
+async function hoverIn(languageId: string, lines: string[], line: number, character: number): Promise<string | undefined> {
+  const editor = makeEditor(lines);
+  editor.document.languageId = languageId;
+  const hover = await hoverProvider.provideHover(editor.document, new Position(line, character), { isCancellationRequested: false });
+  const m = /base64,([A-Za-z0-9+/=]+)/.exec(hover?.contents.value ?? '');
+  return m ? Buffer.from(m[1], 'base64').toString() : undefined;
+}
+
+test('a statement split over lines is drawn on none of them, by hover or inline', async () => {
+  setSettings({});
+  // C: a declaration with no `;` goes on to the next line; the next line alone is a fragment.
+  const c = ['double E = 0.5 * m * v * v', '    + m * g * h;'];
+  assert.equal(await hoverIn('c', c, 0, 12), undefined);
+  assert.equal(await hoverIn('c', c, 1, 8), undefined);
+  // A leading `*` is a continuation, not a dereference.
+  assert.equal(await hoverIn('c', ['double y = a', '    * (1 - x);'], 1, 8), undefined);
+  // JavaScript: no `;` is needed, but a line that begins with an operator continues the one above.
+  assert.equal(await hoverIn('javascript', ['const y = a * b', '', '    - c * d'], 0, 10), undefined);
+  // MATLAB `...`, Fortran `&`, Python `\` leave the line above open.
+  assert.equal(await hoverIn('matlab', ['y = a + b ...', '    + c * d;'], 1, 8), undefined);
+  assert.equal(await hoverIn('FortranFreeForm', ['y = a + b &', '    + c * d'], 1, 8), undefined);
+  assert.equal(await hoverIn('python', ['y = a + b \\', '    + c * d'], 1, 8), undefined);
+  // Fortran fixed form: a mark in column 6 below continues the line.
+  assert.equal(await hoverIn('FortranFixedForm', ['      Y = A + B', '     &  + C * D'], 0, 10), undefined);
+  // A whole statement beside others is still drawn.
+  assert.equal(await hoverIn('c', ['double F = m * a;', '', 'double E = m * g * h;'], 2, 12), 'E = m \\cdot g \\cdot h');
+  assert.equal(await hoverIn('c', ['double E = m * g * h;', '*p = a * b;'], 0, 12), 'E = m \\cdot g \\cdot h');
+
+  // The inline pass agrees.
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['double E = 0.5 * m * v * v', '    + m * g * h;', 'double F = m * a;']);
+  editor.document.languageId = 'c';
+  vscode.window.activeTextEditor = editor;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 1);
+  setSettings({});
+});
+
+test('the hover reads the names of the whole line, and the call under the cursor does too', async () => {
+  setSettings({});
+  // A name another statement assigns is a variable, never the constant.
+  assert.equal(await hoverIn('python', ['pi = 2; c = pi * r'], 0, 9), 'c = \\mathit{pi} \\cdot r');
+  // The call fallback, on a line that draws nothing else: still the variable.
+  assert.equal(await hoverIn('python', ['pi = 2; foo(sqrt(pi))'], 0, 13), '\\sqrt{\\mathit{pi}}');
+  // A width n beside a variable n = 5 on the line is not drawn, nor its call.
+  assert.equal(await hoverIn('zig', ['const n = 5; const w = a +% b;'], 0, 26), undefined);
+  assert.equal(await hoverIn('zig', ['const n = 5; foo(@sqrt(a +% b));'], 0, 18), undefined);
+  // A Swift literal quotient whose type is not on the line, under the cursor's call too.
+  assert.equal(await hoverIn('swift', ['let r = Double(7 / 2)'], 0, 10), undefined);
+  assert.equal(await hoverIn('swift', ['print(Double(7 / 2))'], 0, 8), undefined);
+  // A notation passed a selector, under the cursor's call.
+  assert.equal(await hoverIn('csharp', ['Console.WriteLine(xs.Max(f));'], 0, 22), undefined);
+});
+
+test('a line inside a triple-quoted Python string is not drawn, with or without previewInComments', async () => {
+  const lines = ['def f(a, b):', '    s = """', '    yq = aq ** bq', '    """', '    zq = aq * bq'];
+  const token = { isCancellationRequested: false };
+  for (const previewInComments of [false, true]) {
+    setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange', previewInComments });
+    const editor = makeEditor(lines);
+    editor.document.languageId = 'python';
+    const inside = await hoverProvider.provideHover(editor.document, new Position(2, 9), token);
+    assert.equal(inside, undefined, `hover inside the string, previewInComments ${previewInComments}`);
+    const after = await hoverProvider.provideHover(editor.document, new Position(4, 9), token);
+    assert.match(after?.contents.value ?? '', /^!\[formula\]/, 'the code below the string is drawn');
+
+    vscode.window.activeTextEditor = editor;
+    fire('visible', { textEditor: editor });
+    await settle();
+    const drawn = editor.decorations.at(-1) as Array<{ range: { start: Position } }>;
+    assert.deepEqual(drawn.map((d) => d.range.start.line), [4], `inline, previewInComments ${previewInComments}`);
+  }
+  setSettings({});
+});
+
+test('a Modelica documentation string or annotation is never drawn, and the equations around it are', async () => {
+  setSettings({});
+  const lines = [
+    'model Diode',
+    '  parameter Real Ids = 1e-6 "Saturation current";',
+    '  annotation(Documentation(info="<html>',
+    '<p>The current is</p>',
+    'i = Ids*(exp(v/Vt) - 1);',
+    '</html>"), experiment(StopTime = 2*tf));',
+    'equation',
+    '  i = Ids*(exp(v/Vt) - 1);',
+    'end Diode;'
+  ];
+  assert.equal(await hoverIn('modelica', lines, 4, 6), undefined);
+  assert.equal(await hoverIn('modelica', lines, 5, 36), undefined);
+  assert.match((await hoverIn('modelica', lines, 7, 8)) ?? '', /^i = /);
+  // Below the lines replayed from the top, nothing is known to be code.
+  const long = ['model M', ...Array.from({ length: 5000 }, () => '  // x'), '  y = a*b;'];
+  assert.equal(await hoverIn('modelica', long, long.length - 1, 4), undefined);
+  assert.match((await hoverIn('modelica', ['model M', '  y = a*b;'], 1, 4)) ?? '', /^y = /);
+  // Nor below a million characters, however few the lines.
+  const wide = ['model M', ...Array.from({ length: 3 }, () => `  // ${'x'.repeat(400_000)}`), '  y = a*b;'];
+  assert.equal(await hoverIn('modelica', wide, wide.length - 1, 4), undefined);
+  assert.match((await hoverIn('wolfram', ['(* x *)', 'y = a*b'], 1, 0)) ?? '', /^y = /);
+  assert.equal(await hoverIn('wolfram', [`(* ${'x'.repeat(1_100_000)} *)`, 'y = a*b'], 1, 0), undefined);
+});
+
+test('the hover applies the rules of the whole line: scalar names, reassignment, a radix literal beside', async () => {
+  setSettings({});
+  // A name the line declares a number counts as a scalar in a shader product.
+  assert.equal(await hoverIn('glsl', ['float s = 2.0; vec3 y = s * v;'], 0, 22), 'y = s \\cdot v');
+  // A later statement that changes a name an earlier one read: nothing.
+  assert.equal(await hoverIn('c', ['y = x + 1; x = y * 2;'], 0, 0), undefined);
+  // A line the lexer refuses (a hexadecimal literal) neither opens nor continues a statement.
+  assert.equal(await hoverIn('c', ['int m = 0xFF;', 'double y = a * b + 1;', 'int k = 0x10;'], 1, 12), 'y = a \\cdot b + 1');
+  assert.equal(await hoverIn('julia', ['m = 0xFF', 'y = a * b + 1', 'k = 0b101'], 1, 6), 'y = a \\cdot b + 1');
+});
+
+test('adversarial view cases, by hover', async () => {
+  // The cases of view-cases.js, which the dialect tests run through
+  // renderLine: the use line draws the same with the lines above as alone.
+  setSettings({});
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { viewCases, judge } = require('../view-cases');
+  const cases = viewCases();
+  const wrong: string[] = [];
+  const drawn = { constant: 0, variable: 0 };
+  for (const c of cases) {
+    const text: string = c.lines[c.use];
+    const col = text.indexOf('=') + 2;
+    const latex = await hoverIn(c.lang, c.lines, c.use, col);
+    const alone = await hoverIn(c.lang, [text], 0, col);
+    if (latex) drawn[/\\mathrm\{[eij]\}|\\sqrt\{-1\}/.test(latex) ? 'constant' : 'variable']++;
+    const why = judge(c, latex, alone);
+    if (why) wrong.push(`${c.id}: ${why}: ${latex}`);
+  }
+  assert.deepEqual(wrong.slice(0, 20), []);
+  assert.ok(cases.length > 8000, `${cases.length} cases`);
+  // The hover draws: the plain variables of each language are drawn.
+  assert.ok(drawn.variable > 1000, JSON.stringify(drawn));
+  console.log(`adversarial view cases by hover: ${cases.length}, ${wrong.length} wrong, drawn ${JSON.stringify(drawn)}`);
+});
+
+test('e, i and j are decided by the line alone, by hover and inline', async () => {
+  setSettings({});
+  // A loop above proves nothing; the line's own target does.
+  assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z = a*i;', 'end'], 1, 4), undefined);
+  assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z(i) = a*i;', 'end'], 1, 4), 'z_{i} = a \\cdot i');
+  assert.equal(await hoverIn('matlab', ['y = exp(i*w*t);'], 0, 4), undefined);
+  assert.equal(await hoverIn('matlab', ['y = 1i*x;'], 0, 4), 'y = \\mathrm{i} \\cdot x');
+  assert.equal(await hoverIn('sage', ['y = x^2 + i'], 0, 2), undefined);
+  assert.equal(await hoverIn('octave', ['e = 0.1;', 'y = x*e;'], 1, 2), undefined);
+  assert.equal(await hoverIn('matlab', ['y = x*e;'], 0, 2), 'y = x \\cdot e');
+
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['for i = 1:n', '  z = a*i;', '  w(i) = 2*i;', 'end']);
+  editor.document.languageId = 'matlab';
+  vscode.window.activeTextEditor = editor;
+  fire('visible', { textEditor: editor });
+  await settle();
+  // Only the line whose target shows i is drawn.
+  assert.equal(editor.decorations.at(-1)?.length, 1);
+  setSettings({});
+});
+
+test('a SageMath file opened as Python is read as SageMath, and Python files are not', async () => {
+  setSettings({});
+  const at = async (fileName: string | undefined) => {
+    const editor = makeEditor(['y = x^2 + 1']);
+    editor.document.languageId = 'python';
+    (editor.document as { fileName?: string }).fileName = fileName;
+    const hover = await hoverProvider.provideHover(editor.document, new Position(0, 5), { isCancellationRequested: false });
+    const m = /base64,([A-Za-z0-9+/=]+)/.exec(hover?.contents.value ?? '');
+    return m ? Buffer.from(m[1], 'base64').toString() : undefined;
+  };
+  assert.equal(await at('work/curve.sage'), 'y = x^{2} + 1');
+  assert.equal(await at('work/Notes.SAGEWS'), 'y = x^{2} + 1');
+  assert.equal(await at('work/curve.py'), 'y = x \\oplus \\left(2 + 1\\right)');
+  assert.equal(await at(undefined), 'y = x \\oplus \\left(2 + 1\\right)');
+});
+
+test('a statement beside a block header, a label, a doc comment or a decorator is drawn, by hover and inline', async () => {
+  setSettings({});
+  const y = 'y = a \\cdot b + 1';
+  // A trailing `:` opens a block or ends a label; it continues nothing.
+  assert.equal(await hoverIn('python', ['if x > 0:', '    y = a * b + 1'], 1, 8), y);
+  assert.equal(await hoverIn('python', ['class A:', '    g = 9.81 * 2'], 1, 8), 'g = 9.81 \\cdot 2');
+  assert.equal(await hoverIn('c', ['case 1:', '    y = a * b + 1;'], 1, 8), y);
+  assert.equal(await hoverIn('c', ['default:', '    y = a * b + 1;'], 1, 8), y);
+  assert.equal(await hoverIn('cpp', ['public:', '    static constexpr double g = 9.81 * 2;'], 1, 30), 'g = 9.81 \\cdot 2');
+  assert.equal(await hoverIn('javascript', ['case 1:', '  y = a * b + 1;'], 1, 6), y);
+  // The lines of a block comment are not code: ` */` above, ` * doc` below.
+  assert.equal(await hoverIn('c', ['/**', ' * doc', ' */', 'double y = a * b + 1;'], 3, 12), y);
+  assert.equal(await hoverIn('java', ['double y = a * b + 1;', '/**', ' * doc', ' */'], 0, 12), y);
+  assert.equal(await hoverIn('javascript', ['const y = a * b + 1;', '  /*', '   * doc', '   */'], 0, 12), y);
+  // A Python decorator, even two blank lines down, and a starred target begin statements.
+  assert.equal(await hoverIn('python', ['y = a * b + 1', '@decorator', 'def f():'], 0, 6), y);
+  assert.equal(await hoverIn('python', ['y = a * b + 1', '', '', '@decorator'], 0, 6), y);
+  assert.equal(await hoverIn('python', ['y = a * b + 1', '*rest, last = xs'], 0, 6), y);
+  // A header or a label below is no continuation either.
+  assert.equal(await hoverIn('python', ['y = a * b + 1', 'if x > 0:'], 0, 6), y);
+
+  // The inline pass agrees.
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['/**', ' * doc', ' */', 'double y = a * b + 1;', '/*', ' * doc', ' */', 'switch (k) {', 'case 1:', '    z = a * b + 1;', '}']);
+  editor.document.languageId = 'c';
+  vscode.window.activeTextEditor = editor;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 2);
+  const py = makeEditor(['if x > 0:', '    y = a * b + 1', '', '', '@decorator', 'def f():', '    return 0']);
+  py.document.languageId = 'python';
+  vscode.window.activeTextEditor = py;
+  fire('visible', { textEditor: py });
+  await settle();
+  assert.equal(py.decorations.at(-1)?.length, 1);
+  setSettings({});
 });

@@ -1,11 +1,17 @@
 /**
- * A byte-bounded LRU cache.
+ * A size-bounded LRU cache.
  *
  * Rendering a formula to an SVG data URI is by far the most expensive step in
  * the pipeline, so results are memoized. Counting entries alone is not enough:
  * a single rendered SVG can be hundreds of kilobytes, so the cache is bounded
  * by total payload size as well as by entry count, and evicts until *both*
  * caps are satisfied.
+ *
+ * The size is a weight the caller states, not a measured byte count. The
+ * extension weighs an entry by the length of its key and its text in UTF-16
+ * code units (plus 16 per formula of a cached screen). A data URI is ASCII,
+ * so there the weight is its size in bytes; elsewhere it is an estimate, and
+ * the entry cap bounds the memory as well.
  *
  * Recency is tracked by insertion order in the underlying `Map`. A hit deletes
  * and re-inserts the entry so it moves to the back, which makes the front of
@@ -17,7 +23,7 @@
 export class LruCache<V = string> {
   /**
    * @param maxEntries Maximum number of live entries.
-   * @param maxBytes   Maximum total weight, in bytes, of all live entries.
+   * @param maxBytes   Maximum total weight of all live entries (see the class comment).
    */
   constructor(
     private readonly maxEntries = 256,
@@ -49,7 +55,7 @@ export class LruCache<V = string> {
    * weight before adding the new one, so `bytes` stays exact. Afterwards the
    * cache evicts from the front until it is under both caps.
    *
-   * @param size Weight of `value` in bytes.
+   * @param size Weight of `value`, about its size in bytes.
    */
   set(key: string, value: V, size: number): void {
     const previous = this.map.get(key);

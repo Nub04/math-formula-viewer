@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 
 import { dialectFor } from '../../src/dialects/index';
 import {
+  classifyRegion,
+  extractAtCursor,
   extractLineStatements,
   extractStatement,
   scanLine,
@@ -213,4 +215,163 @@ test('statement extraction keeps its boundaries', () => {
   assert.deepEqual(at('if (a) { b = c * d'), []);
   assert.deepEqual(at(' \t y = \t a\u00e9 * 2 \t'), [{ text: 'a\u00e9 * 2', start: 9, end: 15, assignedTo: 'y' }]);
   assert.deepEqual(at(';;;'), []);
+});
+
+test('splitLineComment ends in the same block state as scanLine, in every dialect', () => {
+  // The visible-range sweep carries block-comment state from one line to the
+  // next using splitLineComment alone, so it must agree with scanLine.
+  const pieces = ['a', ' ', '*', '/', '/*', '*/', '//', '#', '"', "'", '`', '\\', '(*', '*)', 'x = 1;', '\u00e9', '"""', "'''"];
+  pieces.push('annotation(', ')', '(');
+  let seed = 7;
+  const next = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % n;
+  };
+  for (const id of ['c', 'python', 'rust', 'java', 'csharp', 'javascript', 'hpppl', 'julia', 'wolfram', 'modelica', 'stan']) {
+    const dialect = dialectFor(id)!;
+    for (let i = 0; i < 3000; i++) {
+      let line = '';
+      const length = next(14);
+      for (let k = 0; k < length; k++) line += pieces[next(pieces.length)];
+      for (const inBlock of [false, true, ...(dialect.blockStrings ?? [])]) {
+        assert.deepEqual(
+          splitLineComment(line, dialect, inBlock).endsInBlock,
+          scanLine(line, line.length, dialect, inBlock).inBlock,
+          `${id} ${JSON.stringify(line)} starting ${inBlock ? `inside ${inBlock}` : 'outside'} a block`
+        );
+      }
+    }
+  }
+});
+
+test('extractors refuse a line over 20000 characters', () => {
+  const line = 'y = sin(x) + ' + 'a'.repeat(20000);
+  assert.deepEqual(extractLineStatements(line, DEFAULT_LIMITS), []);
+  assert.equal(extractStatement(line, 5, DEFAULT_LIMITS), undefined);
+  assert.equal(extractAtCursor(line, 5, DEFAULT_LIMITS), undefined);
+  // The same statement on a short line is found.
+  assert.equal(extractStatement('y = sin(x) + a', 5, DEFAULT_LIMITS)?.text, 'sin(x) + a');
+});
+
+test('a trailing carriage return does not change the statement', () => {
+  const [crlf] = extractLineStatements('double y = a * b;\r', DEFAULT_LIMITS);
+  const [lf] = extractLineStatements('double y = a * b;', DEFAULT_LIMITS);
+  assert.deepEqual(crlf, lf);
+  assert.equal(extractLineStatements('y = a * b\r', DEFAULT_LIMITS)[0].text, 'a * b\r');
+  assert.deepEqual(splitLineComment('y = a; // c\r', c, false).comment, ' c\r');
+});
+
+test('unterminated strings and comments run to the end of the line and no further', () => {
+  assert.deepEqual(scanLine('x = "a * b', 10, c, false), { region: 'string', inBlock: false });
+  // A string does not carry over to the next line; a block comment does.
+  assert.deepEqual(scanLine('y = a * b', 9, c, false), { region: 'code', inBlock: false });
+  const open = 'x = a /* ' + 'c*d '.repeat(1000);
+  assert.deepEqual(scanLine(open, open.length, c, false), { region: 'comment', inBlock: true });
+  assert.equal(splitLineComment(open, c, false).code, 'x = a ');
+  // A quote in the statement keeps it from being parsed at all.
+  assert.deepEqual(extractLineStatements('x = "a * b', DEFAULT_LIMITS), []);
+});
+
+test('a triple-quoted Python string runs on over the lines below it', () => {
+  const q = '"""';
+  // A line opening one ends inside it; the lines below are string, not code.
+  assert.deepEqual(scanLine('s = """', 7, python, false), { region: 'string', inBlock: q });
+  assert.deepEqual(scanLine('y = a ** b', 5, python, q), { region: 'string', inBlock: q });
+  assert.deepEqual(splitLineComment('y = a ** b', python, q), { code: '', comment: undefined, commentAt: undefined, endsInBlock: q });
+  // Only its own delimiter closes it, and an escaped one does not.
+  assert.equal(scanLine("x ''' y", 7, python, q).inBlock, q);
+  assert.equal(scanLine("x ''' y", 7, python, "'''").inBlock, false);
+  assert.equal(scanLine('a \\""" b', 9, python, q).inBlock, q);
+  // Past the closing delimiter the scan is in code again.
+  assert.deepEqual(scanLine('"""  y = 1', 10, python, q), { region: 'code', inBlock: false });
+  assert.deepEqual(scanLine('"""  # c', 8, python, q), { region: 'comment', inBlock: false });
+  // A line that began inside the string gives no code, even past its end:
+  // what follows the delimiter is only the tail of an expression.
+  assert.deepEqual(splitLineComment('""" + y  # c', python, q), { code: '', comment: ' c', commentAt: 10, endsInBlock: false });
+  // A string opened and closed on one line stays in the code, as before.
+  assert.deepEqual(splitLineComment('y = len("""a""") + 1', python, false), {
+    code: 'y = len("""a""") + 1',
+    comment: undefined,
+    commentAt: undefined,
+    endsInBlock: false
+  });
+  assert.equal(splitLineComment('s = """abc', python, false).code, 's = """abc');
+  assert.equal(splitLineComment('s = """abc', python, false).endsInBlock, q);
+  // Not tracked when asked not to: the scan is the single-line one.
+  assert.deepEqual(scanLine('s = """', 7, python, false, false), { region: 'string', inBlock: false });
+  assert.equal(splitLineComment('s = """', python, false, false).endsInBlock, false);
+});
+
+test('a multi-line string is only tracked when the replay starts at the top of the file', () => {
+  const doc = ['s = """', 'y = a ** b', '"""', 'z = a * b'];
+  assert.equal(classifyRegion(doc, 1, 5, python), 'string');
+  assert.equal(classifyRegion(doc, 3, 5, python), 'code');
+  // The same delimiter opens and closes, so a replay that starts inside a
+  // string reads every delimiter the wrong way round. Past the lookback the
+  // lines are classified as they were before strings were tracked.
+  const long = ['s = """', ...Array.from({ length: 250 }, () => 'text'), '"""', 'y = a * b'];
+  assert.equal(classifyRegion(long, long.length - 1, 5, python), 'code');
+  assert.equal(classifyRegion(long, 1, 2, python), 'string');
+});
+
+test('a block comment that nests closes only at its own depth', () => {
+  const nest = { ...c, lineComment: [], blockComment: [['(*', '*)']] as [string, string][], nestedComments: true };
+  // An inner comment's close leaves the outer one open.
+  assert.deepEqual(scanLine('(* old (* inner *) y = x^2 + 1; *)', 25, nest, false), { region: 'comment', inBlock: 1 });
+  assert.deepEqual(splitLineComment('(* old (* inner *) y = x^2 + 1; *) z = a', nest, false).code, '  z = a');
+  assert.equal(splitLineComment('(* a (* b *) c', nest, false).endsInBlock, 1);
+  assert.equal(splitLineComment('(* a (* b', nest, false).endsInBlock, 2);
+  // The depth carries over lines, and only the last close ends it.
+  assert.deepEqual(splitLineComment('y = a *) z = b', nest, 2), { code: '', comment: 'y = a *) z = b', commentAt: 0, endsInBlock: 1 });
+  assert.deepEqual(splitLineComment('y = a *) z = b', nest, 1).code, ' z = b');
+  assert.deepEqual(scanLine('*) w', 4, nest, 1), { region: 'code', inBlock: false });
+  // Without the flag the first close ends the comment, as in C.
+  const flat = { ...nest, nestedComments: false };
+  assert.equal(splitLineComment('(* old (* inner *) y = x; *)', flat, false).code, '  y = x; *)');
+  assert.deepEqual(classifyRegion(['(* a', '(* b *)', 'y = 1', '*)', 'z = 2'], 2, 2, nest), 'comment');
+  assert.deepEqual(classifyRegion(['(* a', '(* b *)', 'y = 1', '*)', 'z = 2'], 4, 2, nest), 'code');
+});
+
+test('a call the language marks to skip is never code, however many lines it runs over', () => {
+  const mo = { ...c, stringDelims: ['"'], blockStrings: ['"'], skipCalls: ['annotation'] };
+  // On one line: the code around it stays, the call goes, brackets inside
+  // its strings and comments included.
+  assert.equal(splitLineComment('parameter Real k = 1 annotation(Dialog(group="a(b"));', mo, false).code, 'parameter Real k = 1  ;');
+  assert.equal(splitLineComment('k = 1 annotation (x = f(a) /* ) */ // )', mo, false).code, 'k = 1 ');
+  // Across lines: open brackets and an open string inside it carry over.
+  const doc = ['  annotation(Documentation(info="<html>', '<pre>', 'i = Ids (e - 1)', '</pre></html>"),', '    experiment(StopTime=1.0));', 'y = a * b;'];
+  const states: unknown[] = [];
+  let state: Parameters<typeof scanLine>[3] = false;
+  for (const line of doc) {
+    const parts = splitLineComment(line, mo, state);
+    states.push(parts.endsInBlock);
+    assert.deepEqual(parts.endsInBlock, scanLine(line, line.length, mo, state).inBlock, line);
+    if (line !== 'y = a * b;' && line !== '    experiment(StopTime=1.0));') assert.equal(parts.code.trim(), '', line);
+    state = parts.endsInBlock;
+  }
+  assert.deepEqual(states, [{ skip: 2, inner: '"' }, { skip: 2, inner: '"' }, { skip: 2, inner: '"' }, { skip: 1, inner: false }, false, false]);
+  assert.equal(splitLineComment(doc[4], mo, { skip: 1, inner: false }).code, ';');
+  // Inside it is never code, even with comments shown.
+  assert.equal(classifyRegion(doc, 2, 5, mo), 'string');
+  assert.equal(classifyRegion(doc, 5, 5, mo), 'code');
+  // Only the word itself, followed by its bracket.
+  assert.equal(splitLineComment('myannotation(a) = b * c', mo, false).code, 'myannotation(a) = b * c');
+  assert.equal(splitLineComment('annotation_x(a) = b * c', mo, false).code, 'annotation_x(a) = b * c');
+  assert.equal(splitLineComment('annotation = b * c', mo, false).code, 'annotation = b * c');
+  // Elsewhere nothing changes.
+  assert.equal(splitLineComment('y = annotation(a) * b;', c, false).code, 'y = annotation(a) * b;');
+});
+
+test('a language whose strings need the whole file above is not read past the replay', () => {
+  const mo = { ...c, stringDelims: ['"'], blockStrings: ['"'], replayFromTop: true };
+  const doc = ['x = 1 "doc', 'i = a * b', '"', 'y = a * b'];
+  assert.equal(classifyRegion(doc, 1, 5, mo), 'string');
+  assert.equal(classifyRegion(doc, 3, 5, mo), 'code');
+  // Past the replay the state is unknown: nothing there is code.
+  const long = Array.from({ length: 300 }, () => 'y = a * b');
+  assert.equal(classifyRegion(long, 299, 5, mo, 200), 'string');
+  assert.equal(classifyRegion(long, 150, 5, mo, 200), 'code');
+  assert.equal(classifyRegion(long, 150, 5, mo, 200, false), 'string');
+  // Without the flag a far line is still classified, strings untracked.
+  assert.equal(classifyRegion(long, 299, 5, { ...mo, replayFromTop: false }, 200), 'code');
 });

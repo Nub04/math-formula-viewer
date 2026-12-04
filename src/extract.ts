@@ -11,9 +11,16 @@
  *     string literal, by replaying a bounded window of previous lines through
  *     the same single-line scanner.
  *
+ * The state carried from one line to the next is a {@link BlockState}: a
+ * block comment, or a string that runs on over lines (Python's `"""`). Such
+ * a string opens and closes with the same spelling, so a replay that starts
+ * inside one reads every delimiter the wrong way round; it is tracked only
+ * when the replay starts at the first line of the document.
+ *
  * Neither function applies a regular expression to source text.
  */
 
+import { isSymbolLetter } from './emit';
 import { DEFAULT_LIMITS, type Dialect, type Extraction, type Limits, type Region } from './types';
 
 /**
@@ -48,7 +55,7 @@ const isWordCode = (c: number): boolean => c < 128 && WORD_CODE[c] === 1;
 interface ScanLeads {
   /** First characters of every block-comment closer. */
   close: string;
-  /** First characters of line-comment markers, block openers and string delimiters. */
+  /** First characters of line-comment markers, block openers and string delimiters, multi-line ones included. */
   code: string;
   /** ASCII lookup of the two strings above: bit LEAD_CODE and bit LEAD_CLOSE. */
   ascii: Uint8Array;
@@ -67,11 +74,14 @@ const scanLeadCache = new WeakMap<Dialect, ScanLeads>();
 function scanLeads(dialect: Dialect): ScanLeads {
   let leads = scanLeadCache.get(dialect);
   if (!leads) {
-    const close = dialect.blockComment.map(([, c]) => c[0] ?? '').join('');
+    // Where comments nest, an opener inside one matters as much as a closer.
+    const close = dialect.blockComment.map(([o, c]) => (c[0] ?? '') + (dialect.nestedComments ? o[0] ?? '' : '')).join('');
     const code =
       dialect.lineComment.map((m) => m[0] ?? '').join('') +
       dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
-      dialect.stringDelims.join('');
+      dialect.stringDelims.join('') +
+      (dialect.blockStrings ?? []).map((d) => d[0] ?? '').join('') +
+      (dialect.skipCalls ?? []).map((w) => w[0] ?? '').join('');
     const ascii = new Uint8Array(128);
     for (let k = 0; k < code.length; k++) {
       const c = code.charCodeAt(k);
@@ -87,12 +97,102 @@ function scanLeads(dialect: Dialect): ScanLeads {
   return leads;
 }
 
+/**
+ * What is open where a line starts or ends: nothing (`false`), a block
+ * comment (`true`, or its depth where comments nest), or a multi-line
+ * string, named by its delimiter.
+ */
+export type BlockState = boolean | string | number | Skipped;
+
+/**
+ * Inside a call the language marks to skip (Modelica's `annotation(...)`):
+ * how many brackets are open, and whether a comment (`true`) or a string
+ * (its delimiter) is open inside them.
+ */
+export interface Skipped {
+  skip: number;
+  inner: boolean | string;
+}
+
+/**
+ * One step inside a skipped call at `i`. Brackets inside its strings and
+ * comments do not count, and its strings run on over lines. The state is
+ * `false` once its last bracket closes.
+ */
+function skipStep(line: string, i: number, dialect: Dialect, state: Skipped): [number, BlockState] {
+  const inner = state.inner;
+  if (typeof inner === 'string') {
+    if (line.charCodeAt(i) === 92) return [i + 2, state];
+    return line.startsWith(inner, i) ? [i + inner.length, { skip: state.skip, inner: false }] : [i + 1, state];
+  }
+  if (inner) {
+    const close = blockCloser(line, i, dialect);
+    return close ? [i + close[1].length, { skip: state.skip, inner: false }] : [i + 1, state];
+  }
+  const open = blockOpener(line, i, dialect);
+  if (open) return [i + open[0].length, { skip: state.skip, inner: true }];
+  if (dialect.lineComment.some((m) => line.startsWith(m, i))) return [line.length, state];
+  const ch = line[i];
+  const quote = dialect.blockStrings?.find((d) => line.startsWith(d, i)) ?? (dialect.stringDelims.includes(ch) ? ch : undefined);
+  if (quote) return [i + quote.length, { skip: state.skip, inner: quote }];
+  if (ch === '(') return [i + 1, { skip: state.skip + 1, inner: false }];
+  if (ch === ')') return [i + 1, state.skip > 1 ? { skip: state.skip - 1, inner: false } : false];
+  return [i + 1, state];
+}
+
+/**
+ * Where a call to skip starts at `i` (a word of `skipCalls`, not inside a
+ * longer name, and its `(`), the index past the bracket; else -1.
+ */
+function skipAt(line: string, i: number, dialect: Dialect): number {
+  if (!dialect.skipCalls || isWordCode(line.charCodeAt(i - 1))) return -1;
+  const word = dialect.skipCalls.find((w) => line.startsWith(w, i) && !isWordCode(line.charCodeAt(i + w.length)));
+  if (!word) return -1;
+  let j = i + word.length;
+  while (line[j] === ' ' || line[j] === '\t') j++;
+  return line[j] === '(' ? j + 1 : -1;
+}
+
+/**
+ * The block comment opening at `i`, if any. Where block comments take lines
+ * of their own (MATLAB's `%{`), only a line holding the opener alone opens one.
+ */
+function blockOpener(line: string, i: number, dialect: Dialect): [string, string] | undefined {
+  const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+  return open && (!dialect.blockCommentLines || line.trim() === open[0]) ? open : undefined;
+}
+
+/** The block comment closing at `i`, if any (alone on its line where {@link blockOpener} asks so). */
+function blockCloser(line: string, i: number, dialect: Dialect): [string, string] | undefined {
+  const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
+  return close && (!dialect.blockCommentLines || line.trim() === close[1]) ? close : undefined;
+}
+
+/** True when a state is inside a block comment, at any depth. */
+const inComment = (state: BlockState): boolean => state === true || typeof state === 'number';
+
+/**
+ * One step inside a block comment at `i`: the state after a closer (one
+ * level out where comments nest), after an opener where they nest (one
+ * level in), or unchanged, with the index past what was read.
+ */
+function commentStep(line: string, i: number, dialect: Dialect, state: BlockState): [number, BlockState] {
+  if (dialect.nestedComments) {
+    const open = blockOpener(line, i, dialect);
+    if (open) return [i + open[0].length, (state as number) + 1];
+  }
+  const close = blockCloser(line, i, dialect);
+  if (!close) return [i + 1, state];
+  const depth = typeof state === 'number' ? state - 1 : 0;
+  return [i + close[1].length, depth > 0 ? depth : false];
+}
+
 /** What the single-line scanner reports back to its caller. */
 export interface LineScan {
   /** The region the scan stopped in. */
   region: Region;
-  /** Whether a block comment is still open at the point the scan stopped. */
-  inBlock: boolean;
+  /** What is still open at the point the scan stopped. */
+  inBlock: BlockState;
 }
 
 /**
@@ -102,20 +202,28 @@ export interface LineScan {
  * `lookback` preceding lines are replayed in full to recover the block-comment
  * state at the start of the target line; only then is the target line scanned,
  * and only as far as `column`.
+ *
+ * @param fromTop `lines[0]` is the first line of the document. Multi-line
+ *   strings are tracked only when the replay starts there.
  */
 export function classifyRegion(
   lines: string[],
   lineIndex: number,
   column: number,
   dialect: Dialect,
-  lookback = 200
+  lookback = 200,
+  fromTop = true
 ): Region {
-  let inBlock = false;
+  let inBlock: BlockState = false;
   const from = Math.max(0, lineIndex - lookback);
+  const strings = fromTop && from === 0;
+  // Its strings share a delimiter with one-line strings, so a replay that
+  // starts below the top cannot tell code from string: nothing is code.
+  if (dialect.replayFromTop && !strings) return 'string';
   for (let i = from; i < lineIndex; i++) {
-    inBlock = scanLine(lines[i] ?? '', (lines[i] ?? '').length, dialect, inBlock).inBlock;
+    inBlock = scanLine(lines[i] ?? '', (lines[i] ?? '').length, dialect, inBlock, strings).inBlock;
   }
-  return scanLine(lines[lineIndex] ?? '', column, dialect, inBlock).region;
+  return scanLine(lines[lineIndex] ?? '', column, dialect, inBlock, strings).region;
 }
 
 /**
@@ -124,28 +232,44 @@ export function classifyRegion(
  *
  * Exported for tests: replaying lines through this directly is how the
  * multi-line behaviour of `classifyRegion` is checked.
+ *
+ * @param strings track multi-line strings; when false their delimiters are
+ *   read as ordinary quotes that end with the line.
  */
-export function scanLine(line: string, column: number, dialect: Dialect, inBlock: boolean): LineScan {
+export function scanLine(line: string, column: number, dialect: Dialect, inBlock: BlockState, strings = true): LineScan {
   const leads = scanLeads(dialect);
   const ascii = leads.ascii;
+  const blockStrings = strings ? dialect.blockStrings : undefined;
   let i = 0;
   // Char code of the open string's delimiter, -1 when outside a string.
   let quote = -1;
   while (i < line.length) {
     if (i >= column) break;
     const c = line.charCodeAt(i);
+    if (typeof inBlock === 'object') {
+      [i, inBlock] = skipStep(line, i, dialect, inBlock);
+      continue;
+    }
+    if (typeof inBlock === 'string') {
+      if (c === 92) {
+        // backslash
+        i += 2;
+        continue;
+      }
+      if (c === inBlock.charCodeAt(0) && line.startsWith(inBlock, i)) {
+        i += inBlock.length;
+        inBlock = false;
+        continue;
+      }
+      i++;
+      continue;
+    }
     if (inBlock) {
       if (!isLead(c, leads.close, ascii, LEAD_CLOSE)) {
         i++;
         continue;
       }
-      const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
-      if (close) {
-        inBlock = false;
-        i += close[1].length;
-        continue;
-      }
-      i++;
+      [i, inBlock] = commentStep(line, i, dialect, inBlock);
       continue;
     }
     if (quote >= 0) {
@@ -162,13 +286,22 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i++;
       continue;
     }
-    if (dialect.lineComment.some((m) => line.startsWith(m, i))) {
+    if (
+      !blockOpener(line, i, dialect) !== undefined &&
+      dialect.lineComment.some((m) => line.startsWith(m, i))
+    ) {
       return { region: i >= column ? 'code' : 'comment', inBlock };
     }
-    const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const open = blockOpener(line, i, dialect);
     if (open) {
-      inBlock = true;
+      inBlock = dialect.nestedComments ? 1 : true;
       i += open[0].length;
+      continue;
+    }
+    const long = blockStrings?.find((d) => line.startsWith(d, i));
+    if (long) {
+      inBlock = long;
+      i += long.length;
       continue;
     }
     if (dialect.stringDelims.includes(line[i])) {
@@ -176,9 +309,17 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i++;
       continue;
     }
+    const skipped = skipAt(line, i, dialect);
+    if (skipped >= 0) {
+      inBlock = { skip: 1, inner: false };
+      i = skipped;
+      continue;
+    }
     i++;
   }
-  if (inBlock) return { region: 'comment', inBlock };
+  // A skipped call is never drawn, even where comments are.
+  if (typeof inBlock === 'string' || typeof inBlock === 'object') return { region: 'string', inBlock };
+  if (inComment(inBlock)) return { region: 'comment', inBlock };
   if (quote >= 0) return { region: 'string', inBlock };
   return { region: 'code', inBlock };
 }
@@ -195,8 +336,8 @@ export interface LineParts {
   comment?: string;
   /** Offset in the original line at which `comment` starts. */
   commentAt?: number;
-  /** Whether a block comment is still open at the end of the line. */
-  endsInBlock: boolean;
+  /** What is still open at the end of the line. */
+  endsInBlock: BlockState;
 }
 
 /**
@@ -209,14 +350,20 @@ export interface LineParts {
  * same line, since `y = a*b; // the interesting one` has a formula on each
  * side of the marker.
  *
- * @param inBlock whether a block comment is already open at the line's start
+ * A line that starts inside a multi-line string has no code half at all:
+ * past the string's end there is only the tail of an expression.
+ *
+ * @param inBlock what is already open at the line's start
+ * @param strings track multi-line strings, as in {@link scanLine}
  */
-export function splitLineComment(line: string, dialect: Dialect, inBlock: boolean): LineParts {
+export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockState, strings = true): LineParts {
   const codeParts: string[] = [];
+  const blockStrings = strings ? dialect.blockStrings : undefined;
+  const noCode = typeof inBlock === 'string';
   let codeFrom = inBlock ? -1 : 0;
   let comment: string | undefined;
   let commentAt: number | undefined;
-  let bodyStart = inBlock ? 0 : -1;
+  let bodyStart = inComment(inBlock) ? 0 : -1;
   // Char code of the open string's delimiter, -1 when outside a string.
   let quote = -1;
   let i = 0;
@@ -225,24 +372,40 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
 
   while (i < line.length) {
     const c = line.charCodeAt(i);
+    if (typeof inBlock === 'object') {
+      [i, inBlock] = skipStep(line, i, dialect, inBlock);
+      if (inBlock === false) codeFrom = i;
+      continue;
+    }
+    if (typeof inBlock === 'string') {
+      if (c === 92) {
+        // backslash
+        i += 2;
+        continue;
+      }
+      if (c === inBlock.charCodeAt(0) && line.startsWith(inBlock, i)) {
+        i += inBlock.length;
+        inBlock = false;
+        continue;
+      }
+      i++;
+      continue;
+    }
     if (inBlock) {
       if (!isLead(c, leads.close, ascii, LEAD_CLOSE)) {
         i++;
         continue;
       }
-      const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
-      if (close) {
+      const at = i;
+      [i, inBlock] = commentStep(line, i, dialect, inBlock);
+      if (inBlock === false) {
         if (comment === undefined && bodyStart >= 0) {
-          comment = line.slice(bodyStart, i);
+          comment = line.slice(bodyStart, at);
           commentAt = bodyStart;
         }
-        inBlock = false;
         bodyStart = -1;
-        i += close[1].length;
         codeFrom = i;
-        continue;
       }
-      i++;
       continue;
     }
     if (quote >= 0) {
@@ -259,20 +422,30 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       i++;
       continue;
     }
-    const lineMarker = dialect.lineComment.find((m) => line.startsWith(m, i));
+    // A block opener that begins with a line marker (`#=` in Julia, `--[[`
+    // in Lua) is the block comment.
+    const blockFirst = blockOpener(line, i, dialect);
+    const lineMarker = blockFirst ? undefined : dialect.lineComment.find((m) => line.startsWith(m, i));
     if (lineMarker) {
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
       commentAt = i + lineMarker.length;
       comment = line.slice(commentAt);
-      return { code: codeParts.join(' '), comment, commentAt, endsInBlock: false };
+      return { code: noCode ? '' : codeParts.join(' '), comment, commentAt, endsInBlock: false };
     }
-    const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const open = blockOpener(line, i, dialect);
     if (open) {
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
       codeFrom = -1;
-      inBlock = true;
+      inBlock = dialect.nestedComments ? 1 : true;
       i += open[0].length;
       bodyStart = i;
+      continue;
+    }
+    // A multi-line string stays in the code, as a one-line string does.
+    const long = blockStrings?.find((d) => line.startsWith(d, i));
+    if (long) {
+      inBlock = long;
+      i += long.length;
       continue;
     }
     if (dialect.stringDelims.includes(line[i])) {
@@ -280,15 +453,23 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       i++;
       continue;
     }
+    const skipped = skipAt(line, i, dialect);
+    if (skipped >= 0) {
+      if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
+      codeFrom = -1;
+      inBlock = { skip: 1, inner: false };
+      i = skipped;
+      continue;
+    }
     i++;
   }
 
   if (codeFrom >= 0) codeParts.push(line.slice(codeFrom));
-  if (inBlock && comment === undefined && bodyStart >= 0) {
+  if (inComment(inBlock) && comment === undefined && bodyStart >= 0) {
     comment = line.slice(bodyStart);
     commentAt = bodyStart;
   }
-  return { code: codeParts.join(' '), comment, commentAt, endsInBlock: inBlock };
+  return { code: noCode ? '' : codeParts.join(' '), comment, commentAt, endsInBlock: inBlock };
 }
 
 /**
@@ -298,6 +479,8 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
  * the wrong question when the whole visible screen is being rendered at once.
  * This walks the `;`-separated segments instead and asks the same extractor
  * about each one, so `a = f(x); b = g(y);` yields both.
+ *
+ * For the tests only; the extension's bundle leaves it out.
  *
  * @param cap most statements to return from one line; a line with more than a
  *   handful of them is punctuation, not mathematics.
@@ -402,6 +585,13 @@ export interface StatementExtraction {
   assignedTo?: string;
 }
 
+/**
+ * A character of an assigned name: a word character, or one of the symbols
+ * `latexIdent` can draw. HP PPL names such as `Δv` carry those, and cutting
+ * the name at the symbol labelled the formula `v`.
+ */
+const isNameCode = (c: number): boolean => isWordCode(c) || (c >= 128 && isSymbolLetter(String.fromCharCode(c)));
+
 /** Operator characters that make a neighbouring `=` part of a longer operator. */
 const COMPOUND_LEAD = new Set(['=', '!', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^']);
 
@@ -437,6 +627,60 @@ function annotationColon(line: string, from: number, to: number): number {
     }
   }
   return -1;
+}
+
+/**
+ * Words that, leading a statement, make its first top-level `:` the end of a
+ * block header or label rather than a type annotation.
+ *
+ * Only words that can never begin an annotated declaration belong here.
+ * `public`/`private`/`protected` are TypeScript field modifiers
+ * (`private area: number = w * h`) and `default` is an ordinary Python name
+ * (`default: float = a * b`), so those stay out, though in C++ and in a C
+ * `switch` they can end in a label colon too. `case` is a Python name and a
+ * TypeScript field name as well (`case: int = a * b`), so it opens a block
+ * only with a label between it and the colon: see {@link STANDALONE_LEADS}.
+ */
+const BLOCK_LEADS: ReadonlySet<string> = new Set([
+  'case',
+  'if',
+  'elif',
+  'else',
+  'while',
+  'for',
+  'with',
+  'try',
+  'except',
+  'finally'
+]);
+
+/**
+ * The {@link BLOCK_LEADS} words that open a block with nothing before the
+ * colon: `else:`, `try:`, `finally:` and a bare `except:`. Every other lead
+ * takes a label or a condition first (`case 1:`, `if c:`), so with the colon
+ * straight after it the word is the name being annotated.
+ */
+const STANDALONE_LEADS: ReadonlySet<string> = new Set(['else', 'try', 'except', 'finally']);
+
+/**
+ * True when `line.slice(from, to)` starts with a {@link BLOCK_LEADS} word
+ * that is not followed straight by its colon (unless it is one of the
+ * {@link STANDALONE_LEADS}).
+ *
+ * In `case 1: y = a * b` and Python's `if c: y = a * b` the colon closes a
+ * label or a header, and the statement after it is an ordinary assignment to
+ * `y`. Read as an annotation, the formula was labelled `1` or `c` instead.
+ */
+function opensBlock(line: string, from: number, to: number): boolean {
+  let s = from;
+  while (s < to && (line.charCodeAt(s) === 32 || line.charCodeAt(s) === 9)) s++;
+  let e = s;
+  while (e < to && isWordCode(line.charCodeAt(e))) e++;
+  const word = line.slice(s, e);
+  if (e === s || !BLOCK_LEADS.has(word)) return false;
+  let c = e;
+  while (c < to && (line.charCodeAt(c) === 32 || line.charCodeAt(c) === 9)) c++;
+  return line.charCodeAt(c) !== 58 || STANDALONE_LEADS.has(word);
 }
 
 /**
@@ -547,12 +791,20 @@ function statementInSegment(
     // is the generic argument `Canon`, so the formula gets labelled with a
     // type name. A top-level ':' means annotation syntax (Rust, TypeScript,
     // Python), and the name is the last identifier before *that* instead.
-    let e = annotationColon(line, segStart, eq);
+    let e = opensBlock(line, segStart, eq) ? -1 : annotationColon(line, segStart, eq);
     if (e < 0) e = eq;
-    while (e > segStart && !isWordCode(line.charCodeAt(e - 1))) e--;
+    // Any other character outside ASCII belongs to a name it cannot draw
+    // (`café`, `λ`). That label is left off, rather than shown cut short
+    // (`caf`), or taken from the word before it (`double`).
+    let undrawable = false;
+    while (e > segStart && !isNameCode(line.charCodeAt(e - 1))) {
+      if (line.charCodeAt(e - 1) >= 128) undrawable = true;
+      e--;
+    }
     let s = e;
-    while (s > segStart && isWordCode(line.charCodeAt(s - 1))) s--;
-    if (e > s) assignedTo = line.slice(s, e);
+    while (s > segStart && isNameCode(line.charCodeAt(s - 1))) s--;
+    if (s > segStart && line.charCodeAt(s - 1) >= 128) undrawable = true;
+    if (e > s && !undrawable) assignedTo = line.slice(s, e);
     exprStart = eq + 1;
   }
 

@@ -11,9 +11,7 @@
  */
 
 import { dialectFor } from '../src/dialects/index';
-import { isMathematical, latexIdent, toLatex, wrapDisplay } from '../src/emit';
-import { extractLineStatements } from '../src/extract';
-import { Parser } from '../src/parser';
+import { lineFormulas } from '../src/line';
 import { DEFAULT_LIMITS } from '../src/types';
 
 /** `math` must render; `noise` must be refused by the mathematical-content gate. */
@@ -38,11 +36,16 @@ const CASES: Array<[string, string, Expect]> = [
   ['python', 'y = x**2**3', 'math'],
   ['c', 'double q = pow(pow(x, 2), 3);', 'math'],
   ['python', 'z = a[i][j] + 1', 'math'],
+  ['c', 'double x1_new = x1_old + dx1_dt * h;', 'math'],
+  ['python', 'v2_rel = v2_abs - u1_x', 'math'],
+  ['hpppl', 'Δv:=a*Δt + θ1 + σ_x + √x;', 'math'],
   // --- numeric literals must not be mangled ---
   ['rust', 'let x = 1.0f64 + 2.5f32;', 'math'],
   ['rust', 'let n = 1_000_000 * 2;', 'math'],
   ['c', 'double d = 1.5e-3 * 2.0f;', 'math'],
   ['java', 'long big = 1_000L + 2;', 'math'],
+  ['c', 'double v = pow(1e-3, 2);', 'math'],
+  ['python', 'y = 2.5e3**n', 'math'],
   // --- genuine mathematics must keep working ---
   ['rust', 'let d = (x*x + y*y).sqrt();', 'math'],
   ['rust', 'let h = x.hypot(y);', 'math'],
@@ -72,7 +75,22 @@ const CASES: Array<[string, string, Expect]> = [
   // borrows and casts are parse aids, never evidence of mathematics
   ['rust', 'let back = crate::isosig::to_isosig(&mine);', 'noise'],
   ['rust', 'let c = my_nbrs.difference(&theirs).count();', 'noise'],
-  ['rust', 'let f = (x as f64) / (n as f64);', 'math']
+  ['rust', 'let f = (x as f64) / (n as f64);', 'math'],
+  // a subtracted argument is grouped only where subtraction needs it
+  ['c', 'double d = fdim(a, b * c) + fdim(a, -b) + fdim(a, b / c);', 'math'],
+  ['rust', 'let d = a.abs_diff(b * c) + a.abs_diff(b - c);', 'math'],
+  // a big operator is grouped only where what follows would be read into it
+  ['python', 'y = 2 * np.sum(x) - np.sum(a * b) + sum(x)**2', 'math'],
+  ['python', 'y = -sum(x) * sum(y) * 3', 'math'],
+  ['hpppl', 'Y:=2*SUM(A)+PRODUCT(A+B)^2;', 'math'],
+  ['python', 'y = sum(x)[i] * 2 + np.sum(x)[0][1] + np.transpose(sum(x))', 'math'],
+  ['rust', 'let y = v.sum()[0];', 'math'],
+  ['hpppl', 'Y:=SUM(A)[1]*PRODUCT(A)[2];', 'math'],
+  // a fraction or a power beside a modulo needs no group; C's `%` takes
+  // integers, so a division that is its operand truncates
+  ['c', 'int r = a / b % c + a % pow(b, 2) + a * b % c;', 'math'],
+  ['c', 'int r = a / b % c;', 'math'],
+  ['python', 'r = a // b % c + a % b**2 - (a % b) * c', 'math']
 ];
 
 interface Rendered {
@@ -91,24 +109,11 @@ async function main(): Promise<void> {
       failures++;
       continue;
     }
-    // Exactly the extension's chain: extract -> parse -> gate -> emit.
-    const statements = extractLineStatements(source, DEFAULT_LIMITS);
-    let latex: string | undefined;
-    let shown = '';
-    for (const statement of statements) {
-      try {
-        const tree = Parser.parse(statement.text, dialect, DEFAULT_LIMITS);
-        if (!isMathematical(tree, dialect)) continue;
-        const body = toLatex(tree, dialect);
-        latex = wrapDisplay(
-          statement.assignedTo ? `${latexIdent(statement.assignedTo)} = ${body}` : body
-        );
-        shown = statement.text;
-        break;
-      } catch {
-        /* try the next statement on the line */
-      }
-    }
+    // Exactly the extension's chain: comment split -> statements read
+    // through the language's syntax -> parse -> gate -> emit.
+    const formulas = lineFormulas(language, source, DEFAULT_LIMITS);
+    const latex: string | undefined = formulas[0];
+    const shown = source.trim();
 
     if (!latex) {
       const ok = expect === 'noise';

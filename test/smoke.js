@@ -6,7 +6,7 @@
 // the things only a real build can be wrong about:
 //
 //   - the activation bundle actually loads and registers its providers
-//   - `await import('./render.js')` survived the bundler as a runtime require
+//   - `require('./render.js')` survived the bundler as a runtime require
 //   - MathJax is NOT on the activation path
 //   - a hover on real source produces an SVG data URI, not silence
 //   - the inline decoration path sets a decoration
@@ -170,6 +170,19 @@ Module._load = function (request, parent, isMain) {
   return origLoad.apply(this, arguments);
 };
 
+// The idle-release timer (minutes long) is held here, to be run by hand;
+// every shorter timer (the debounce) is a real one.
+const idleTimers = [];
+const realSetTimeout = global.setTimeout;
+global.setTimeout = function (fn, ms, ...rest) {
+  if (ms >= 60 * 1000) {
+    const handle = { fn, unrefd: false, unref() { handle.unrefd = true; return handle; }, ref() { handle.unrefd = false; return handle; } };
+    idleTimers.push(handle);
+    return handle;
+  }
+  return realSetTimeout(fn, ms, ...rest);
+};
+
 // ---------------------------------------------------------------- fixture
 const LINES = [
   '#include <cmath>',
@@ -223,37 +236,123 @@ async function main() {
   const extBytes = Buffer.byteLength(extSrc);
 
   check(
-    'activation bundle stays small (< 60 KB)',
-    extBytes < 60 * 1024,
+    'activation bundle stays small (< 32 KB)',
+    extBytes < 32 * 1024,
     `${(extBytes / 1024).toFixed(1)} KB`
+  );
+  // The syntax tables ship as dist/dialects/<id>.json and are read on first
+  // use; only the language-id manifest belongs in the activation bundle, and
+  // nothing of the tables in the engine either. HLSL's "groupshared" is a
+  // declaration word that appears nowhere but the tables, so it must be in
+  // the JSON and in neither bundle.
+  const SENTINEL = 'groupshared';
+  const engineSrc = fs.existsSync(path.join(DIST, 'engine.js')) ? fs.readFileSync(path.join(DIST, 'engine.js'), 'utf8') : '';
+  const tableSrc = fs.existsSync(path.join(DIST, 'dialects'))
+    ? fs.readdirSync(path.join(DIST, 'dialects')).map((f) => fs.readFileSync(path.join(DIST, 'dialects', f), 'utf8')).join('\n')
+    : '';
+  check('the sentinel is in the syntax tables', tableSrc.includes(SENTINEL), `no ${SENTINEL} in dist/dialects/`);
+  check(
+    'no syntax table in the activation bundle',
+    !extSrc.includes(SENTINEL),
+    'a syntax table was bundled into dist/extension.js'
+  );
+  check(
+    'no syntax table in the engine bundle',
+    engineSrc !== '' && !engineSrc.includes(SENTINEL),
+    'a syntax table was bundled into dist/engine.js'
+  );
+  // Document math is its own chunk: "filecontents" is one of the scanner's
+  // verbatim environments and appears nowhere else.
+  const texPath = path.join(DIST, 'docs.js');
+  check('dist/docs.js exists', fs.existsSync(texPath));
+  check(
+    'the document scanner is NOT on the activation path',
+    !extSrc.includes('filecontents') && /require\(\s*["']\.\/docs["']\s*\)/.test(extSrc),
+    'dist/extension.js holds the scanner, or does not require ./docs'
   );
   check(
     'MathJax is NOT on the activation path',
     !/mathjax/i.test(extSrc),
     'activation bundle mentions mathjax'
   );
-  // The renderer loads only the five TeX packages it enables. Importing
-  // AllPackages pulled in the other ~25 (mhchem, bussproofs, physics, ...),
-  // about 160 KB that was parsed and registered on every first render.
+  // The renderer loads only the two TeX packages it enables, base and ams.
+  // Importing AllPackages pulled in the other ~30 (mhchem, bussproofs,
+  // physics, ...), about 160 KB that was parsed and registered on every
+  // first render. The packages that define macros or draw unknown ones must
+  // not be there at all (see test/render-state.js).
   const renderSrc = fs.readFileSync(renderPath, 'utf8');
   check(
     'renderer bundle carries no unused TeX packages',
-    !/mhchem|bussproofs|BussproofsConfiguration|PhysicsConfiguration/.test(renderSrc),
+    !/mhchem|bussproofs|BussproofsConfiguration|PhysicsConfiguration|NewcommandConfiguration|ConfigMacrosConfiguration|NoUndefinedConfiguration/.test(renderSrc),
     'an unused TeX package was bundled into dist/render.js'
   );
+  // A plain `require`, not `import()`: a module loaded through the ESM
+  // loader stays in its cache for good, so the renderer could never be
+  // released when idle.
   check(
-    "dynamic import of './render.js' survived bundling",
-    /import\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc) ||
-      /require\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc),
-    'no runtime reference to ./render.js found'
+    "the renderer is loaded by a runtime require of './render.js'",
+    /require\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc) && !/import\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc),
+    'no runtime require of ./render.js found'
   );
 
   // --- activation -----------------------------------------------------------
+  // Every read of a dialect table goes through here, so the tests below can
+  // see when tables are read, and make one read fail on purpose.
+  const DIALECT_DIR = path.join(DIST, 'dialects');
+  const readFileSync = fs.readFileSync;
+  const dialectReads = [];
+  let failDialectRead = null;
+  let corruptDialectRead = null;
+  fs.readFileSync = function (file, ...rest) {
+    if (typeof file === 'string' && path.dirname(path.resolve(file)) === DIALECT_DIR) {
+      dialectReads.push(path.basename(file));
+      if (path.basename(file) === failDialectRead) throw new Error(`injected read failure: ${file}`);
+      if (path.basename(file) === corruptDialectRead) {
+        // Valid JSON, right id, wrong shape: the lexer cannot iterate a number.
+        const table = JSON.parse(readFileSync.call(this, file, ...rest));
+        return JSON.stringify({ ...table, lineComment: 5 });
+      }
+    }
+    return readFileSync.call(this, file, ...rest);
+  };
+  const consoleErrors = [];
+  const consoleError = console.error;
+  console.error = (...a) => consoleErrors.push(a.map(String).join(' '));
+
+  // Activation with the extension switched off and the inline preview on,
+  // with a C++ editor already open: nothing may be read or painted.
+  setConfig({ enable: false, inlinePreview: true, debounceMs: 0 });
+  const openAtStart = [];
+  vscodeStub.window.activeTextEditor = {
+    document: makeDoc('cpp', LINES),
+    selection: { active: new Position(EXPR_LINE, 12) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(LINES.length - 1, 0))],
+    setDecorations(_type, ranges) {
+      openAtStart.push(ranges);
+    },
+  };
   const ext = require(extPath);
   const ctx = { subscriptions: [] };
   ext.activate(ctx);
+  check('activate() reads no dialect table', dialectReads.length === 0, dialectReads.join(', '));
+  await new Promise((r) => setTimeout(r, 100));
+  check(
+    'with enable=false, the editor open at activation reads no table and is not painted',
+    dialectReads.length === 0 && openAtStart.length === 0,
+    `reads ${dialectReads.join(', ')}; ${openAtStart.length} paints`
+  );
+  vscodeStub.window.activeTextEditor = undefined;
+  setConfig({});
 
-  const langs = registered.hovers.map((h) => h.sel);
+  // One registration whose selector lists every language id: one adapter,
+  // one RPC and one hover-registry entry in the workbench instead of one per id.
+  check(
+    'one hover registration covers every language',
+    registered.hovers.length === 1 && Array.isArray(registered.hovers[0].sel),
+    `${registered.hovers.length} registrations`
+  );
+  const selectorOf = (h) => (Array.isArray(h.sel) ? h.sel : [h.sel]);
+  const langs = registered.hovers.flatMap(selectorOf);
   for (const lang of [
     'c',
     'cpp',
@@ -284,12 +383,45 @@ async function main() {
     unactivated.length === 0,
     `missing onLanguage for: ${unactivated.join(', ')}`
   );
+  // LaTeX and Markdown documents have no dialect: their math is TeX already,
+  // found by the document chunk (dist/docs.js).
+  const DOC_LANGS = ['latex', 'markdown'];
+  check('hover provider registered for the document languages', DOC_LANGS.every((l) => langs.includes(l)));
+  check(
+    'Jupyter notebooks activate the extension',
+    manifest.activationEvents.includes('onNotebook:jupyter-notebook')
+  );
+  // Every registered code language must be claimed by exactly one dialect
+  // file, and every dialect file must claim only registered languages.
+  const dialectFiles = fs.existsSync(DIALECT_DIR) ? fs.readdirSync(DIALECT_DIR).sort() : [];
+  check('dist/dialects/ holds one JSON table per dialect', dialectFiles.length > 0 && dialectFiles.every((f) => f.endsWith('.json')), dialectFiles.join(', '));
+  const claimedBy = new Map();
+  let badFile = '';
+  for (const file of dialectFiles) {
+    let dialect;
+    try {
+      dialect = JSON.parse(readFileSync(path.join(DIALECT_DIR, file), 'utf8'));
+    } catch (e) {
+      badFile = `${file}: ${e.message}`;
+      continue;
+    }
+    if (dialect.id + '.json' !== file || !Array.isArray(dialect.languages)) badFile = `${file}: id or languages wrong`;
+    for (const l of dialect.languages || []) claimedBy.set(l, [...(claimedBy.get(l) || []), file]);
+  }
+  check('every dialect file parses and is named after its id', badFile === '', badFile);
+  const unclaimed = langs.filter((l) => !DOC_LANGS.includes(l) && (claimedBy.get(l) || []).length !== 1);
+  const unregistered = [...claimedBy.keys()].filter((l) => !langs.includes(l));
+  check(
+    'every registered language has exactly one dialect file, and no file claims more',
+    dialectFiles.length > 0 && unclaimed.length === 0 && unregistered.length === 0,
+    `unclaimed or doubly claimed: ${unclaimed.join(', ')}; not registered: ${unregistered.join(', ')}`
+  );
   check(
     'toggleInlinePreview command registered',
     typeof registered.commands['mathViewer.toggleInlinePreview'] === 'function'
   );
 
-  const cppProvider = registered.hovers.find((h) => h.sel === 'cpp');
+  const cppProvider = registered.hovers.find((h) => selectorOf(h).includes('cpp'));
   if (!cppProvider) return finish();
   const provider = cppProvider.provider;
   const doc = makeDoc('cpp', LINES);
@@ -307,6 +439,9 @@ async function main() {
 
   const onSin = await hoverAt(text.indexOf('sin'));
   check('hover on sin(x) returns a hover', !!onSin);
+  check('the first C++ hover reads the C table once', dialectReads.join(',') === 'c.json', dialectReads.join(', ') || 'no reads');
+  await hoverAt(text.indexOf('sin'));
+  check('a second hover reads no table again', dialectReads.length === 1, dialectReads.join(', '));
   const sinUri = imageUri(onSin);
   check('hover on sin(x) renders an SVG data URI', !!sinUri, onSin ? onSin.contents.value.slice(0, 120) : 'no hover');
 
@@ -443,6 +578,29 @@ async function main() {
   setConfig({ enable: false });
   const disabled = await hoverAt(text.indexOf('sin'));
   check('enable=false suppresses the hover', disabled === undefined);
+  // A language whose table has not been read yet: neither a hover nor
+  // turning the inline preview on reads it while the extension is off.
+  const goLines = ['    y := math.Sqrt(a*a + b*b)'];
+  const goDoc = makeDoc('go', goLines);
+  const goHover = await provider.provideHover(goDoc, new Position(0, goLines[0].indexOf('Sqrt')), liveToken);
+  const goPaints = [];
+  setConfig({ enable: false, inlinePreview: false, debounceMs: 0 });
+  vscodeStub.window.activeTextEditor = {
+    document: goDoc,
+    selection: { active: new Position(0, 8) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(0, 0))],
+    setDecorations(_type, ranges) {
+      goPaints.push(ranges);
+    },
+  };
+  await registered.commands['mathViewer.toggleInlinePreview']();
+  await new Promise((r) => setTimeout(r, 100));
+  check(
+    'enable=false reads no table for a hover or an inline pass',
+    goHover === undefined && goPaints.length === 0 && !dialectReads.includes('go.json'),
+    `hover ${!!goHover}; ${goPaints.length} paints; reads ${dialectReads.join(', ')}`
+  );
+  vscodeStub.window.activeTextEditor = undefined;
   setConfig({});
   // --- inline decoration path ----------------------------------------------
   const editorDecorations = [];
@@ -531,8 +689,196 @@ async function main() {
   setConfig({});
   vscodeStub.window.activeTextEditor = undefined;
 
+  // --- a dialect table that cannot be read renders nothing -----------------
+  const provider0 = registered.hovers[0].provider;
+  const rustLine = ['    let y = (a * a + b * b).sqrt();'];
+  // A load failure is written to the extension's output channel, as one
+  // failure: a header line and a context line naming the dialect.
+  const injectedLines = [];
+  const linesBeforeRust = outputLines.length;
+  failDialectRead = 'rust.json';
+  let rustHover;
+  let rustThrew = null;
+  try {
+    rustHover = await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken);
+    rustHover = rustHover || (await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken));
+  } catch (e) {
+    rustThrew = e.message;
+  }
+  failDialectRead = null;
+  check('an unreadable dialect table gives no hover and no throw', rustHover === undefined && rustThrew === null, rustThrew || 'a hover was produced');
+  const rustLog = outputLines.slice(linesBeforeRust);
+  check(
+    'an unreadable dialect table is tried once and logged once',
+    dialectReads.filter((f) => f === 'rust.json').length === 1 && rustLog.length === 2 && rustLog.join(' ').includes('rust'),
+    `reads ${dialectReads.join(', ')}; channel ${rustLog.join(' | ')}`
+  );
+  check('a dialect load failure goes to the output channel, not the console', consoleErrors.length === 0, consoleErrors.join(' | '));
+  const rustAgain = await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken);
+  check('the failed dialect stays silent afterwards', rustAgain === undefined);
+  injectedLines.push(...outputLines.slice(linesBeforeRust));
+
+  // --- a dialect table of the wrong shape is refused when it is read -------
+  const luaLine = ['local y = math.sqrt(a * a + b * b)'];
+  const luaAt = new Position(0, luaLine[0].indexOf('sqrt'));
+  corruptDialectRead = 'lua.json';
+  const linesBeforeLua = outputLines.length;
+  const luaResults = [];
+  for (let i = 0; i < 3; i++) {
+    try {
+      luaResults.push(await provider0.provideHover(makeDoc('lua', luaLine), luaAt, liveToken));
+    } catch (e) {
+      luaResults.push(`threw: ${e.message}`);
+    }
+  }
+  corruptDialectRead = null;
+  check(
+    'a malformed dialect table gives no hover and no throw, on every hover',
+    luaResults.every((r) => r === undefined),
+    luaResults.map(String).join(' | ')
+  );
+  check(
+    'a malformed dialect table is read once and logged once',
+    dialectReads.filter((f) => f === 'lua.json').length === 1 &&
+      outputLines.length === linesBeforeLua + 2 &&
+      outputLines.slice(linesBeforeLua).join(' ').includes('lineComment'),
+    `reads ${dialectReads.join(', ')}; channel ${outputLines.slice(linesBeforeLua).join(' | ')}`
+  );
+  injectedLines.push(...outputLines.slice(linesBeforeLua));
+
+  // --- document math ----------------------------------------------------
+  // Code hovers never load the scanner; the first Markdown or LaTeX hover
+  // does, and draws with the same renderer.
+  check('code hovers do not load the document scanner', !require.cache[texPath]);
+  const mdDoc = makeDoc('markdown', ['# Norms', '', 'Let $\\sqrt{a^2 + b^2}$ be the norm.']);
+  const mdHover = await provider0.provideHover(mdDoc, new Position(2, 8), liveToken);
+  check('a Markdown hover renders its math', !!imageUri(mdHover), mdHover ? String(mdHover.contents.value).slice(0, 80) : 'no hover');
+  check('the first Markdown hover loads the document scanner', !!require.cache[texPath]);
+  check('no hover on Markdown prose', (await provider0.provideHover(mdDoc, new Position(2, 1), liveToken)) === undefined);
+  const texDoc = makeDoc('latex', ['\\newcommand{\\R}{\\mathbb{R}}', 'Take $x \\in \\R^n$.']);
+  const texHover = await provider0.provideHover(texDoc, new Position(1, 7), liveToken);
+  check('a LaTeX hover renders, with the document macro expanded', !!imageUri(texHover), texHover ? String(texHover.contents.value).slice(0, 80) : 'no hover');
+
+  // --- every language loads its table, and renders from it -----------------
+  const SAMPLE = {
+    python: '    y = math.sqrt(a * a + b * b)',
+    java: '    double y = Math.sqrt(a * a + b * b);',
+    csharp: '    double y = Math.Sqrt(a * a + b * b);',
+    javascript: '    const y = Math.sqrt(a * a + b * b);',
+    hpppl: '  Y:=SQRT(A*A+B*B);',
+    lean4: 'theorem hyp (a b : ℝ) : √(a * a + b * b) ≥ 0 := by',
+  };
+  // Lean's term chunk is loaded by the first Lean document, and by nothing else.
+  const termsFile = path.join(DIST, 'terms.js');
+  check('dist/terms.js exists', fs.existsSync(termsFile));
+  check('hovers in other languages do not load the term chunk', !require.cache[termsFile]);
+  const linesBefore = outputLines.length;
+  for (const lang of langs) {
+    if (lang === 'lean4') check('every language before Lean leaves the term chunk unloaded', !require.cache[termsFile]);
+    const line = SAMPLE[lang] || '    double y = sqrt(a * a + b * b);';
+    const col = Math.max(0, line.toLowerCase().indexOf('sqrt'));
+    const h = await provider0.provideHover(makeDoc(lang, [line]), new Position(0, col), liveToken);
+    if (lang in SAMPLE) check(`a ${lang} hover renders from its JSON table`, !!imageUri(h));
+  }
+  check('a Lean hover loads the term chunk', !!require.cache[termsFile]);
+  const readOnce = dialectFiles.every((f) => dialectReads.filter((r) => r === f).length === 1);
+  check(
+    'every dialect table is read exactly once across all languages',
+    dialectFiles.length > 0 && readOnce && dialectReads.length === dialectFiles.length,
+    `reads: ${dialectReads.join(', ')}`
+  );
+  check(
+    'no dialect failed to load',
+    outputLines.length === linesBefore && consoleErrors.length === 0,
+    [...outputLines.slice(linesBefore), ...consoleErrors].join(' | ')
+  );
+  // Every language resolves through the JSON path: a check that wrongly
+  // refused a shipped table would show up here, and nowhere in the corpus or
+  // unit runs, which use the TypeScript tables. Lua and Rust were broken on
+  // purpose above.
+  // --- idle release ---------------------------------------------------------
+  // After minutes with no render the renderer and the engine are dropped
+  // from memory. What was already computed stays free: a repeat hover loads
+  // neither again. Something new reloads both.
+  const renderFile = path.join(DIST, 'render.js');
+  const engineFile = path.join(DIST, 'engine.js');
+  const idleDoc = makeDoc('cpp', [
+    '    double y = id_a * id_b + sin(id_x);',
+    '    double w = id_e - id_f;',
+    '    double z = id_c / (id_d + 1);',
+  ]);
+  const idleBatches = [];
+  const idleEditor = {
+    document: idleDoc,
+    selection: { active: new Position(0, 0) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(1, 0))],
+    setDecorations(_type, ranges) {
+      idleBatches.push(ranges);
+    },
+  };
+  const idleRedraw = async () => {
+    setConfig({ inlinePreview: true, debounceMs: 0, inlineScope: 'visibleRange' });
+    await new Promise((r) => setTimeout(r, 300));
+    return idleBatches.length ? idleBatches[idleBatches.length - 1].length : -1;
+  };
+  vscodeStub.window.activeTextEditor = idleEditor;
+  const idleDrawn = await idleRedraw();
+  const idleFirst = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
+  const idleMd = makeDoc('markdown', ['Let $id_m^2 + 1$ be.']);
+  const idleMdFirst = await provider.provideHover(idleMd, new Position(0, 6), liveToken);
+  check('the renderer and the engine are loaded after a render', !!require.cache[renderFile] && !!require.cache[engineFile]);
+  check('the idle-release timer is armed and does not hold the process open', idleTimers.length === 1 && idleTimers[0].unrefd);
+  for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
+  check(
+    'an idle release drops the renderer, the engine, the term chunk and the document scanner',
+    !require.cache[renderFile] && !require.cache[engineFile] && !require.cache[termsFile] && !require.cache[path.join(DIST, 'docs.js')]
+  );
+  check('nothing re-arms the timer until the next use', idleTimers.length === 0);
+  const readsBeforeRepeat = dialectReads.length;
+  const idleRepeat = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
+  check(
+    'a repeat hover after an idle release loads neither again',
+    imageUri(idleRepeat) === imageUri(idleFirst) && !!imageUri(idleFirst) &&
+      !require.cache[renderFile] && !require.cache[engineFile] && dialectReads.length === readsBeforeRepeat,
+    `reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  const idleMdRepeat = await provider.provideHover(idleMd, new Position(0, 6), liveToken);
+  check(
+    'a repeat Markdown hover after an idle release loads no chunk again',
+    !!imageUri(idleMdFirst) && imageUri(idleMdRepeat) === imageUri(idleMdFirst) &&
+      !require.cache[path.join(DIST, 'docs.js')] && !require.cache[renderFile] && !require.cache[engineFile]
+  );
+  // Turning the preview off clears it, so the redraw below has to send the
+  // decorations again rather than skip an identical screen.
+  setConfig({ inlinePreview: false, debounceMs: 0, inlineScope: 'visibleRange' });
+  await new Promise((r) => setTimeout(r, 50));
+  idleBatches.length = 0;
+  const idleRedrawn = await idleRedraw();
+  check(
+    'a redraw of the same screen after an idle release loads neither again',
+    idleDrawn === 2 && idleRedrawn === 2 && !require.cache[renderFile] && !require.cache[engineFile] &&
+      dialectReads.length === readsBeforeRepeat,
+    `drawn ${idleDrawn} then ${idleRedrawn}; reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  setConfig({});
+  vscodeStub.window.activeTextEditor = undefined;
+  const idleNew = await provider.provideHover(idleDoc, new Position(2, 18), liveToken);
+  check(
+    'a new formula after an idle release reloads both and renders',
+    !!imageUri(idleNew) && !!require.cache[renderFile] && !!require.cache[engineFile] &&
+      dialectReads.slice(readsBeforeRepeat).join(',') === 'c.json',
+    `reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  check('the reload re-arms the timer', idleTimers.length === 1);
+
+  const builtEngine = require(path.join(DIST, 'engine.js'));
+  const unresolved = langs.filter((l) => !['lua', 'rust', ...DOC_LANGS].includes(l) && !builtEngine.dialectFor(l));
+  check('every other language id has a dialect from its JSON table', unresolved.length === 0, unresolved.join(', '));
+  console.error = consoleError;
+  fs.readFileSync = readFileSync;
+
   // --- nothing was silently swallowed --------------------------------------
-  const realErrors = outputLines.filter((l) => !/previewInComments|enable=false/.test(l));
+  const realErrors = outputLines.filter((l) => !injectedLines.includes(l) && !/previewInComments|enable=false/.test(l));
   check(
     'no errors written to the output channel',
     realErrors.length === 0,

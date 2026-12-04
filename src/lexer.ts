@@ -11,18 +11,32 @@
  * token count, so a pathological line cannot turn into unbounded work.
  */
 
-import { DEFAULT_LIMITS, Limits, Token } from './types';
+import { DEFAULT_LIMITS, type Dialect, Limits, Token } from './types';
 
 /**
  * An Error for input the lexer or parser rejects. Most lines are not
  * expressions, so these are thrown and caught all the time; only the message
  * is ever read, so no stack trace is captured for them.
  */
+/**
+ * Why a piece of source is not drawn: a line the engine does not read, or
+ * one it reads and refuses. Anything else thrown while drawing is a fault.
+ */
+export class SourceError extends Error {}
+
+/** True for an error that says why a line is not drawn, not a fault. */
+export const isSourceError = (e: unknown): e is SourceError => e instanceof SourceError;
+
+/** Rethrow anything but a refusal: a fault is the caller's to report. */
+export function rethrowFault(e: unknown): void {
+  if (!(e instanceof SourceError)) throw e;
+}
+
 export function syntaxError(message: string): Error {
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = 0;
   try {
-    return new Error(message);
+    return new SourceError(message);
   } finally {
     Error.stackTraceLimit = limit;
   }
@@ -240,15 +254,50 @@ const isDigitCode = (c: number): boolean => c >= 48 && c <= 57;
  *   regular expressions.
  * @throws on any budget violation or on a character that starts no token.
  */
+/**
+ * A letter outside ASCII that has case, which is what a letter of the
+ * Latin, Greek, Cyrillic and Armenian alphabets is (`λ`, `é`, `ß`, `µ`).
+ * `∇` is not one. Three groups have case but are not letters and are left
+ * out: the combining iota subscript U+0345, the Roman numerals
+ * U+2160..U+217F (`ⅰ`, `Ⅱ`) and the circled letters U+24B6..U+24E9 (`ⓘ`).
+ * A letter without case is not one either: a script without case (CJK,
+ * Hebrew, Arabic) and letterlike symbols such as `ℏ`, `ℓ` and `ℝ`. A line
+ * using any of these renders nothing. No regular expression is applied to
+ * source text.
+ */
+function isCasedLetter(ch: string): boolean {
+  const c = ch.charCodeAt(0);
+  if (c === 0x345 || (c >= 0x2160 && c <= 0x217f) || (c >= 0x24b6 && c <= 0x24e9)) return false;
+  return ch.toLowerCase() !== ch.toUpperCase();
+}
+
 export function tokenize(
   input: string,
   limits: Limits = DEFAULT_LIMITS,
-  identExtra = ''
+  identExtra = '',
+  dialect?: Dialect
 ): Token[] {
   if (input.length > limits.maxChars) throw syntaxError('input too long');
+  if (dialect) identExtra = dialect.identExtra ?? '';
 
   const hasExtra = identExtra.length > 0;
-  const extra = (at: number): boolean => hasExtra && identExtra.indexOf(input[at]) >= 0;
+  // With a language's syntax, any letter outside ASCII may be part of a
+  // name (C++, Java, Python, Rust, Go, Julia, ... all allow them). Whether
+  // the name can be drawn is the emitter's question, not the lexer's.
+  const extra = (at: number): boolean =>
+    (hasExtra && identExtra.indexOf(input[at]) >= 0) || (dialect !== undefined && input.charCodeAt(at) >= 128 && isCasedLetter(input[at]));
+  const opsByLead = dialect ? leadsFor(dialect) : OPERATORS_BY_LEAD;
+  const lead = dialect?.identLead ?? '';
+  const quotePostfix = dialect?.quotePostfix === true;
+  const kindSuffix = dialect?.numSuffix.includes('_*') === true;
+  const starExponent = dialect?.starExponent === true;
+  const expLetters = starExponent ? '' : 'eE' + (dialect?.expLetters ?? '');
+  // Where `_` builds a pattern, it is no letter and no digit separator.
+  const blanks = dialect?.patternBlanks === true;
+  // Digit separators: `_` and C++'s `'`, except where `'` is an operator or
+  // a string (MATLAB, Julia) and in Fortran, where `_` opens a kind suffix.
+  const sepQuote = !quotePostfix && !kindSuffix;
+  const sepUnderscore = !kindSuffix && !blanks;
 
   const tokens: Token[] = [];
   const length = input.length;
@@ -281,24 +330,55 @@ export function tokenize(
       // the number and a `'` after it still opens a C++ char literal.
       // Malformed literals like `1.2.3` are accepted here and dealt with (or
       // not) downstream.
+      let dots = 0;
       while (index < length) {
         const d = input.charCodeAt(index);
+        // With a language's syntax, a second dot ends the literal: Swift's
+        // `2.0.squareRoot()` is a method on `2.0`.
+        if (d === 46 && dialect && ++dots > 1) break;
         if (isDigitCode(d) || d === 46) {
           index++;
           continue;
         }
         // `_` or `'` followed by a digit
-        if ((d === 95 || d === 39) && isDigitCode(input.charCodeAt(index + 1))) {
+        if (((d === 95 && sepUnderscore) || (d === 39 && sepQuote)) && isDigitCode(input.charCodeAt(index + 1))) {
           index++;
           continue;
         }
         break;
       }
+      // A hexadecimal, binary or octal literal (`0x10`, `0b101`, `0o17`) is
+      // not read: without this, Julia's `0x10` would be 0 times a name x10.
+      if (dialect && index === start + 1 && input[start] === '0' && 'xXbBoO'.includes(input[index] ?? '\0') && isIdentChar(input[index + 1] ?? '')) {
+        throw syntaxError(`a radix literal at ${start}`);
+      }
+      // A Fortran or MATLAB `1.` followed by an operator word such as
+      // `.and.` gives its dot back: `1.and.` is `1 .and.`.
+      if (dialect?.dottedOps && input[index - 1] === '.' && isIdentStart(input[index] ?? '')) index--;
+      // MATLAB's `1./m`, `2.^x`: the dot belongs to the element-wise operator.
+      if (
+        dialect &&
+        input[index - 1] === '.' &&
+        index < input.length &&
+        dialect.operators.some((o) => o.length >= 2 && o[0] === '.' && input.startsWith(o, index - 1))
+      ) {
+        index--;
+      }
 
-      // Optional exponent. If what follows `e`/`E` is not a valid exponent the
-      // index is restored to the 'e' itself, which then lexes as an identifier.
+      // Optional exponent. If what follows the letter is not a valid exponent
+      // the index is restored to the letter itself, which then lexes as an
+      // identifier (or a suffix).
+      // Wolfram's `1.5*^-3`.
+      if (starExponent && input.startsWith('*^', index)) {
+        let j = index + 2;
+        if (input[j] === '+' || input[j] === '-') j++;
+        if (isDigitCode(input.charCodeAt(j))) {
+          while (j < length && isDigitCode(input.charCodeAt(j))) j++;
+          index = j;
+        }
+      }
       const e = input.charCodeAt(index);
-      if (e === 101 || e === 69) {
+      if (expLetters.indexOf(input[index] ?? '\0') >= 0 && !Number.isNaN(e)) {
         const beforeExponent = index;
         index++;
         const sign = input.charCodeAt(index);
@@ -313,15 +393,71 @@ export function tokenize(
       // Trailing type suffix, e.g. `1.0f`, `10UL`, `1.0f64`, `3usize`. Matched
       // by name and longest-first: a suffix that ends in digits means the old
       // "consume trailing fFlLuU" rule left `64` behind as a separate token.
-      index += numericSuffixAt(input, index).length;
+      if (dialect) {
+        index += dialectSuffixAt(input, index, dialect, kindSuffix);
+      } else {
+        index += numericSuffixAt(input, index).length;
+      }
 
       tokens.push({ kind: 'num', text: input.slice(start, index), pos: start });
       continue;
     }
 
-    if (cls & C_IDENT_START || extra(index)) {
+    // Fortran operators spelled between dots: `.and.`, `.GT.`, `.not.`;
+    // `.true.` and `.false.` are names.
+    if (dialect?.dottedOps && c === 46 && isIdentStart(input[index + 1] ?? '')) {
+      let j = index + 1;
+      while (j < length && isIdentStart(input[j])) j++;
+      if (input[j] === '.') {
+        const word = input.slice(index, j + 1).toLowerCase();
+        if (word === '.true.' || word === '.false.') {
+          tokens.push({ kind: 'ident', text: word.slice(1, -1), pos: index });
+          index = j + 1;
+          continue;
+        }
+        if (Object.prototype.hasOwnProperty.call(dialect.infix, word) || Object.prototype.hasOwnProperty.call(dialect.prefix, word)) {
+          tokens.push({ kind: 'op', text: word, pos: index });
+          index = j + 1;
+          continue;
+        }
+      }
+    }
+
+    // MATLAB and Julia: `'` straight after a value is the adjoint, and `.'`
+    // the transpose. Anywhere else it opens a string (below).
+    if (quotePostfix && c === 39) {
+      const prev = tokens[tokens.length - 1];
+      const adjacent = prev !== undefined && prev.pos + prev.text.length === index;
+      const afterValue =
+        prev !== undefined &&
+        (prev.kind === 'ident' || prev.kind === 'num' || prev.text === ')' || prev.text === ']' || prev.text === "'" || prev.text === ".'");
+      if (adjacent && afterValue) {
+        tokens.push({ kind: 'op', text: "'", pos: index });
+        index++;
+        continue;
+      }
+    }
+
+    // A string literal in the language's own delimiters (or MATLAB's `'`
+    // not after a value), kept whole. One with an escape, a line break or no
+    // closing quote is not read.
+    if (dialect && (dialect.stringDelims.includes(input[index]) || (quotePostfix && c === 39))) {
+      const quote = input[index];
+      let j = index + 1;
+      while (j < length && input[j] !== quote) {
+        if (input[j] === '\\' || input[j] === '\n') throw syntaxError(`string at ${index}`);
+        j++;
+      }
+      if (j >= length) throw syntaxError(`unterminated string at ${index}`);
+      tokens.push({ kind: 'str', text: input.slice(index, j + 1), pos: index });
+      index = j + 1;
+      continue;
+    }
+
+    if ((cls & C_IDENT_START && !(blanks && c === 95)) || extra(index) || (lead.length > 0 && lead.indexOf(input[index]) >= 0 && isIdentStart(input[index + 1] ?? ''))) {
       const start = index;
-      while (index < length && (classOf(input.charCodeAt(index)) & (C_IDENT_START | C_DIGIT) || extra(index))) index++;
+      index++;
+      while (index < length && (classOf(input.charCodeAt(index)) & (C_IDENT_START | C_DIGIT) || extra(index)) && !(blanks && input.charCodeAt(index) === 95)) index++;
       tokens.push({ kind: 'ident', text: input.slice(start, index), pos: start });
       continue;
     }
@@ -329,7 +465,7 @@ export function tokenize(
     // Operators: first prefix match wins, which is why OPERATORS is
     // longest-first.
     let matched = '';
-    for (const op of c < 128 ? OPERATORS_BY_LEAD.ascii[c] : OPERATORS_BY_LEAD.other) {
+    for (const op of c < 128 ? opsByLead.ascii[c] : opsByLead.other) {
       if (input.startsWith(op, index)) {
         matched = op;
         break;
@@ -346,4 +482,36 @@ export function tokenize(
 
   tokens.push({ kind: 'eof', text: '', pos: input.length });
   return tokens;
+}
+
+/** Operator lead buckets per dialect, built once. */
+const dialectLeads = new WeakMap<Dialect, ReturnType<typeof byLead>>();
+function leadsFor(dialect: Dialect): ReturnType<typeof byLead> {
+  let leads = dialectLeads.get(dialect);
+  if (!leads) {
+    leads = byLead(dialect.operators);
+    dialectLeads.set(dialect, leads);
+  }
+  return leads;
+}
+
+/**
+ * Length of the numeric suffix at `index` in `dialect`, or 0. An imaginary
+ * suffix or a type suffix must end the literal; a Fortran kind (`_dp`,
+ * `_8`) is `_` and a name or digits.
+ */
+function dialectSuffixAt(input: string, index: number, dialect: Dialect, kindSuffix: boolean): number {
+  if (kindSuffix && input[index] === '_' && isIdentChar(input[index + 1] ?? '')) {
+    let j = index + 1;
+    while (j < input.length && isIdentChar(input[j])) j++;
+    return j - index;
+  }
+  let best = 0;
+  for (const suffix of dialect.numSuffix) {
+    if (suffix.length > best && input.startsWith(suffix, index) && !isIdentChar(input[index + suffix.length] ?? '')) best = suffix.length;
+  }
+  for (const suffix of dialect.imagSuffix ?? []) {
+    if (suffix.length > best && input.startsWith(suffix, index) && !isIdentChar(input[index + suffix.length] ?? '')) best = suffix.length;
+  }
+  return best;
 }

@@ -3,8 +3,8 @@
  *
  * This is the only module that is allowed to import `vscode`, and the only one
  * that is allowed to reach the renderer. Everything MathJax lives behind a
- * single `await import('./render.js')`, which esbuild is told to treat as
- * external (see `esbuild.js`), so the activation bundle stays under 40 KB and
+ * single runtime `require('./render.js')`, which esbuild is told to treat as
+ * external (see `esbuild.js`), so the activation bundle stays small and
  * MathJax is paid for only when a formula actually has to be drawn.
  *
  * Nothing on this path may statically import `./render` or `mathjax-full`.
@@ -13,24 +13,17 @@
 import * as vscode from 'vscode';
 
 import { LruCache } from './cache';
-import { dialectByLanguage } from './dialects/index';
-import { isMathematical, latexIdent, toLatex, wrapDisplay } from './emit';
-import {
-  classifyRegion,
-  extractAtCursor,
-  extractLineStatements,
-  extractStatement,
-  scanLine,
-  splitLineComment
-} from './extract';
-import { Parser } from './parser';
+import { hasDialect, languageIds } from './dialects/manifest';
+import type * as EngineModule from './engine';
+import type { BlockState, LineParts } from './extract';
+import type * as DocsModule from './docs';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
 
 /**
  * The slice of the renderer chunk this module uses.
  *
  * Declared structurally rather than imported, so that the only reference to
- * `./render.js` in this file is the runtime `import()` call below.
+ * `./render.js` in this file is the runtime `require` call below.
  */
 interface RenderModule {
   renderToDataUri(latex: string, color: string): Promise<RenderResult>;
@@ -63,8 +56,83 @@ const renderCache = new LruCache<string>(192, 2 * 1024 * 1024);
  */
 const latexCache = new LruCache<string>(2048, 512 * 1024);
 
-/** The renderer chunk. Resolved on first render, then kept for the session. */
+/**
+ * What a hover at one position computed: display LaTeX, with `''` recording
+ * "nothing to draw here".
+ *
+ * {@link latexCache} keeps the parse, but a hover still read up to 200 lines
+ * above the cursor to know whether it sits in a block comment, and lexed the
+ * line to find its code, before ever reaching that cache: about 30 us a
+ * hover deep in a file. This cache sits in front of all of that, so a repeat
+ * hover reads no line and runs no engine code. The text is named by the
+ * document and its version (an edit always bumps the version, and the
+ * comment state depends on lines other than the hovered one), together with
+ * the language and every setting the answer depends on.
+ */
+const hoverCache = new LruCache<string>(512, 256 * 1024);
+
+/**
+ * What a viewport scan found: the formulas on screen, keyed like
+ * {@link hoverCache} by document version, language and settings, plus the
+ * visible line ranges. A scan replays 200 lines of comment state above the
+ * screen and splits every visible line; scrolling back to a screen already
+ * drawn, or a second editor on the same document, reads no line at all.
+ */
+const scanCache = new LruCache<readonly LineFormula[]>(32, 256 * 1024);
+
+/** A small number per document, for cache keys. Weak: a closed document takes its number with it. */
+const documentNumbers = new WeakMap<vscode.TextDocument, number>();
+let lastDocumentNumber = 0;
+
+/** The part of a cache key that names one version of one document in one language. */
+function documentKey(document: vscode.TextDocument): string {
+  let n = documentNumbers.get(document);
+  if (n === undefined) {
+    n = ++lastDocumentNumber;
+    documentNumbers.set(document, n);
+  }
+  return `${n}\0${document.version}\0${languageOf(document)}`;
+}
+
+/** The renderer chunk. Loaded on first render, released when idle (see {@link releaseWhenIdle}). */
 let renderModule: RenderModule | undefined;
+
+/**
+ * Documents whose math is already TeX: `latex` (VS Code's built-in latex
+ * extension and LaTeX Workshop, `.tex`) and `markdown` (`.md`, and the
+ * Markdown cells of a notebook). They have no dialect; everything about
+ * them is in the `dist/docs.js` chunk (see {@link docs}).
+ */
+const DOC_LANGUAGES = ['latex', 'markdown'];
+
+function isDocLanguage(languageId: string): boolean {
+  return languageId === 'latex' || languageId === 'markdown';
+}
+
+/**
+ * The language a document is read in: its own id, except that a SageMath
+ * file (`.sage`, `.sagews`) opened as Python, where no SageMath extension
+ * gives it an id of its own, is read as SageMath. Plain Python is unchanged.
+ */
+function languageOf(document: { languageId: string; fileName?: string }): string {
+  const id = document.languageId;
+  if (id !== 'python' || typeof document.fileName !== 'string') return id;
+  const name = document.fileName.toLowerCase();
+  return name.endsWith('.sage') || name.endsWith('.sagews') ? 'sage' : id;
+}
+
+/** True for a language this extension draws formulas in. */
+function supports(languageId: string): boolean {
+  return hasDialect(languageId) || isDocLanguage(languageId);
+}
+
+/**
+ * Bumped when a setting that decides what a document renders changes
+ * (`markdown.math.*`, LaTeX Workshop's hover). A document's own macros are
+ * part of its text, so its version names them; the settings are not, so
+ * every cached document result is keyed by this as well.
+ */
+let docSettingsEpoch = 0;
 
 /** The single decoration type used for inline previews. */
 let decorationType: vscode.TextEditorDecorationType | undefined;
@@ -253,10 +321,163 @@ function getOutputChannel(): vscode.OutputChannel {
  * @param context enough detail to identify the expression that failed
  */
 function logFailure(stage: string, context: string, err: unknown): void {
-  const detail = err instanceof Error ? err.message : String(err);
   const channel = getOutputChannel();
-  channel.appendLine(`[${new Date().toISOString()}] ${stage} failed: ${detail}`);
+  channel.appendLine(`[${new Date().toISOString()}] ${stage} failed: ${failureDetail(err)}`);
   channel.appendLine(`  ${context}`);
+}
+
+/**
+ * What a failure says. MathJax's TeX errors are plain objects with a
+ * `message`, which `String()` would print as `[object Object]`.
+ */
+function failureDetail(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const message = (err as { message: unknown }).message;
+    if (typeof message === 'string') return excerpt(message);
+  }
+  return excerpt(String(err));
+}
+
+/** Faults already reported by {@link logFaultOnce}, by stage and message. */
+const reportedFaults = new Set<string>();
+const MAX_REPORTED_FAULTS = 64;
+
+/**
+ * Report an unexpected fault in reading a line once: the same fault on the
+ * next hover or scroll is not written again.
+ */
+function logFaultOnce(stage: string, context: string, err: unknown): void {
+  const key = `${stage}\0${failureDetail(err)}`;
+  if (reportedFaults.has(key)) return;
+  if (reportedFaults.size >= MAX_REPORTED_FAULTS) return;
+  reportedFaults.add(key);
+  logFailure(stage, context, err);
+}
+
+/**
+ * A syntax table that could not be read or was refused. The engine reports
+ * each dialect once, and its languages then render nothing.
+ */
+function logDialectFailure(dialectId: string, err: unknown): void {
+  logFailure('load', `dialect ${dialectId}`, err);
+}
+
+/** The engine, loaded the first time it is needed, released when idle. */
+let engineModule: typeof EngineModule | undefined;
+
+/** The document chunk, loaded the first time a LaTeX or Markdown document needs it, released when idle. */
+let docsModule: typeof DocsModule | undefined;
+
+/**
+ * The document chunk: settings, delimiter rules and the scanner. A plain
+ * runtime `require` in the production build (`./docs` is external there and
+ * ships as `dist/docs.js`), so neither activation nor a code file loads it.
+ */
+/** {@link DocsModule.contextKey}, for a cache key; a failure is reported where the scan runs. */
+function docContext(document: vscode.TextDocument): string {
+  // Only a notebook cell depends on other documents; anything else must not
+  // load the document chunk for a cache lookup.
+  if (document.uri?.scheme !== 'vscode-notebook-cell') return '';
+  try {
+    return docs().contextKey(vscode, document);
+  } catch (err) {
+    // The key is then one no scan matches, so the hover is computed afresh.
+    logFailure('notebook context', JSON.stringify(excerpt(document.uri.toString())), err);
+    return '?';
+  }
+}
+
+function docs(): typeof DocsModule {
+  releaseWhenIdle();
+  docsModule = docsModule ?? (require('./docs') as typeof DocsModule);
+  return docsModule;
+}
+
+/**
+ * The parser, emitter and vocabulary. A plain runtime `require` in the
+ * production build (`./engine` is external there and ships as
+ * `dist/engine.js`), so activation never loads them.
+ */
+function engine(): typeof EngineModule {
+  releaseWhenIdle();
+  engineModule = engineModule ?? (require('./engine') as typeof EngineModule);
+  return engineModule;
+}
+
+/**
+ * How long the engine and the renderer may go unused before they are
+ * released: between this and twice this after the last use.
+ */
+const IDLE_RELEASE_MS = 5 * 60 * 1000;
+
+/** The pending release check, if any. */
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Whether the engine or the renderer was used since {@link idleTimer} was armed. */
+let usedSinceArmed = false;
+
+/**
+ * Note a use of the engine or the renderer, and make sure a release check
+ * is pending. Called on every use, so it only sets a flag; the timer is armed
+ * once and re-armed by its own check while uses keep coming.
+ */
+function releaseWhenIdle(): void {
+  if (idleTimer) {
+    usedSinceArmed = true;
+    return;
+  }
+  armIdleTimer();
+}
+
+function armIdleTimer(): void {
+  usedSinceArmed = false;
+  idleTimer = setTimeout(onIdleTimer, IDLE_RELEASE_MS);
+  // A pending release must never keep the host process alive.
+  idleTimer.unref?.();
+}
+
+function onIdleTimer(): void {
+  idleTimer = undefined;
+  if (usedSinceArmed) armIdleTimer();
+  else releaseOnDemandModules();
+}
+
+/**
+ * Drop the renderer (MathJax, several MB once it has drawn) and the engine
+ * (parser, emitter, vocabulary and every syntax table read so far), so the
+ * collector can take them. Both load again on the next use. The result
+ * caches hold only strings, never a module or a table, so they are kept:
+ * a formula already computed or drawn is still answered without either.
+ */
+function releaseOnDemandModules(): void {
+  renderModule = undefined;
+  engineModule = undefined;
+  docsModule = undefined;
+  unload('./render.js');
+  unload('./engine');
+  unload('./terms');
+  unload('./docs');
+}
+
+/**
+ * Remove a lazily required module from Node's module cache and from this
+ * module's children, the two places that keep it alive. A specifier that
+ * does not resolve to a file (the engine is compiled into the bundle outside
+ * the production build) is left alone.
+ */
+function unload(specifier: string): void {
+  let file: string;
+  try {
+    file = require.resolve(specifier);
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'MODULE_NOT_FOUND') return;
+    throw err;
+  }
+  const loaded = require.cache[file];
+  delete require.cache[file];
+  const index = loaded ? module.children.indexOf(loaded) : -1;
+  if (index >= 0) module.children.splice(index, 1);
 }
 
 /**
@@ -264,18 +485,73 @@ function logFailure(stage: string, context: string, err: unknown): void {
  *
  * Returns `undefined` whenever there is nothing sensible to show: the extension
  * is off, the language is unsupported, nothing extractable sits under the
- * cursor, the span is not a call, the cursor is in a comment or a string and
- * the user has not opted in, or the expression does not parse.
+ * cursor, the span is not a call, the cursor is in a comment and the user has
+ * not opted in, the cursor is in a string (a line inside a multi-line string
+ * is a string whatever the setting), or the expression does not parse. Returns `null`
+ * when the language's table could not be loaded.
  */
 function computeLatex(
   document: vscode.TextDocument,
   position: vscode.Position
-): string | undefined {
+): string | undefined | null {
   const config = currentConfig();
-  const dialect = dialectByLanguage.get(document.languageId);
-  if (!config.enable || !dialect) return undefined;
+  if (!config.enable) return undefined;
+  if (isDocLanguage(languageOf(document))) return docFormulaAt(document, position)?.latex;
+  if (!hasDialect(languageOf(document))) return undefined;
+  const key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${position.line}\0${position.character}`;
+  const hit = hoverCache.get(key);
+  if (hit !== undefined) return hit || undefined;
+  const dialect = engine().dialectFor(languageOf(document), logDialectFailure);
+  // A table that could not be loaded is remembered by the engine; nothing
+  // is cached here for it.
+  if (!dialect) return null;
+  let latex = '';
+  try {
+    latex = latexAt(document, position, dialect, config) ?? '';
+  } catch (err) {
+    // A refused term grammar, or a fault in the engine: reported once, and
+    // the hover stays empty.
+    logFaultOnce('read', `${languageOf(document)} line ${position.line + 1}`, err);
+  }
+  hoverCache.set(key, latex, key.length + latex.length);
+  return latex || undefined;
+}
 
+/**
+ * The math region under `position` in a LaTeX or Markdown document: its TeX
+ * and the line it ends on (where the inline preview draws it). Cached like a
+ * code hover, as `line NUL tex`.
+ */
+function docFormulaAt(document: vscode.TextDocument, position: vscode.Position): LineFormula | undefined {
+  const key = `${documentKey(document)}\0${docSettingsEpoch}${docContext(document)}\0${position.line}\0${position.character}`;
+  let entry = hoverCache.get(key);
+  if (entry === undefined) {
+    entry = '';
+    try {
+      const found = docs().formulaUnder(vscode, docSettingsEpoch, document, position);
+      if (found) entry = `${found.line}\0${found.latex}`;
+    } catch (err) {
+      logFailure('document math', `${languageOf(document)} line ${position.line + 1}`, err);
+    }
+    hoverCache.set(key, entry, key.length + entry.length);
+  }
+  const split = entry.indexOf('\0');
+  return split < 0 ? undefined : { line: Number(entry.slice(0, split)), latex: entry.slice(split + 1) };
+}
+
+/** {@link computeLatex} without its cache, for a language whose table loaded. */
+function latexAt(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  dialect: Dialect,
+  config: ViewerConfig
+): string | undefined {
   const limits = limitsFor(config.maxLength);
+  // A proof language: the statement of the declaration under the cursor,
+  // which may span several lines. Its comments are its own.
+  if (dialect.terms) {
+    return engine().termEngine().formulaAt((n) => document.lineAt(n).text, document.lineCount, position.line, dialect, limits);
+  }
   const lineText = document.lineAt(position.line).text;
 
   // Two candidates, widest first.
@@ -286,36 +562,36 @@ function computeLatex(
   // that is exactly what the extension is for. `extractStatement` recovers the
   // whole assignment; the call under the cursor stays as the fallback for lines
   // that are not assignments.
-  const statement = extractStatement(lineText, position.character, limits);
-  const call = extractAtCursor(lineText, position.character, limits);
+  const call = engine().extractAtCursor(lineText, position.character, limits);
 
-  const candidates: Array<{ text: string; assignedTo?: string }> = [];
-  if (statement) candidates.push(statement);
-  // A zero-argument call is never a formula: `main()` would render as
-  // \operatorname{main}(). It does not earn a fallback.
-  if (call?.isCall && !hasEmptyArgs(call.text)) candidates.push({ text: call.text });
-  if (candidates.length === 0) return undefined;
-
-  if (!config.inComments) {
-    // Block comments can be opened far above the cursor, so a bounded window of
-    // previous lines is replayed to recover the comment state.
-    const from = Math.max(0, position.line - 200);
+  if (!config.inComments || dialect.blockStrings || dialect.skipCalls) {
+    // Block comments and multi-line strings can be opened far above the
+    // cursor, so a bounded window of previous lines is replayed to recover
+    // the state. Strings are tracked only when that window starts at the top.
+    const lookback = lookbackFor(dialect);
+    if (position.line > lookback && dialect.replayFromTop) return undefined;
+    if (dialect.replayFromTop && charsAbove(document, position.line + 1) > TOP_REPLAY_CHARS) return undefined;
+    const from = Math.max(0, position.line - lookback);
     const windowLines: string[] = [];
     for (let line = from; line <= position.line; line++) {
       windowLines.push(document.lineAt(line).text);
     }
     // Classify where the cursor actually is. Classifying the start of the
     // candidate instead would call a fully commented-out line "code", because
-    // its first character is the comment marker itself.
-    if (classifyRegion(windowLines, position.line - from, position.character, dialect) !== 'code') {
-      return undefined;
-    }
+    // its first character is the comment marker itself. With comments opted
+    // in, only a line that starts inside a multi-line string is refused.
+    const column = config.inComments ? 0 : position.character;
+    const region = engine().classifyRegion(windowLines, position.line - from, column, dialect, lookback, from === 0);
+    if (config.inComments ? region === 'string' : region !== 'code') return undefined;
   }
 
-  for (const candidate of candidates) {
-    const latex = latexFor(candidate.text, candidate.assignedTo, dialect, limits);
-    if (latex) return latex;
-  }
+  // The statement under the cursor, read through the language's syntax:
+  // the line's own formulas. The call under the cursor is the fallback for
+  // a line that holds none. A zero-argument call is never a formula.
+  const code = engine().codeOf(lineText, dialect);
+  const line = code ? latexFor(code, dialect, limits) : undefined;
+  if (line && !joinedToNeighbour(document, position.line, dialect, limits, stateBefore(document, Math.max(0, position.line - NEIGHBOUR_LINES), dialect))) return line;
+  if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits, code);
   return undefined;
 }
 
@@ -328,29 +604,16 @@ function computeLatex(
  * remembering, because the viewport scanner asks about the same unchanged
  * lines on every scroll tick.
  */
-function latexFor(
-  text: string,
-  assignedTo: string | undefined,
-  dialect: Dialect,
-  limits: Limits
-): string | undefined {
-  const key = `${dialect.id}\0${limits.maxChars}\0${assignedTo ?? ''}\0${text}`;
+function latexFor(code: string, dialect: Dialect, limits: Limits): string | undefined {
+  const key = `${dialect.id}\0${limits.maxChars}\0${code}`;
   const hit = latexCache.get(key);
   if (hit !== undefined) return hit || undefined;
 
-  let latex = '';
-  try {
-    const tree = Parser.parse(text, dialect, limits);
-    // Parsing succeeding is not the same as the statement being mathematics.
-    // `HashSet::new()` and `theirs.insert(c)` parse perfectly well; drawing
-    // them buries the one line on screen that is actually a formula.
-    if (isMathematical(tree, dialect)) {
-      const body = toLatex(tree, dialect);
-      latex = wrapDisplay(assignedTo ? `${latexIdent(assignedTo)} = ${body}` : body);
-    }
-  } catch {
-    latex = '';
-  }
+  // Parsing succeeding is not the same as the statement being mathematics.
+  // `HashSet::new()` and `theirs.insert(c)` parse perfectly well; drawing
+  // them buries the one line on screen that is actually a formula. The
+  // gate in `line.ts` decides.
+  const latex = engine().formulasInCode(code, dialect, limits).join(' \\quad ');
   latexCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
 }
@@ -376,27 +639,114 @@ function stripCommentDecor(text: string): string {
  */
 function formulaOnLine(
   text: string,
-  inBlockAtStart: boolean,
+  parts: LineParts,
   dialect: Dialect,
   config: ViewerConfig,
-  limits: Limits
+  limits: Limits,
+  joined: () => boolean
 ): string | undefined {
-  const parts = splitLineComment(text, dialect, inBlockAtStart);
-  const halves: string[] = [];
-  if (parts.code.length > 0) halves.push(parts.code);
-  if (config.inComments && parts.comment) halves.push(stripCommentDecor(parts.comment));
-
-  for (const half of halves) {
-    for (const statement of extractLineStatements(half, limits)) {
-      const latex = latexFor(statement.text, statement.assignedTo, dialect, limits);
-      if (latex) return latex;
-    }
+  // Fortran fixed form reads columns, which the plain split does not know.
+  const code = dialect.fixedForm ? (parts.endsInBlock ? undefined : engine().codeOf(text, dialect)) : parts.code;
+  if (code && code.trim().length > 0) {
+    const latex = latexFor(code, dialect, limits);
+    if (latex && !joined()) return latex;
+  }
+  if (config.inComments && parts.comment) {
+    const latex = latexFor(stripCommentDecor(parts.comment), dialect, limits);
+    if (latex) return latex;
   }
   return undefined;
 }
 
+/** Lines looked at on each side of a formula for a statement it is part of. */
+const NEIGHBOUR_LINES = 3;
+
+/** Block-comment state at the start of a line, and whether strings were followed to get it. */
+interface LineStart {
+  state: BlockState;
+  strings: boolean;
+}
+
+/**
+ * The block-comment state at the start of line `n`, replayed over the same
+ * window a scan uses ({@link lookbackFor}); multi-line strings are followed
+ * only when the window starts at the top.
+ */
+function stateBefore(document: vscode.TextDocument, n: number, dialect: Dialect): LineStart {
+  const from = Math.max(0, n - lookbackFor(dialect));
+  const strings = from === 0;
+  let state: BlockState = false;
+  for (let i = from; i < n; i++) {
+    const text = document.lineAt(i).text;
+    state = engine().scanLine(text, text.length, dialect, state, strings).inBlock;
+  }
+  return { state, strings };
+}
+
+/**
+ * True when the statement on line `n` goes on from the nearest code line
+ * above (which ends open: `double E = 0.5 * m * v * v` in C, `y = a + b ...`
+ * in MATLAB) or into the nearest code line below (which begins as a
+ * continuation: `- c * d`). Such a line alone is a fragment and is not
+ * drawn. Blank and comment-only lines are passed over, up to
+ * {@link NEIGHBOUR_LINES} on each side. `start` is the block-comment state
+ * at the first of those lines, so the lines of a block comment (its
+ * closing line, the starred lines of a doc comment) are never read as code.
+ */
+function joinedToNeighbour(document: vscode.TextDocument, n: number, dialect: Dialect, limits: Limits, start: LineStart): boolean {
+  const e = engine();
+  const from = Math.max(0, n - NEIGHBOUR_LINES);
+  const to = Math.min(document.lineCount - 1, n + NEIGHBOUR_LINES);
+  const states: BlockState[] = [];
+  let state = start.state;
+  for (let i = from; i <= to; i++) {
+    states.push(state);
+    state = e.splitLineComment(document.lineAt(i).text, dialect, state, start.strings).endsInBlock;
+  }
+  for (let i = n - 1; i >= from; i--) {
+    const text = document.lineAt(i).text;
+    if (e.codeOf(text, dialect, states[i - from]) === undefined) continue;
+    if (e.opensBelow(text, dialect, limits, states[i - from])) return true;
+    break;
+  }
+  for (let i = n + 1; i <= to; i++) {
+    const text = document.lineAt(i).text;
+    if (e.continuesAbove(text, dialect, limits, states[i - from])) return true;
+    if (e.codeOf(text, dialect, states[i - from]) !== undefined) break;
+  }
+  return false;
+}
+
 /** Lines of block-comment context replayed before the first visible line. */
 const COMMENT_LOOKBACK = 200;
+
+/**
+ * Lines replayed for a language whose state only the top of the file
+ * recovers (`replayFromTop`); below them nothing is drawn.
+ */
+const TOP_REPLAY_LINES = 5000;
+
+/**
+ * Characters replayed from the top, at most, for such a language: past
+ * them nothing is drawn, so a file of long lines costs no more than one of
+ * short ones.
+ */
+const TOP_REPLAY_CHARS = 1_000_000;
+
+/** The characters of lines 0 to `to` (exclusive), or Infinity past {@link TOP_REPLAY_CHARS}. */
+function charsAbove(document: vscode.TextDocument, to: number): number {
+  let total = 0;
+  for (let line = 0; line < to; line++) {
+    total += document.lineAt(line).text.length + 1;
+    if (total > TOP_REPLAY_CHARS) return Infinity;
+  }
+  return total;
+}
+
+/** How many lines above a line are replayed to learn what is open there. */
+function lookbackFor(dialect: Dialect): number {
+  return dialect.replayFromTop ? TOP_REPLAY_LINES : COMMENT_LOOKBACK;
+}
 
 /**
  * Every formula on screen, in document order.
@@ -416,22 +766,59 @@ function scanVisibleFormulas(
   const found: LineFormula[] = [];
   const seen = new Set<number>();
 
+  if (dialect.terms) {
+    // Each statement once, on the line that ends it.
+    const terms = engine().termEngine();
+    for (const range of editor.visibleRanges) {
+      const last = Math.min(range.end.line, document.lineCount - 1);
+      const room = config.maxInline - found.length;
+      if (room <= 0) break;
+      for (const item of terms.formulasIn((n) => document.lineAt(n).text, document.lineCount, range.start.line, last, dialect, limits, room)) {
+        if (!seen.has(item.line)) {
+          seen.add(item.line);
+          found.push(item);
+        }
+      }
+    }
+    return found;
+  }
+
   for (const range of editor.visibleRanges) {
-    let inBlock = false;
-    const replayFrom = Math.max(0, range.start.line - COMMENT_LOOKBACK);
+    let inBlock: BlockState = false;
+    const replayFrom = Math.max(0, range.start.line - lookbackFor(dialect));
+    // A multi-line string opens and closes with the same delimiter: tracked
+    // only when the replay starts at the top (see `extract.ts`).
+    const strings = replayFrom === 0;
+    if (dialect.replayFromTop && !strings) continue;
+    // Characters read from the top so far, for a language replayed from there.
+    const replayed0 = dialect.replayFromTop ? charsAbove(document, range.start.line) : 0;
+    if (replayed0 > TOP_REPLAY_CHARS) continue;
+    let replayed = replayed0;
+    // The state at the start of each line read, for the neighbour check.
+    const starts = new Map<number, BlockState>();
     for (let line = replayFrom; line < range.start.line; line++) {
       const text = document.lineAt(line).text;
-      inBlock = scanLine(text, text.length, dialect, inBlock).inBlock;
+      starts.set(line, inBlock);
+      inBlock = engine().scanLine(text, text.length, dialect, inBlock, strings).inBlock;
     }
 
-    const last = Math.min(range.end.line, document.lineCount - 1);
+    const last = Math.min(range.end.line, document.lineCount - 1, dialect.replayFromTop ? TOP_REPLAY_LINES : Infinity);
     for (let line = range.start.line; line <= last; line++) {
-      const text = document.lineAt(line).text;
-      const startedInBlock = inBlock;
-      inBlock = scanLine(text, text.length, dialect, inBlock).inBlock;
       if (found.length >= config.maxInline) return found;
+      const text = document.lineAt(line).text;
+      if (dialect.replayFromTop && (replayed += text.length + 1) > TOP_REPLAY_CHARS) break;
+      // One scan per line: the split reports the block-comment state at the
+      // end of the line as well, which is all a separate `scanLine` pass
+      // here used to compute. On a 5 MB minified line that pass alone cost
+      // about 50 ms per redraw.
+      starts.set(line, inBlock);
+      const parts = engine().splitLineComment(text, dialect, inBlock, strings);
+      inBlock = parts.endsInBlock;
       if (seen.has(line)) continue;
-      const latex = formulaOnLine(text, startedInBlock, dialect, config, limits);
+      const first = Math.max(0, line - NEIGHBOUR_LINES);
+      const known = starts.get(first);
+      const start = known === undefined ? stateBefore(document, first, dialect) : { state: known, strings };
+      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits, start));
       if (latex) {
         seen.add(line);
         found.push({ line, latex });
@@ -456,11 +843,13 @@ function hasEmptyArgs(text: string): boolean {
 /**
  * Render LaTeX to an SVG data URI, memoized per theme colour.
  *
- * The `import('./render.js')` below is the one and only thing that pulls
- * MathJax into memory, and it happens at most once per session. It must stay a
- * real runtime import of the sibling `render.js` next to the built
- * `dist/extension.js`; `esbuild.js` marks `./render.js` external so the
- * bundler leaves this call alone.
+ * The `require('./render.js')` below is the one and only thing that pulls
+ * MathJax into memory. It must stay a real runtime require of the sibling
+ * `render.js` next to the built `dist/extension.js`; `esbuild.js` marks
+ * `./render.js` external so the bundler leaves this call alone. It is a
+ * `require` and not an `import()`: Node keeps a module loaded through the
+ * ESM loader for the life of the process, while a CommonJS module can be
+ * dropped from `require.cache` and collected.
  */
 async function renderCached(latex: string): Promise<string | undefined> {
   const color = themeColor();
@@ -469,7 +858,8 @@ async function renderCached(latex: string): Promise<string | undefined> {
   if (hit !== undefined) return hit || undefined;
 
   try {
-    renderModule = renderModule ?? ((await import('./render.js')) as RenderModule);
+    releaseWhenIdle();
+    renderModule = renderModule ?? (require('./render.js') as RenderModule);
     const { dataUri } = await renderModule.renderToDataUri(latex, color);
     renderCache.set(key, dataUri, dataUri.length);
     return dataUri;
@@ -495,6 +885,10 @@ function isTransientRenderFailure(err: unknown): boolean {
 /** Hover provider: the primary way formulas are surfaced. */
 const hoverProvider: vscode.HoverProvider = {
   async provideHover(document, position, token): Promise<vscode.Hover | undefined> {
+    // LaTeX Workshop's own hover already shows the formula; a second image
+    // in the same hover box would only repeat it. The inline preview, which
+    // LaTeX Workshop does not have, is unaffected.
+    if (languageOf(document) === 'latex' && docs().hoverIsTaken(vscode, docSettingsEpoch, document)) return undefined;
     const latex = computeLatex(document, position);
     if (!latex || token.isCancellationRequested) return undefined;
 
@@ -508,8 +902,13 @@ const hoverProvider: vscode.HoverProvider = {
     markdown.supportHtml = false;
     if (dataUri) {
       markdown.appendMarkdown(`![formula](${dataUri})`);
+    } else if (isDocLanguage(languageOf(document))) {
+      // A document's TeX that does not render (an unknown macro) is the
+      // author's own text, which may hold a code fence: nothing is shown.
+      return undefined;
     } else {
-      // The renderer produced nothing; the LaTeX still beats an empty hover.
+      // The renderer produced nothing; the LaTeX the engine built still
+      // beats an empty hover.
       markdown.appendCodeblock(latex, 'latex');
     }
     return new vscode.Hover(markdown);
@@ -547,20 +946,13 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   const transientBefore = transientRenderFailures;
 
   const config = currentConfig();
-  const dialect = dialectByLanguage.get(editor.document.languageId);
-  if (!config.enable || !config.inline || !dialect) {
+  const wanted = config.enable && config.inline && supports(languageOf(editor.document));
+  const targets = wanted ? inlineTargets(editor, config) : undefined;
+  if (!targets) {
     clearDecorations(editor);
     settled.set(editor, pass);
     return;
   }
-
-  // `visibleRanges` is empty for an editor that is not currently on screen,
-  // in which case there is nothing to scan and the caret's own line is the
-  // only sensible target.
-  const targets =
-    config.inlineScope === 'visibleRange' && editor.visibleRanges?.length
-      ? scanVisibleFormulas(editor, dialect, config)
-      : cursorLineFormula(editor);
 
   const drawn: Array<{ line: number; latex: string; dataUri: string }> = [];
   for (const target of targets) {
@@ -604,6 +996,50 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   painted.set(editor, { version, key, count: decorations.length });
 }
 
+/**
+ * The formulas an inline pass draws, or `undefined` when the language's
+ * table could not be loaded.
+ *
+ * `visibleRanges` is empty for an editor that is not currently on screen,
+ * in which case there is nothing to scan and the caret's own line is the
+ * only sensible target.
+ */
+function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonly LineFormula[] | undefined {
+  const document = editor.document;
+  const ranges = config.inlineScope === 'visibleRange' ? editor.visibleRanges : undefined;
+  if (!ranges?.length) return cursorLineFormula(editor);
+  const isDoc = isDocLanguage(languageOf(document));
+  // A document's results also depend on the settings of other extensions.
+  let key = isDoc
+    ? `${documentKey(document)}\0${docSettingsEpoch}${docContext(document)}\0${config.maxInline}`
+    : `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${config.maxInline}`;
+  for (const range of ranges) key += `\0${range.start.line}-${range.end.line}`;
+  const hit = scanCache.get(key);
+  if (hit) return hit;
+  let found: LineFormula[];
+  if (isDoc) {
+    try {
+      found = docs().formulasOnScreen(vscode, docSettingsEpoch, editor, config.maxInline);
+    } catch (err) {
+      logFailure('document math', `${languageOf(document)} on screen`, err);
+      found = [];
+    }
+  } else {
+    const dialect = engine().dialectFor(languageOf(document), logDialectFailure);
+    if (!dialect) return undefined;
+    try {
+      found = scanVisibleFormulas(editor, dialect, config);
+    } catch (err) {
+      logFaultOnce('read', `${languageOf(document)} on screen`, err);
+      found = [];
+    }
+  }
+  let weight = key.length;
+  for (const item of found) weight += item.latex.length + 16;
+  scanCache.set(key, found, weight);
+  return found;
+}
+
 /** Remove the inline preview from `editor`, if it shows one. */
 function clearDecorations(editor: vscode.TextEditor): void {
   const previous = painted.get(editor);
@@ -612,10 +1048,21 @@ function clearDecorations(editor: vscode.TextEditor): void {
   painted.set(editor, { version: editor.document.version, key: '', count: 0 });
 }
 
-/** The caret line's formula, as a one-element list, for `cursorLine` scope. */
-function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] {
+/**
+ * The caret line's formula, as a one-element list, for `cursorLine` scope;
+ * `undefined` when the language's table could not be loaded.
+ */
+function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] | undefined {
   const position = editor.selection.active;
-  const latex = computeLatex(editor.document, position);
+  const document = editor.document;
+  if (isDocLanguage(languageOf(document))) {
+    // A document formula is drawn at the end of the line where it ends.
+    if (!currentConfig().enable) return [];
+    const found = docFormulaAt(document, position);
+    return found ? [found] : [];
+  }
+  const latex = computeLatex(document, position);
+  if (latex === null) return undefined;
   return latex ? [{ line: position.line, latex }] : [];
 }
 
@@ -637,7 +1084,7 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   if (!editor) return;
   const config = currentConfig();
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
-  if (!config.enable || !config.inline || !dialectByLanguage.has(editor.document.languageId)) {
+  if (!config.enable || !config.inline || !supports(languageOf(editor.document))) {
     if (!showsPreview) return;
   } else if (
     cursorOnly &&
@@ -674,10 +1121,14 @@ function onSettingsChanged(): void {
 export function activate(context: vscode.ExtensionContext): void {
   extensionSubscriptions = context.subscriptions;
 
-  // One hover provider per language id the dialect registry claims.
-  for (const language of dialectByLanguage.keys()) {
-    context.subscriptions.push(vscode.languages.registerHoverProvider(language, hoverProvider));
-  }
+  // One hover provider for every language id the dialect registry claims: a
+  // single registration (one adapter, one RPC, one entry in the workbench's
+  // hover registry) instead of one per id. Matching is the same, because an
+  // array selector scores each language id exactly as it would alone. No
+  // dialect table is read here; each is read on its language's first use.
+  // The document languages join the same registration; nothing of the
+  // document scanner is loaded until one of them is hovered or drawn.
+  context.subscriptions.push(vscode.languages.registerHoverProvider([...languageIds(), ...DOC_LANGUAGES], hoverProvider));
 
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),
@@ -691,6 +1142,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('mathViewer')) onSettingsChanged();
+      if (e.affectsConfiguration('markdown.math') || e.affectsConfiguration('latex-workshop.hover.preview.enabled')) {
+        // What a document renders changed: redraw a preview computed from the old settings.
+        docSettingsEpoch++;
+        decorationGeneration++;
+        paintEpoch++;
+        scheduleUpdate(vscode.window.activeTextEditor);
+      }
     }),
     vscode.window.onDidChangeActiveColorTheme(() => {
       // The glyph colour is baked into every cached SVG.
@@ -714,13 +1172,22 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }
   );
+
+  // The editor that was already open when the extension started raises none
+  // of the events above until the user moves, so it gets its first pass now.
+  // With the preview off (the default) this returns before reading anything.
+  scheduleUpdate(vscode.window.activeTextEditor);
 }
 
 export function deactivate(): void {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = undefined;
   decorationType?.dispose();
   decorationType = undefined;
   renderCache.clear();
   latexCache.clear();
+  hoverCache.clear();
+  scanCache.clear();
   cachedConfig = undefined;
   paintEpoch++;
 }

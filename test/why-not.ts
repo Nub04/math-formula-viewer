@@ -13,7 +13,7 @@ import { readFileSync } from 'fs';
 
 import { dialectFor } from '../src/dialects/index';
 import { isMathematical, latexIdent, toLatex, wrapDisplay } from '../src/emit';
-import { extractLineStatements, scanLine, splitLineComment } from '../src/extract';
+import { extractLineStatements, scanLine, splitLineComment, type BlockState } from '../src/extract';
 import { Parser } from '../src/parser';
 import { DEFAULT_LIMITS } from '../src/types';
 import type { Dialect, Limits } from '../src/types';
@@ -38,7 +38,7 @@ interface Verdict {
 
 function examine(
   lineText: string,
-  inBlock: boolean,
+  inBlock: BlockState,
   dialect: Dialect,
   limits: Limits,
   allowComments: boolean,
@@ -97,7 +97,7 @@ function main(): void {
   console.log(`file=${file}  language=${languageId}  dialect=${dialect.id}  previewInComments=${allowComments}`);
   console.log(`lines=${lines.length}\n`);
 
-  let inBlock = false;
+  let inBlock: BlockState = false;
   const verdicts: Verdict[] = [];
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
