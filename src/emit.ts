@@ -1337,9 +1337,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'hdiv' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = DIV;
       // A number to a component-wise power is a component-wise exponential, which ∘ does not say.
       if (spec.sem === 'hpow' && isScalarLiteral(node.l)) throw syntaxError('a number to a component-wise power');
-      // MATLAB and Julia `/` is right division, X B^{-1}: drawn as a
-      // fraction unless the divisor is visibly a matrix expression.
-      if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
+      // MATLAB, Julia and Stan `/` is right division, X B^{-1}: drawn as a
+      // fraction unless either side is visibly a matrix expression (`b' / A`
+      // divides a row vector by a matrix), and the divisor not a number.
+      if (spec.sem === 'div' && dialect.quotePostfix && (hasMatrixMark(node.r, dialect) || (hasMatrixMark(node.l, dialect) && !isScalarLiteral(node.r)))) spec = RDIV;
       // Two values the line shows to be integers: an integer division.
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // Without mixed arithmetic, one operand shown to be an integer makes both.

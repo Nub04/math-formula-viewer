@@ -1377,6 +1377,12 @@ silent('rust a quotient as f64', 'rust', 'let y = (a / b) as f64;');
 line('go a quotient of a converted value', 'go', 'y := float64(n) / 2', R`y = \frac{n}{2}`);
 line('java a cast operand divided', 'java', 'double y = (double) a / b;', R`y = \frac{a}{b}`);
 
+console.log('right division of a transposed dividend');
+// A transposed dividend makes / a right division by a matrix.
+line("stan b' / A is a right division", 'stan', "vector[N] y = b' / A;", R`y = b^{\mathsf{T}} \, A^{-1}`);
+line("matlab b' / A is a right division", 'matlab', "y = b' / A;", R`y = b^{\mathsf{H}} \, A^{-1}`);
+line("matlab x' / 2 is a scaling", 'matlab', "y = x' / 2;", R`y = \frac{x^{\mathsf{H}}}{2}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
