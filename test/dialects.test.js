@@ -1769,6 +1769,12 @@ line('python obj.t is a field', 'python', 'y = obj.t + 1', R`y = \mathit{obj}_{t
 line('javascript obj.T is a field', 'javascript', 'const y = obj.T + 1;', R`y = \mathit{obj}_{T} + 1`);
 line('python A.T stays the transpose', 'python', 'y = A.T @ B', R`y = A^{\mathsf{T}} B`);
 
+console.log('count quotients and sympy I');
+// A count member in a division whose other side may be an integer: undrawn.
+silent('scala sum over size', 'scala', 'val mean = xs.sum / xs.size');
+silent('cpp total over size()', 'cpp', 'double m = total / v.size();');
+line('cpp a real literal over size()', 'cpp', 'double m = 1.0 / v.size();', R`m = \frac{1.0}{\operatorname{size}\left(v\right)}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

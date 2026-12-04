@@ -1174,6 +1174,13 @@ function isScalarLiteral(node: Node): boolean {
 }
 
 /** True for a literal written as floating point: `2.0`, `1e3`, `0.5f`; never hexadecimal. */
+/** A literal real number, perhaps in parentheses or negated: `1.0`, `(-2.5)`. */
+function isRealLiteral(node: Node): boolean {
+  if (node.t === 'group') return isRealLiteral(node.inner);
+  if (node.t === 'unary') return isRealLiteral(node.arg);
+  return node.t === 'num' && isFloatLiteral(node.v);
+}
+
 export function isFloatLiteral(v: string): boolean {
   if (v.length > 1 && v[0] === '0' && (v[1] === 'x' || v[1] === 'X')) return false;
   const last = v[v.length - 1];
@@ -1566,8 +1573,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.quotePostfix && (hasMatrixMark(node.r, dialect) || (hasMatrixMark(node.l, dialect) && !isScalarLiteral(node.r)))) spec = RDIV;
       // Two values the line shows to be integers: an integer division.
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
-      // `v.size() / 2`, `arr.length / 2`: an integer division or not, by the member's type.
-      if (spec.sem === 'div' && truncatesIntegers(dialect) && ((isLengthCall(node.l, dialect) && isIntegerValue(node.r, dialect)) || (isLengthCall(node.r, dialect) && isIntegerValue(node.l, dialect)))) {
+      // `v.size() / 2`, `xs.sum / xs.size`: an integer division or not, by
+      // the types of the member and of the other side, unless that side is
+      // a real literal.
+      if (spec.sem === 'div' && truncatesIntegers(dialect) && ((isLengthCall(node.l, dialect) && !isRealLiteral(node.r)) || (isLengthCall(node.r, dialect) && !isRealLiteral(node.l)))) {
         throw syntaxError('a count whose type is not shown');
       }
       // Without mixed arithmetic, one operand shown to be an integer makes both.
