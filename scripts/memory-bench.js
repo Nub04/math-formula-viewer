@@ -29,8 +29,11 @@
 //                 hand), after the same forced GCs
 //       cycles    heap after the release in each of three further
 //                 reload-and-release cycles, to show that nothing piles up
+//       lastResort heap after one more release and a `last-resort` GC, the
+//                 kind V8 runs under memory pressure
 //       coldMs    time of that first hover: engine, C table, MathJax, render
 //       reloadMs  time of the first new hover after a release: the same work
+//       reloadAfterLastResortMs  the same, after the last-resort GC
 //       hitUs     time of a repeat hover on line 301 of a 400-line C++ file
 //                 (median of 20 batches of 1000), before and after a release
 // The absolute figures are Node's; the extension host runs Electron's V8.
@@ -196,8 +199,10 @@ function main() {
         real1: idleStat((s) => s.real1),
         released: idleStat((s) => s.released),
         cycles: [0, 1, 2].map((i) => idleStat((s) => s.cycles[i])),
+        lastResort: idleStat((s) => s.lastResort),
         coldMs: idleStat((s) => s.coldMs),
         reloadMs: idleStat((s) => s.reloadMs),
+        reloadAfterLastResortMs: idleStat((s) => s.reloadAfterLastResortMs),
         hitUs: idleStat((s) => s.hitUs),
         hitUsReleased: idleStat((s) => s.hitUsReleased)
       }
@@ -224,8 +229,10 @@ function main() {
     console.log(`  heap after one C++ render  ${kb(R.real1)}`);
     console.log(`  heap after idle release    ${kb(R.released)}`);
     console.log(`  after release, cycles 1-3  ${R.cycles.map(kb).join(' / ')}`);
+    console.log(`  after release and a last-resort GC ${kb(R.lastResort)}`);
     console.log(`  first hover, cold          ${ms(R.coldMs)}`);
     console.log(`  first new hover after release ${ms(R.reloadMs)}`);
+    console.log(`  the same after a last-resort GC ${ms(R.reloadAfterLastResortMs)}`);
     console.log(`  repeat hover, line 301     ${us(R.hitUs)}`);
     console.log(`  the same after a release   ${us(R.hitUsReleased)}`);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(result, null, 2) + '\n');
@@ -508,7 +515,19 @@ function idleChild({ dir }) {
       cycles.push(at());
       ok = (await hover(304 + 3 * c)) && ok;
     }
-    console.log(JSON.stringify({ act, real1, released, cycles, coldMs, reloadMs, hitUs: hit, hitUsReleased: hitReleased, ok }));
+    // Last, so it disturbs nothing above: a release followed by the GC V8
+    // runs under memory pressure, which also empties its compilation cache,
+    // and the cost of a reload once that has happened.
+    ok = release() && ok;
+    gc(4);
+    global.gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+    const lastResort = at();
+    t = performance.now();
+    ok = (await hover(316)) && ok;
+    const reloadAfterLastResortMs = performance.now() - t;
+    console.log(
+      JSON.stringify({ act, real1, released, cycles, lastResort, coldMs, reloadMs, reloadAfterLastResortMs, hitUs: hit, hitUsReleased: hitReleased, ok })
+    );
   })().catch((err) => {
     console.error(err);
     process.exit(1);
