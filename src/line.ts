@@ -347,8 +347,12 @@ function dialectForStatement(statement: Statement, dialect: Dialect, limits: Lim
   const intQuotient = !dialect.intQuotient && dialect.contextQuotient === true && statement.inferred === true && integersAlone(statement.text, dialect, limits);
   // A declaration of a BigInt type (`const y: bigint = a / b`): every value is one.
   const bigInts = statement.annotation !== undefined && (dialect.bigIntTypes ?? []).includes(statement.annotation);
-  if (!imag.length && !variables.size && !intQuotient && !bigInts) return dialect;
+  // A declaration of a number type (`float y = a * b;`): no vector in sight.
+  const scalarTypes = [...(dialect.floatTypes ?? []), ...(dialect.intTypes ?? [])];
+  const scalar = (words ?? []).some((w) => scalarTypes.includes(w)) || (statement.annotation !== undefined && scalarTypes.includes(statement.annotation));
+  if (!imag.length && !variables.size && !intQuotient && !bigInts && !scalar) return dialect;
   const out: Dialect = { ...dialect };
+  if (scalar) out.scalarResult = true;
   if (intQuotient) out.intQuotient = true;
   if (bigInts) out.allBigInt = true;
   if (imag.length) out.imagNames = [...(dialect.imagNames ?? []), ...imag.filter((n) => !variables.has(foldCase(n, dialect)))];

@@ -639,6 +639,40 @@ function notationArgs(spec: FuncSpec, args: Node[], offset: number, dialect: Dia
   });
 }
 
+/** Shading functions whose value is always a number: `dot`, `length`, `distance`, `determinant`. */
+const SCALAR_CALLS: ReadonlySet<string> = new Set(['dot', 'length', 'distance', 'determinant']);
+
+/**
+ * True for a value the line shows to be a number, never a vector: a
+ * literal, a constant (`M_PI_F`), a conversion to a number type (`f32(k)`,
+ * `float(i)`), `dot`, `length`, `distance` or `determinant`, and arithmetic
+ * of those.
+ */
+function isScalarValue(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return true;
+    case 'name':
+      return constantLatex(node.v, dialect) !== undefined;
+    case 'group':
+      return isScalarValue(node.inner, dialect);
+    case 'unary':
+      return isScalarValue(node.arg, dialect);
+    case 'cast':
+      return true;
+    case 'call': {
+      const last = splitPath(node.name, dialect).last;
+      return SCALAR_CALLS.has(last) || (node.args.length === 1 && [...(dialect.floatTypes ?? []), ...(dialect.intTypes ?? [])].includes(last));
+    }
+    case 'binary': {
+      const sem = dialect.infix[node.op]?.sem;
+      return (sem === 'add' || sem === 'sub' || sem === 'vmul' || sem === 'mul' || sem === 'div' || sem === 'irem') && isScalarValue(node.l, dialect) && isScalarValue(node.r, dialect);
+    }
+    default:
+      return false;
+  }
+}
+
 /** True for a name an implicit type makes an integer: one beginning with I to N. */
 function isImplicitInteger(node: Node, dialect: Dialect): boolean {
   if (node.t !== 'name' || constantLatex(node.v, dialect) !== undefined) return false;
@@ -961,7 +995,7 @@ function integerOperand(node: Node, dialect: Dialect): Node {
     }
     case 'binary': {
       const sem = infixSpec(node.op, dialect)?.sem;
-      if (sem !== 'add' && sem !== 'sub' && sem !== 'mul' && sem !== 'div') return node;
+      if (sem !== 'add' && sem !== 'sub' && sem !== 'mul' && sem !== 'vmul' && sem !== 'div') return node;
       if (sem === 'div' && !truncatesIntegers(dialect)) throw syntaxError('an integer division whose rounding is not stated');
       return { t: 'binary', op: sem === 'div' ? TRUNCDIV_OP : node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
     }
@@ -1019,7 +1053,7 @@ export function isIntegerValue(node: Node, dialect: Dialect): boolean {
       const spec = infixSpec(node.op, dialect);
       if (spec?.sem === 'div') return dialect.intQuotient === true && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
       if (spec?.sem === 'cast') return isIntegerType(node.r, dialect);
-      return (spec?.sem === 'add' || spec?.sem === 'sub' || spec?.sem === 'mul' || spec?.sem === 'irem' || spec?.sem === 'rem') && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
+      return (spec?.sem === 'add' || spec?.sem === 'sub' || spec?.sem === 'mul' || spec?.sem === 'vmul' || spec?.sem === 'irem' || spec?.sem === 'rem') && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
     }
     default:
       return false;
@@ -1159,7 +1193,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
     case 'index': {
       // An indexed name is an array: `pi[k]` is not the constant.
       const target = node.target.t === 'name' ? emitName(node.target.v, dialect, true) : emitNode(node.target, dialect);
-      const subscript = node.args.map((arg) => emitNode(arg, dialect).tex).join(',');
+      // A subscript is a number: in a shading language, a product there is one of numbers.
+      const within = dialect.infix['*']?.sem === 'vmul' && !dialect.scalarResult ? { ...dialect, scalarResult: true } : dialect;
+      const subscript = node.args.map((arg) => emitNode(arg, within).tex).join(',');
       const base = target.prec < 100 ? paren(target.tex) : (target.open ?? target.tex);
       const tex = `${base.includes('_') || base.includes('^') ? `{${base}}` : base}_{${subscript}}`;
       if (node.target.t === 'name') noteDrawn(dialect, `x:${nameKey(node.target.v, dialect)}[${subscript}]`, tex);
@@ -1223,7 +1259,16 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };
       // A component-wise product with a scalar literal on either side is
       // plain scaling, the same in every reading.
-      if (spec.sem === 'had' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = MUL;
+      if (spec.sem === 'had' && (isScalarLiteral(node.l) || isScalarLiteral(node.r) || dialect.scalarResult)) spec = MUL;
+      // A shading language's `*`: a product of numbers or a scaling where the
+      // line shows a number; between two values that may be vectors, \cdot
+      // would read as a dot product, so it is not drawn.
+      if (spec.sem === 'vmul') {
+        if (!(dialect.scalarResult || isScalarValue(node.l, dialect) || isScalarValue(node.r, dialect))) {
+          throw syntaxError('a product of values that may be vectors');
+        }
+        spec = MUL;
+      }
       if (spec.sem === 'hdiv' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = DIV;
       // A number to a component-wise power is a component-wise exponential, which ∘ does not say.
       if (spec.sem === 'hpow' && isScalarLiteral(node.l)) throw syntaxError('a number to a component-wise power');

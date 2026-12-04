@@ -90,6 +90,14 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   had: op('#[1] \\odot #[2]', P.MUL),
   /** Component-wise division. */
   hdiv: op('#[1] \\oslash #[2]', P.MUL),
+  /**
+   * A shading language's `*`: a product of numbers, a scaling, a matrix
+   * product or a component-wise product, by the operands' types. Drawn as a
+   * product only where the line shows a number on one side or a number as
+   * the result (see the emitter); otherwise not drawn, since \\cdot between
+   * two vectors would read as their dot product.
+   */
+  vmul: op('#[1] \\cdot #[2]', P.MUL),
   dotp: op('#[1] \\cdot #[2]', P.MUL),
   cross: op('#[1] \\times #[2]', P.MUL),
   div: op('\\frac{#1}{#2}', P.MUL, true),

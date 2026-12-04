@@ -773,6 +773,16 @@ solution is -1, and the same holds for `a, b = b, a + b` and `x(i) = x(i) * 2`.
 A Modelica equation (`x = 2*x + 1` in an equation section) is an equation and
 keeps `=`; Modelica's `:=` is an assignment.
 
+In GLSL, WGSL and Metal, `*` multiplies numbers, scales, multiplies
+matrices or multiplies vectors component-wise, by the operands' types, and
+`a \cdot b` between two vectors would read as their dot product. It is
+drawn `\cdot` only where the line shows a number: a literal or constant on
+one side, a conversion to a number type (`f32(k)`), `dot` or `length`, a
+statement that declares a number (`float y = a * b;`), or a subscript.
+Otherwise (`vec3 y = a * b;`, `p = mvp * vec4f(pos, 1.0)`) it is not drawn.
+HLSL's `*` is always component-wise and is drawn `\odot`, or `\cdot` for a
+number.
+
 The component-wise power `.^` (MATLAB, Octave, Julia, Stan, Modelica) is
 drawn `A^{\circ 2}`, the Hadamard power, so `A.^-1` is never read as the
 inverse `A^{-1}`; a number raised component-wise (`2 .^ A`) is not drawn.

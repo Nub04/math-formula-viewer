@@ -588,6 +588,8 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
   variables?: ReadonlySet<string>;
   /** For one statement only: it declares a BigInt type, so every value in it is one. */
   allBigInt?: boolean;
+  /** For one statement only: it declares a number type (`float y = ...`), so its value is a number, not a vector. */
+  scalarResult?: boolean;
   /**
    * For one statement only: every name, element and constant drawn, as
    * `[source key, LaTeX]`, so that two different sources drawn alike can be

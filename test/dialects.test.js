@@ -1306,6 +1306,19 @@ line('fortran fixed X / 2 is real', 'FortranFixedForm', '      Y = X / 2', R`Y =
 line('fortran fixed N / 2.0 is real', 'FortranFixedForm', '      Y = N / 2.0', R`Y = \frac{N}{2.0}`);
 line('fortran free n / 2 is not decided by implicit typing', 'FortranFreeForm', 'y = n / 2', R`y = \frac{n}{2}`);
 
+console.log('shader products');
+// A shading language's * between values that may be vectors is not drawn as a dot.
+silent('glsl a product of two vectors', 'glsl', 'vec3 y = a * b;');
+silent('wgsl a product of two vectors', 'wgsl', 'let y: vec3<f32> = a * b;');
+silent('metal a product of two vectors', 'metal', 'float3 y = a * b;');
+silent('glsl a product with no type in sight', 'glsl', 'y = a * b;');
+line('glsl a number result is a product of numbers', 'glsl', 'float y = a * b;', R`y = a \cdot b`);
+line('wgsl a number result is a product of numbers', 'wgsl', 'let y: f32 = a * b;', R`y = a \cdot b`);
+line('hlsl a number result is a product of numbers', 'hlsl', 'float y = a * b;', R`y = a \cdot b`);
+line('hlsl vectors stay component-wise', 'hlsl', 'float3 y = a * b;', R`y = a \odot b`);
+line('glsl a scaling by a literal', 'glsl', 'vec3 y = a * 2.0;', R`y = a \cdot 2.0`);
+line('wgsl a product inside a subscript is of numbers', 'wgsl', 'let v = a[row * k + j] + 1.0;', R`v = a_{\mathit{row} \cdot k + j} + 1.0`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
