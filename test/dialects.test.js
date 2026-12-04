@@ -422,6 +422,12 @@ line('javascript or-zero truncates', 'javascript', 'const n = (x / y) | 0;', 'n 
 eq('typescript zero or-ed in front', render('typescript', '0 | a * b'), '\\operatorname{trunc}\\left(a \\cdot b\\right)');
 eq('javascript or of two values stays an or', render('javascript', 'a | b'), 'a \\mathbin{|} b');
 
+// `>>>` is an unsigned shift. `\\ggg` is the relation "very much greater
+// than", and the floor of a halving holds only for a non-negative operand,
+// which the line cannot show: the shift is drawn as itself.
+line('java unsigned shift', 'java', 'int avg = (lo + hi) >>> 1;', '\\mathit{avg} = \\left(\\mathit{lo} + \\mathit{hi}\\right) \\mathbin{>\\!\\!>\\!\\!>} 1');
+eq('javascript unsigned shift', render('javascript', 'x >>> 3'), 'x \\mathbin{>\\!\\!>\\!\\!>} 3');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

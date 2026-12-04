@@ -73,7 +73,11 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   ge: op('#[1] \\geq #[2]', P.REL),
   shl: op('#[1] \\ll #[2]', P.SHIFT),
   shr: op('#[1] \\gg #[2]', P.SHIFT),
-  ushr: op('#[1] \\ggg #[2]', P.SHIFT),
+  /**
+   * Unsigned shift, drawn as itself: `\\ggg` is a relation, and the floor of
+   * a halving is right only for a non-negative operand.
+   */
+  ushr: op('#[1] \\mathbin{>\\!\\!>\\!\\!>} #[2]', P.SHIFT),
   add: op('#[1] + #[2]', P.ADD),
   sub: op('#[1] - #[2]', P.ADD),
   mul: op('#[1] \\cdot #[2]', P.MUL),
