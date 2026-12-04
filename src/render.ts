@@ -30,6 +30,7 @@ import 'mathjax-full/js/input/tex/ams/AmsConfiguration.js';
 import 'mathjax-full/js/input/tex/newcommand/NewcommandConfiguration.js';
 import 'mathjax-full/js/input/tex/configmacros/ConfigMacrosConfiguration.js';
 import 'mathjax-full/js/input/tex/noundefined/NoUndefinedConfiguration.js';
+import { MapHandler } from 'mathjax-full/js/input/tex/MapHandler.js';
 import type { LiteElement } from 'mathjax-full/js/adaptors/lite/Element.js';
 
 import type { RenderResult } from './types';
@@ -68,6 +69,30 @@ const EX_PX = 7;
 const ALLOWED_PACKAGES = ['base', 'ams', 'newcommand', 'configmacros', 'noundefined'];
 
 /**
+ * The MathJax tables a formula can write to: what `\newcommand`, `\def`,
+ * `\let`, `\newenvironment` and `\DeclareMathOperator` define. They are
+ * global to the pipeline, so without a reset one formula's definition
+ * changes every later formula, in any document and any language.
+ */
+const DEFINITION_MAPS = ['new-Command', 'new-Delimiter', 'new-Environment', 'ams-declare-ops'];
+
+/**
+ * Put the pipeline back as it was built: no definitions, no labels, no
+ * equation numbers. Run after every formula, whether it rendered or threw.
+ * A table whose shape is not the one this code knows fails the render
+ * instead of leaving state behind.
+ */
+function resetState(tex: TeX<unknown, unknown, unknown>): void {
+  tex.reset();
+  for (const name of DEFINITION_MAPS) {
+    const table = MapHandler.getMap(name) as unknown as { map?: unknown } | undefined;
+    if (table === undefined) continue;
+    if (!(table.map instanceof Map)) throw new Error(`renderer cannot reset ${name}`);
+    table.map.clear();
+  }
+}
+
+/**
  * Build (or return the already-built) MathJax pipeline.
  *
  * Everything here is done once per load of this module: an idle release
@@ -100,13 +125,17 @@ async function getEngine(): Promise<RenderEngine> {
 
   engine = {
     convert(latex: string): string {
-      const node: LiteElement = doc.convert(latex, {
-        display: true,
-        em: EM_PX,
-        ex: EX_PX,
-        containerWidth: 640
-      });
-      return adaptor.outerHTML(node);
+      try {
+        const node: LiteElement = doc.convert(latex, {
+          display: true,
+          em: EM_PX,
+          ex: EX_PX,
+          containerWidth: 640
+        });
+        return adaptor.outerHTML(node);
+      } finally {
+        resetState(tex);
+      }
     }
   };
   return engine;

@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+'use strict';
+
+// The renderer keeps one MathJax pipeline for as long as dist/render.js is
+// loaded. Nothing one formula does may change how a later one is drawn:
+// document math (Markdown, LaTeX) is raw TeX from the file, and a
+// definition in one document must not reach a C++ hover or another
+// document. Each formula below tries to leave state behind; after it, every
+// canary must render exactly as it did in a fresh copy of the module.
+//
+// Run after a production build:  node test/render-state.js
+
+const path = require('path');
+
+const RENDER = path.join(__dirname, '..', 'dist', 'render.js');
+const COLOR = '#cccccc';
+
+let passed = 0;
+const failures = [];
+function check(name, cond, detail) {
+  if (cond) {
+    passed++;
+    console.log(`  ok   ${name}`);
+  } else {
+    failures.push(name);
+    console.log(`  FAIL ${name}${detail ? ` :: ${detail}` : ''}`);
+  }
+}
+
+function freshRenderer() {
+  delete require.cache[require.resolve(RENDER)];
+  return require(RENDER);
+}
+
+/**
+ * The SVG, or the error message: what a caller would see. MathJax numbers
+ * the glyph ids of each formula it draws (`MJX-1-...`, `MJX-2-...`), so the
+ * number is taken out before two drawings are compared.
+ */
+async function outcome(renderer, latex) {
+  try {
+    const { dataUri } = await renderer.renderToDataUri(latex, COLOR);
+    const svg = Buffer.from(dataUri.slice(dataUri.indexOf(',') + 1), 'base64').toString('utf8');
+    return svg.replace(/MJX-\d+-/g, 'MJX-n-');
+  } catch (err) {
+    return `error: ${err && err.message}`;
+  }
+}
+
+const CANARIES = [
+  'a \\cdot b',
+  'x \\times y',
+  'a \\div b',
+  '\\vec{v} + \\hat{x}',
+  '\\foo + 1',
+  '\\operatorname{tr} A',
+  'x = 1',
+  '\\begin{aligned} a &= b \\end{aligned}',
+  '\\left( x \\right)'
+];
+
+/** Formulas that try to leave something behind; some of them also fail. */
+const ATTACKS = [
+  '\\newcommand{\\foo}{x}\\foo',
+  '\\renewcommand{\\cdot}{+} a',
+  '\\def\\cdot{+} a',
+  '\\def\\foo{y} \\foo',
+  '\\let\\cdot+ a',
+  '\\let\\times\\div x',
+  '\\DeclareMathOperator{\\foo}{bar} x',
+  '\\DeclareMathOperator{\\vec}{bar} x',
+  '\\DeclareMathOperator*{\\hat}{baz} x',
+  '\\newenvironment{aligned}{(}{)} x',
+  '\\newcommand{\\left}{z} x',
+  '\\begingroup \\renewcommand{\\cdot}{+} \\endgroup x',
+  '\\endgroup \\renewcommand{\\cdot}{+} x',
+  '\\newcommand{\\foo}{q} \\undefinedcontrolsequence',
+  '\\def\\cdot{+} \\left(',
+  '\\label{eq:a} x = 1',
+  '\\tag{7} x = 1',
+  '\\begin{equation} x \\label{eq:b} \\end{equation}',
+  '\\global\\def\\foo{w} x',
+  '\\require{physics} x'
+];
+
+async function main() {
+  console.log('render state: dist/render.js');
+  const fresh = freshRenderer();
+  const baseline = [];
+  for (const c of CANARIES) baseline.push(await outcome(fresh, c));
+
+  const renderer = freshRenderer();
+  for (const c of CANARIES) await outcome(renderer, c);
+  for (const attack of ATTACKS) {
+    await outcome(renderer, attack);
+    const changed = [];
+    for (let i = 0; i < CANARIES.length; i++) {
+      if ((await outcome(renderer, CANARIES[i])) !== baseline[i]) changed.push(CANARIES[i]);
+    }
+    check(`after ${JSON.stringify(attack)} every canary renders as in a fresh renderer`, changed.length === 0, `changed: ${changed.join(' | ')}`);
+  }
+
+  // A label is not a definition the user can see, but MathJax remembers it:
+  // the same formula drawn twice (a theme change, a second editor) must not
+  // fail the second time.
+  for (const latex of ['\\label{eq:twice} x = 1', '\\begin{equation} y \\label{eq:twice2} \\end{equation}']) {
+    const first = await outcome(renderer, latex);
+    const second = await outcome(renderer, latex);
+    check(`${JSON.stringify(latex)} renders the same the second time`, first === second, `${first.slice(0, 60)} / ${second.slice(0, 60)}`);
+  }
+
+  console.log('');
+  if (failures.length) {
+    console.log(`render state: ${passed} passed, ${failures.length} FAILED`);
+    process.exit(1);
+  }
+  console.log(`render state: ${passed} passed, 0 failed`);
+}
+
+main().catch((err) => {
+  console.error('render state harness crashed:', err);
+  process.exit(1);
+});
