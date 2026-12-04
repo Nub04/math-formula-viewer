@@ -517,6 +517,7 @@ const swift: SyntaxSpec = {
 
 const scala: SyntaxSpec = {
   id: 'scala',
+  parenlessCalls: true,
   lambda: '=>',
   languages: ['scala'],
   intQuotient: true,

@@ -467,6 +467,12 @@ export interface SyntaxSpec {
    * `\` (Python): a line never begins as the continuation of the one above.
    */
   newlineEnds?: boolean;
+  /**
+   * A parenless member may be a method call (Scala's `xs.sum`, `x.abs`), so
+   * `sum`, `prod` and `abs` written without parentheses are the operators.
+   * Elsewhere such a member is a field named so.
+   */
+  parenlessCalls?: boolean;
   /** Calls may name the type to compute in first (Zig `@mulAdd(f64, a, b, c)`). */
   typeArgsFirst?: boolean;
   /** Names that are the imaginary unit itself (Julia `im`). */

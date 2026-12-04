@@ -469,7 +469,7 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
     // (`x.abs`, `xs.sum`, `a.T`) is an expression of its receiver, not a name.
     const conversion = castOf(last, dialect);
     if (conversion) return emitCast(conversion, emitName(recv, dialect));
-    const prop = resolveName(last, 1, 'property', dialect);
+    const prop = propertyOf(last, dialect);
     if (prop) return emitCall(prop, [emitName(recv, dialect)], dialect);
   }
   if (dialect.literal?.has(key)) {
@@ -492,6 +492,19 @@ function emitNameAs(name: string, path: string[], last: string, recv: string, re
   }
   // A static member of a class or a namespace: the member alone.
   return { tex: latexIdent(last), prec: 100 };
+}
+
+/** Spellings that are a reduction or an operator called without parentheses, and otherwise a field. */
+const PARENLESS_OPERATORS: ReadonlySet<string> = new Set(['sum', 'prod', 'abs']);
+
+/**
+ * The notation a parenless member is (`a.T`, Kotlin's `x.absoluteValue`).
+ * `obj.sum` and `p.abs` are fields named so, except where a parenless
+ * member may be a method call (Scala's `xs.sum`).
+ */
+function propertyOf(name: string, dialect: Dialect): ReturnType<typeof resolveName> {
+  if (!dialect.parenlessCalls && PARENLESS_OPERATORS.has(name.toLowerCase())) return undefined;
+  return resolveName(name, 1, 'property', dialect);
 }
 
 /** The conversion a name performs, if it is one of the language's numeric types. */
@@ -991,7 +1004,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
       castOfQuotient(conversion, node.recv, dialect);
       return emitCast(conversion, recv);
     }
-    const prop = resolveName(node.name, 1, 'property', dialect);
+    const prop = propertyOf(node.name, dialect);
     if (prop) return emitCall(prop, [recv], dialect);
     const base = recv.prec < 100 ? paren(recv.tex) : recv.tex.includes('_') || recv.tex.includes('^') ? `{${recv.tex}}` : recv.tex;
     return { tex: `${base}_{${latexIdent(node.name)}}`, prec: 100 };

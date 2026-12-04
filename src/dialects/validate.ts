@@ -108,6 +108,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   conditionWords: 'l',
   directiveLeads: 'l',
   newlineEnds: 'b',
+  parenlessCalls: 'b',
   typeArgsFirst: 'b',
   imagNames: 'l',
   braceLists: 'b',

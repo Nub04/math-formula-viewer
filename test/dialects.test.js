@@ -1498,6 +1498,18 @@ line('r solve', 'r', 'beta <- solve(A, b)', R`\beta = A^{-1} b`);
 console.log('r solve of one argument');
 line('r solve of one matrix is its inverse', 'r', 'beta <- solve(t(X) %*% X) %*% t(X) %*% y', R`\beta = \left(X^{\mathsf{T}} X\right)^{-1} X^{\mathsf{T}} y`);
 
+console.log('a field named sum or abs');
+// A field named sum or abs is not the reduction: only where a parenless
+// member may be a method call (Scala) is it the operator.
+for (const [lang, src] of [['typescript', 'const y = obj.sum * 2;'], ['python', 'y = self.sum * 2'], ['c', 'y = s.sum * 2;'], ['go', 'y := s.Sum * 2'], ['csharp', 'double y = s.Sum * 2;'], ['julia', 'y = s.sum * 2'], ['matlab', 'y = s.sum * 2;'], ['r', 'y <- s$sum * 2'], ['kotlin', 'val y = s.sum * 2'], ['swift', 'let y = s.sum * 2'], ['dart', 'var y = s.sum * 2;'], ['python', 'y = p.abs + 1']]) {
+  const got = lineFormulas(lang, src, DEFAULT_LIMITS).join(' | ');
+  eq(`${lang} ${src} is a field`, /\\textstyle\\sum|\\left\|/.test(got) ? got : 'ok', 'ok');
+}
+line('scala xs.sum is the sum', 'scala', 'val y = xs.sum * 2', R`y = \left(\textstyle\sum \mathit{xs}\right) \cdot 2`);
+line('scala x.abs is the absolute value', 'scala', 'val s = x.abs', R`s = \left|x\right|`);
+line('kotlin absoluteValue is the absolute value', 'kotlin', 'val s = x.absoluteValue', R`s = \left|x\right|`);
+line('python A.T is still the transpose', 'python', 'y = A.T', R`y = A^{\mathsf{T}}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
