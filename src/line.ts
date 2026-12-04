@@ -162,6 +162,9 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
   const library = segments.length > 1 || type.includes('<');
   if (library && values.some((v) => holdsSem(v, REMAINDERS, dialect))) return true;
   if (segments[0] === 'glm' && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
+  // CUDA's `float3 y = a * b`: a component-wise product where `*` is drawn as
+  // a number's (HLSL's own `float3` draws `*` as \odot already).
+  if (dialect.infix['*']?.sem === 'mul' && isCudaVectorType(last) && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
   // A matrix declared from a quotient where `/` is right division (Stan's
   // `matrix[N, N] C = B / A` is B A^{-1}), which a fraction would not say.
   const head = type.split('[')[0].split('<')[0];
@@ -170,6 +173,15 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
 }
 
 const REMAINDERS: ReadonlySet<string> = new Set(['rem', 'irem', 'mod']);
+
+/** CUDA's vector element types: `float3` is a float with 3 components. */
+const CUDA_VECTOR_BASES: ReadonlySet<string> = new Set(['char', 'uchar', 'short', 'ushort', 'int', 'uint', 'long', 'ulong', 'longlong', 'ulonglong', 'float', 'double', 'half']);
+
+/** True for a CUDA vector type: an element type and a count of 1 to 4 (`float3`, `int2`). */
+function isCudaVectorType(type: string): boolean {
+  const n = type[type.length - 1];
+  return n !== undefined && n >= '1' && n <= '4' && CUDA_VECTOR_BASES.has(type.slice(0, -1));
+}
 const QUOTIENTS: ReadonlySet<string> = new Set(['div']);
 /** Matrix types of the languages whose `/` is right division. */
 const MATRIX_TYPES: ReadonlySet<string> = new Set(['matrix', 'row_vector', 'cov_matrix', 'corr_matrix', 'cholesky_factor_cov', 'cholesky_factor_corr', 'Matrix']);

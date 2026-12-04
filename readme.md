@@ -132,7 +132,8 @@ the squared magnitude). A few syntax flags also drive a reading:
   drawn: a string type's `+` concatenates (`std::string y = a + b;`,
   `String y = a + b;`, `const y: string = a + b;`), a library type's `%`
   is not a remainder (Armadillo's element-wise `arma::mat C = A % B;`), and
-  glm's `*` and `/` act component-wise (`glm::vec3 c = a * b;`).
+  glm's `*` and `/` act component-wise (`glm::vec3 c = a * b;`), as CUDA's
+  do on its vector types (`float3 y = a * b;`).
 - `intBits` (Julia 64, Rust and Fortran 32). The width of an unsuffixed
   integer literal, where integer arithmetic wraps. A power of integer
   literals past the width of its type (the literal's suffix, or this) is
@@ -881,7 +882,8 @@ drawn `\cdot` only where the line shows a number: a literal or constant on
 one side, a conversion to a number type (`f32(k)`), `dot` or `length`, a
 name another statement of the line declares a number (`float s = 2.0;
 auto y = s * r;`), a statement that declares a number
-(`float y = a * b;`), or a subscript.
+(`float y = a * b;`, though not inside `length` or `distance`, whose
+argument is a vector), or a subscript.
 Otherwise (`vec3 y = a * b;`, `p = mvp * vec4f(pos, 1.0)`) it is not drawn.
 HLSL's `*` is always component-wise and is drawn `\odot`, or `\cdot` for a
 number.

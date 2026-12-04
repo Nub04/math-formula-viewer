@@ -532,6 +532,9 @@ export function subscriptDialect(dialect: Dialect): Dialect {
   return within;
 }
 
+/** Shader functions that take vectors and return a number. */
+const VECTOR_REDUCERS: ReadonlySet<string> = new Set(['length', 'distance', 'dot', 'determinant', 'any', 'all']);
+
 /** Integer types spelled as classes: Java's `Integer`, Swift's and Kotlin's `Int`, .NET's `Int32`. */
 const INTEGER_CLASSES: ReadonlySet<string> = new Set(['Integer', 'Long', 'Short', 'Byte', 'Int', 'UInt', 'Int8', 'Int16', 'Int32', 'Int64', 'UInt8', 'UInt16', 'UInt32', 'UInt64', 'BigInteger']);
 
@@ -867,6 +870,9 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   // A string first is the value itself (`float('inf')`, `Math.sqrt("4")`).
   if (args[0]?.t === 'str') throw syntaxError('string');
   name = constructorName(name);
+  // A number from a vector (`float y = length(a * b)`): the declared number
+  // says nothing of the argument, which is a vector.
+  if (dialect.scalarResult && VECTOR_REDUCERS.has(splitPath(name, dialect).last)) dialect = { ...dialect, scalarResult: undefined };
   const typed = dropTypeArgs(args, dialect);
   const vargs = vocabularyArgs(typed, named);
   const { path, last } = splitPath(name, dialect);

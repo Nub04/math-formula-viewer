@@ -1671,6 +1671,14 @@ console.log('stan matrix quotient');
 silent('stan matrix C = B / A', 'stan', 'matrix[N,N] C = B / A;');
 line('stan real y = a / b', 'stan', 'real y = a / b;', R`y = \frac{a}{b}`);
 
+console.log('vector products, residuals');
+// A product inside a vector function, or declared a CUDA vector, may be component-wise.
+silent('cuda float3 product', 'cuda', 'float3 y = a*b;');
+silent('glsl length of a product', 'glsl', 'float y = length(a*b);');
+line('glsl length of a scaled vector', 'glsl', 'float y = length(2.0*v);', R`y = \left\|2.0 \cdot v\right\|`);
+line('glsl a float product', 'glsl', 'float y = a*b;', R`y = a \cdot b`);
+line('cuda a float product', 'cuda', 'float y = a*b;', R`y = a \cdot b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
