@@ -137,3 +137,19 @@ test('a notebook cell: a definition in another cell may apply, and markdown.math
   assert.equal(await hoverTex(cell, 0, 6), undefined);
   changeSettings({}, 'markdown.math.macros');
 });
+
+test('a document formula that does not render shows no hover, not its TeX', async () => {
+  changeSettings({});
+  const fake = (globalThis as any).__fakeRenderer;
+  const real = fake.renderToDataUri;
+  fake.renderToDataUri = async () => {
+    throw new Error('Undefined control sequence');
+  };
+  try {
+    const editor = makeEditor(['Let $\\nosuch x$ be.', '```'], 'markdown');
+    const hover = await registered.hover.provideHover(editor.document, new Position(0, 6), token);
+    assert.equal(hover, undefined);
+  } finally {
+    fake.renderToDataUri = real;
+  }
+});

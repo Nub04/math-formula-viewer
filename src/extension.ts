@@ -857,8 +857,13 @@ const hoverProvider: vscode.HoverProvider = {
     markdown.supportHtml = false;
     if (dataUri) {
       markdown.appendMarkdown(`![formula](${dataUri})`);
+    } else if (isDocLanguage(languageOf(document))) {
+      // A document's TeX that does not render (an unknown macro) is the
+      // author's own text, which may hold a code fence: nothing is shown.
+      return undefined;
     } else {
-      // The renderer produced nothing; the LaTeX still beats an empty hover.
+      // The renderer produced nothing; the LaTeX the engine built still
+      // beats an empty hover.
       markdown.appendCodeblock(latex, 'latex');
     }
     return new vscode.Hover(markdown);
