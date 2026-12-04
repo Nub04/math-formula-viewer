@@ -441,6 +441,17 @@ eq('javascript unsigned shift', render('javascript', 'x >>> 3'), 'x \\mathbin{>\
 line('c complex.h I', 'c', 'double complex ce = cexp(I * theta);', '\\mathit{ce} = e^{i \\cdot \\theta}');
 line('c complex impedance', 'c', 'double complex z = r + I * w * l;', 'z = r + i \\cdot w \\cdot l');
 line('c I without complex is a name', 'c', 'double v = I * R;', 'v = I \\cdot R');
+line('c float complex I', 'c', 'float complex z = I * w;', 'z = i \\cdot w');
+line('c complex double I', 'c', 'complex double z = I * w;', 'z = i \\cdot w');
+line('c long double complex I', 'c', 'long double complex z = I * w;', 'z = i \\cdot w');
+// C++ and CUDA have no `I` macro: in `std::complex<double>`, `complex<double>`
+// or a bare `complex` (deduced) declaration, `I` is a user's name, a current.
+line('cpp std::complex I is a name', 'cpp', 'std::complex<double> V = I * Z;', 'V = I \\cdot Z');
+line('cpp complex<double> I is a name', 'cpp', 'complex<double> V = I * Z;', 'V = I \\cdot Z');
+line('cpp std::complex impedance I is a name', 'cpp', 'std::complex<double> Z = R + I * w * L;', 'Z = R + I \\cdot w \\cdot L');
+line('cpp std::complex exp of I is a name', 'cpp', 'std::complex<double> z = std::exp(I * theta);', 'z = e^{I \\cdot \\theta}');
+line('cuda-cpp thrust::complex I is a name', 'cuda-cpp', 'thrust::complex<float> v = I * z;', 'v = I \\cdot z');
+line('cpp deduced complex I is a name', 'cpp', 'complex V = I * Z;', 'V = I \\cdot Z');
 
 // A division of two integers the line shows to be integers (literals,
 // conversions to an integer type) truncates where the language says so.

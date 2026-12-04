@@ -28,7 +28,7 @@ export interface Statement {
   op?: string;
   /** True when the target was declared with an integer type (`int half = ...`). */
   declaredInt?: boolean;
-  /** The words of the type written before the target (`double complex z = ...` gives `double`, `complex`). */
+  /** The type's own words written before the target (`double complex z = ...` gives `double`, `complex`; `std::complex<double>` gives none). */
   typeWords?: string[];
   /** For `define`: the function name and its parameter names. */
   fn?: { name: string; params: string[] };
@@ -160,6 +160,29 @@ function angleDepth(toks: Token[], from: number, at: number): number {
     else if (toks[i].text === '>>') depth -= 2;
   }
   return Math.max(depth, 0);
+}
+
+/**
+ * The words of a type written before a name that are the type's own words:
+ * `double complex` gives `double`, `complex`. A word in a template's
+ * brackets, after a member operator, or before `<` or a member operator
+ * belongs to another type or a namespace (`std::complex<double>` gives none).
+ */
+function plainTypeWords(toks: Token[], from: number, to: number, dialect: Dialect): string[] {
+  const words: string[] = [];
+  let depth = 0;
+  for (let i = from; i < to; i++) {
+    const t = toks[i];
+    if (t.text === '<') depth++;
+    else if (t.text === '>') depth--;
+    else if (t.text === '>>') depth -= 2;
+    if (t.kind !== 'ident' || depth > 0) continue;
+    const before = i > from ? toks[i - 1].text : '';
+    const after = i + 1 < to ? toks[i + 1].text : '';
+    if (dialect.member.includes(before) || dialect.member.includes(after) || after === '<') continue;
+    words.push(t.text);
+  }
+  return words;
 }
 
 /** True when tokens [from, to) can only be a type (or declaration words) written before a declared name. */
@@ -373,8 +396,8 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
       if (!isTypePrefix(toks, tFrom, start)) return undefined;
       // The type is written before a name, so the name has no subscript or call.
       if (toks[start + 1] && start + 1 < tTo && toks[start + 1].text === '(') return undefined;
-      typeWords = toks.slice(tFrom, start).filter((t) => t.kind === 'ident').map((t) => t.text);
-      declaredInt = typeWords.some((w) => (dialect.intTypes ?? []).includes(w));
+      declaredInt = toks.slice(tFrom, start).some((t) => t.kind === 'ident' && (dialect.intTypes ?? []).includes(t.text));
+      typeWords = plainTypeWords(toks, tFrom, start, dialect);
     }
     targets.push(slice(seg, toks, start, tTo));
   }

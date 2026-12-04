@@ -170,13 +170,15 @@ function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple:
 /**
  * The language as one statement reads it. A name the language's overrides
  * tie to a type word (`'I:complex': 'imag'`, C's `complex.h` macro) is the
- * imaginary unit in a statement declared with that type, and nowhere else.
+ * imaginary unit in a statement declared with that word beside a floating
+ * type (`double complex`, `float complex`), and nowhere else: not in C++'s
+ * `std::complex<double>` or a deduced `complex`, where no such macro exists.
  */
 function dialectForStatement(statement: Statement, dialect: Dialect, limits: Limits): Dialect {
   const words = statement.typeWords;
   const conventions = dialect.conventions;
   const imag: string[] = [];
-  if (words && conventions) {
+  if (words && conventions && words.some((w) => (dialect.floatTypes ?? []).includes(w))) {
     for (const key of Object.keys(conventions)) {
       const colon = key.indexOf(':');
       if (colon > 0 && conventions[key] === 'imag' && words.includes(key.slice(colon + 1))) imag.push(key.slice(0, colon));
