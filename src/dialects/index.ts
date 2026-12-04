@@ -20,9 +20,10 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import type { Dialect, SyntaxSpec } from '../types';
+import type { Dialect } from '../types';
 import { hydrate } from './hydrate';
 import { dialectIdFor, hasDialect, languageIds } from './manifest';
+import { parseSyntax } from './validate';
 
 declare const MFV_JSON_DIALECTS: boolean;
 
@@ -33,12 +34,10 @@ let load: (dialectId: string) => Dialect;
 
 if (typeof MFV_JSON_DIALECTS === 'boolean' && MFV_JSON_DIALECTS) {
   load = (id) => {
-    const spec = JSON.parse(readFileSync(join(__dirname, 'dialects', `${id}.json`), 'utf8')) as SyntaxSpec;
-    // A file that is not the table it is named for is treated as unreadable.
-    if (typeof spec !== 'object' || spec === null || spec.id !== id) {
-      throw new Error(`dialects/${id}.json does not hold dialect ${id}`);
-    }
-    return hydrate(spec);
+    // A file that is not the table it is named for, or not the shape the
+    // engine reads, is treated as unreadable: refused here, once.
+    const text = readFileSync(join(__dirname, 'dialects', `${id}.json`), 'utf8');
+    return hydrate(parseSyntax(text, id));
   };
 } else {
   const { dialects } = require('./all') as typeof import('./all');

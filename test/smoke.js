@@ -276,10 +276,16 @@ async function main() {
   const readFileSync = fs.readFileSync;
   const dialectReads = [];
   let failDialectRead = null;
+  let corruptDialectRead = null;
   fs.readFileSync = function (file, ...rest) {
     if (typeof file === 'string' && path.dirname(path.resolve(file)) === DIALECT_DIR) {
       dialectReads.push(path.basename(file));
       if (path.basename(file) === failDialectRead) throw new Error(`injected read failure: ${file}`);
+      if (path.basename(file) === corruptDialectRead) {
+        // Valid JSON, right id, wrong shape: the lexer cannot iterate a number.
+        const table = JSON.parse(readFileSync.call(this, file, ...rest));
+        return JSON.stringify({ ...table, lineComment: 5 });
+      }
     }
     return readFileSync.call(this, file, ...rest);
   };
@@ -628,6 +634,31 @@ async function main() {
   const rustAgain = await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken);
   check('the failed dialect stays silent afterwards', rustAgain === undefined);
 
+  // --- a dialect table of the wrong shape is refused when it is read -------
+  const luaLine = ['local y = math.sqrt(a * a + b * b)'];
+  const luaAt = new Position(0, luaLine[0].indexOf('sqrt'));
+  corruptDialectRead = 'lua.json';
+  const errorsBeforeLua = consoleErrors.length;
+  const luaResults = [];
+  for (let i = 0; i < 3; i++) {
+    try {
+      luaResults.push(await provider0.provideHover(makeDoc('lua', luaLine), luaAt, liveToken));
+    } catch (e) {
+      luaResults.push(`threw: ${e.message}`);
+    }
+  }
+  corruptDialectRead = null;
+  check(
+    'a malformed dialect table gives no hover and no throw, on every hover',
+    luaResults.every((r) => r === undefined),
+    luaResults.map(String).join(' | ')
+  );
+  check(
+    'a malformed dialect table is read once and logged once',
+    dialectReads.filter((f) => f === 'lua.json').length === 1 && consoleErrors.length === errorsBeforeLua + 1,
+    `reads ${dialectReads.join(', ')}; errors ${consoleErrors.slice(errorsBeforeLua).join(' | ')}`
+  );
+
   // --- every language loads its table, and renders from it -----------------
   const SAMPLE = {
     python: '    y = math.sqrt(a * a + b * b)',
@@ -650,6 +681,13 @@ async function main() {
     `reads: ${dialectReads.join(', ')}`
   );
   check('no dialect failed to load', consoleErrors.length === errorsBefore, consoleErrors.slice(errorsBefore).join(' | '));
+  // Every language resolves through the JSON path: a check that wrongly
+  // refused a shipped table would show up here, and nowhere in the corpus or
+  // unit runs, which use the TypeScript tables. Lua and Rust were broken on
+  // purpose above.
+  const builtEngine = require(path.join(DIST, 'engine.js'));
+  const unresolved = langs.filter((l) => !['lua', 'rust'].includes(l) && !builtEngine.dialectFor(l));
+  check('every other language id has a dialect from its JSON table', unresolved.length === 0, unresolved.join(', '));
   console.error = consoleError;
   fs.readFileSync = readFileSync;
 
