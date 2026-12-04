@@ -540,7 +540,9 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
       if (!isTypePrefix(toks, tFrom, start)) return undefined;
       // The type is written before a name, so the name has no subscript or call.
       if (toks[start + 1] && start + 1 < tTo && toks[start + 1].text === '(') return undefined;
-      declaredInt = toks.slice(tFrom, start).some((t) => t.kind === 'ident' && (dialect.intTypes ?? []).includes(t.text));
+      // An integer word beside a floating one is a floating type: `long double`.
+      const words = toks.slice(tFrom, start).filter((t) => t.kind === 'ident').map((t) => t.text);
+      declaredInt = words.some((w) => (dialect.intTypes ?? []).includes(w)) && !words.some((w) => (dialect.floatTypes ?? []).includes(w));
       typeWords = plainTypeWords(toks, tFrom, start, dialect);
     }
     targets.push(slice(seg, toks, start, tTo));

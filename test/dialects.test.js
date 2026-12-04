@@ -1400,6 +1400,13 @@ line('python a starred target', 'python', 'y = a * b + 1', R`y = a \cdot b + 1`)
 silent('c ternary left open above', 'c', 'double y = c ? a :\n    b;');
 silent('python open bracket above', 'python', 'y = f(a,\n    b)');
 
+console.log('long double is a floating type');
+// `long double` is a floating type, not an integer one.
+line('c long double keeps a real product', 'c', 'long double y = x * 0.5;', R`y = x \cdot 0.5`);
+line('c long double keeps a real quotient', 'c', 'long double y = 1.0 / 3.0;', R`y = \frac{1.0}{3.0}`);
+line('cpp long double keeps a root', 'cpp', 'long double y = std::sqrt(x);', R`y = \sqrt{x}`);
+line('c long int still truncates', 'c', 'long int k = x * 0.5;', R`k = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
