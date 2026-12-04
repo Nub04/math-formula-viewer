@@ -465,6 +465,8 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
  * This walks the `;`-separated segments instead and asks the same extractor
  * about each one, so `a = f(x); b = g(y);` yields both.
  *
+ * For the tests only; the extension's bundle leaves it out.
+ *
  * @param cap most statements to return from one line; a line with more than a
  *   handful of them is punctuation, not mathematics.
  */

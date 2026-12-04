@@ -1307,7 +1307,7 @@ function spreadsInto(name: string, arity: number, dialect: Dialect): boolean {
   return n !== undefined && isVariadic(n);
 }
 
-/** Render a whole expression tree to LaTeX. */
+/** Render a whole expression tree to LaTeX. For the tests only; the extension's bundle leaves it out. */
 export function toLatex(node: Node, dialect: Dialect): string {
   return emitNode(node, dialect).tex;
 }

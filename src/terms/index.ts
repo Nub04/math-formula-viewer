@@ -35,6 +35,11 @@ const CACHE_CHARS = 1 << 20;
 /**
  * The code of one line, comments blanked, and the state at its end: the
  * depth of open block comments, or -1 inside a string.
+ *
+ * Not the shared `splitLineComment`: that one joins the code around a
+ * comment with a space, where this one blanks the comment in place, so a
+ * line keeps its columns and the declaration reader can go by indentation;
+ * and this one keeps a character literal whole for the term lexer to refuse.
  */
 export function codeOfLine(line: string, state: number): { code: string; state: number } {
   let depth = state > 0 ? state : 0;

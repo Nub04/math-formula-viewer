@@ -826,7 +826,10 @@ export function lineFormulas(languageId: string, line: string, limits: Limits = 
   return formulasInCode(code, dialect, limits);
 }
 
-/** {@link lineFormulas} joined the way the corpus runner wants: `\quad` between, `null` for none. */
+/**
+ * {@link lineFormulas} joined the way the corpus runner wants: `\quad` between, `null` for none.
+ * For the tests and the corpus runner only; the extension's bundle leaves it out.
+ */
 export function renderLine(languageId: string, line: string, limits: Limits = DEFAULT_LIMITS): string | null {
   const formulas = lineFormulas(languageId, line, limits);
   return formulas.length ? formulas.join(' \\quad ') : null;

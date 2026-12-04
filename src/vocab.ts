@@ -445,9 +445,6 @@ export function distribution(squashed: string, arity: number): FuncSpec | undefi
   return Object.prototype.hasOwnProperty.call(DISTRIBUTIONS, key) ? DISTRIBUTIONS[key] : undefined;
 }
 
-/** Number of entries and aliases, for the report. */
-export const VOCABULARY_SIZE = { entries: Object.keys(N).length, aliases: Object.keys(ALIASES).length };
-
 /**
  * Named constants, by rule.
  *
