@@ -1330,6 +1330,14 @@ silent('zig wrapping product on i8', 'zig', 'const y: i8 = a *% b;');
 line('rust u32::wrapping_add', 'rust', 'let y = u32::wrapping_add(a, b);', R`y = \left(a + b\right) \bmod 2^{n}`);
 line('zig wrapping sum on u8', 'zig', 'const y: u8 = a +% b;', R`y = \left(a + b\right) \bmod 2^{n}`);
 
+console.log('reductions over an axis');
+// An axis or a dimension changes what a reduction means: drawn as a call with it.
+line('python np.sum over an axis', 'python', 'y = np.sum(x, axis=0)', R`y = \operatorname{np.sum}\left(x,\;\mathit{axis}=0\right)`);
+line('python np.linalg.norm over an axis', 'python', 'y = np.linalg.norm(A, axis=1)', R`y = \operatorname{np.linalg.norm}\left(A,\;\mathit{axis}=1\right)`);
+line('python a.norm over a dimension', 'python', 'y = a.norm(dim=1)', R`y = \operatorname{norm}\left(a,\;\mathit{dim}=1\right)`);
+line('fortran sum over a dimension', 'FortranFreeForm', 'y = sum(x, dim=1)', R`y = \operatorname{sum}\left(x,\;\mathit{dim}=1\right)`);
+line('python np.sum of everything', 'python', 'y = np.sum(x)', R`y = \textstyle\sum x`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

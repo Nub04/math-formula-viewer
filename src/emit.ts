@@ -493,8 +493,8 @@ function emitCast(to: 'float' | 'int', arg: Emitted): Emitted {
 
 /** Keyword arguments that only restate an argument position. */
 const POSITIONAL_KEYWORDS: ReadonlySet<string> = new Set(['base', 'ord', 'p', 'dividingBy', 'x', 'y']);
-/** Keyword arguments that carry no mathematics (a kind, an axis, a dtype). */
-const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(['kind', 'axis', 'dim', 'keepdims', 'dtype', 'out']);
+/** Keyword arguments that carry no mathematics (a kind, a dtype). An axis or a dimension does: `np.sum(x, axis=0)` is a sum per column. */
+const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(['kind', 'keepdims', 'dtype', 'out']);
 
 /** Every argument of a call as the vocabulary sees it, or undefined if a keyword changes its meaning. */
 function vocabularyArgs(args: Node[], named: NamedArg[] | undefined): Node[] | undefined {
