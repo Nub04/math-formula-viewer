@@ -862,6 +862,8 @@ eq('python pi assigned by an undrawn statement', lineFormulas('python', 'pi = 2;
 eq('python pi assigned by a drawn statement', lineFormulas('python', 'pi = 4 * atan(a); c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), '\\mathit{pi} = 4 \\cdot \\arctan\\left(a\\right) | c = 2 \\cdot \\mathit{pi} \\cdot r');
 eq('python pi assigned after its use', lineFormulas('python', 'c = 2 * pi * r; pi = 3', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\mathit{pi} \\cdot r');
 eq('python pi alone is still the constant', lineFormulas('python', 'c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\pi \\cdot r');
+// A name one statement had to spell out is spelled out in every statement.
+eq('python a name spelled out in one statement is spelled out in all', lineFormulas('python', 'x0 = a * 2; y = x_0 + x0', DEFAULT_LIMITS).join(' | '), '\\mathit{x0} = a \\cdot 2 | y = \\mathit{x\\_0} + \\mathit{x0}');
 // One name, one look. Where case is ignored a name may be written in any
 // case, but a Greek letter's case is a different glyph: Pi beside PI is
 // spelled out, not drawn as the capital letter Pi.

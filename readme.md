@@ -564,7 +564,9 @@ constant e beside a variable named e is drawn `\exp(1)` (an exponential
 statements of one line are drawn side by side, so the same holds across
 them: `const n = a * 2; const w = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that
-is not drawn (`const n = 5;`) shows no name and is not counted. Where case
+is not drawn (`const n = 5;`) shows no name and is not counted. One source
+also keeps one look across the line: a name one statement has to spell out
+is spelled out in all of them (`x0 = a * 2; y = x_0 + x0`). Where case
 is ignored a name may be written in two cases, but `Pi` beside `PI` in
 Fortran is spelled out rather than drawn as the letter Π. A
 name any statement on the line assigns to or indexes is never a constant

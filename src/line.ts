@@ -267,7 +267,8 @@ function foldLetters(glyph: string): string {
 /**
  * The keys of every two different sources drawn alike, and of every source
  * drawn two different ways (`Pi` as the letter Π beside `PI`, one Fortran
- * variable), or `undefined`.
+ * variable, or `x0` spelled out in one statement and not in another), or
+ * `undefined`.
  */
 function clashes(drawn: Array<[string, string]>, dialect: Dialect): Set<string> | undefined {
   const byGlyph = new Map<string, string>();
@@ -317,6 +318,8 @@ function statementDrawing(statement: Statement, dialect: Dialect, limits: Limits
 interface Drawing {
   tex: string;
   drawn: Array<[string, string]>;
+  /** The keys spelled out as written. */
+  literal?: ReadonlySet<string>;
 }
 
 /** Draw with `draw`, telling apart any two different sources drawn alike (see {@link statementLatex}). */
@@ -333,11 +336,11 @@ function apartDrawing(dialect: Dialect, draw: (d: Dialect) => string | undefined
   const first = draw(seed ? { ...dialect, drawn, literal: seed } : { ...dialect, drawn });
   if (first === undefined) return undefined;
   const clash = clashes(drawn, dialect);
-  if (!clash) return { tex: first, drawn };
+  if (!clash) return { tex: first, drawn, literal: seed };
   const literal = new Set([...(seed ?? []), ...clash]);
   const again: Array<[string, string]> = [];
   const second = draw({ ...dialect, drawn: again, literal });
-  return second === undefined || clashes(again, dialect) ? undefined : { tex: second, drawn: again };
+  return second === undefined || clashes(again, dialect) ? undefined : { tex: second, drawn: again, literal };
 }
 
 function render(statement: Statement, dialect: Dialect, limits: Limits): string | undefined {
@@ -451,11 +454,15 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   let drawings = drawAll();
   // The formulas of one line are shown side by side, so two different
   // sources must not look alike across statements either (`n = a \cdot 2`
-  // beside a wrapping width n). Every statement is drawn again with those
-  // sources spelled out; if that does not tell them apart, nothing is drawn.
+  // beside a wrapping width n), and one source must look the same in each
+  // (a name one statement had to spell out is spelled out in all). Every
+  // statement is drawn again with those sources spelled out; if that does
+  // not tell them apart, nothing is drawn.
   const across = clashes(drawings.flatMap((d) => d?.drawn ?? []), dialect);
-  if (across) {
-    drawings = drawAll(across);
+  if (across || (statements.length > 1 && drawings.some((d) => d?.literal?.size))) {
+    const seed = new Set<string>(across);
+    for (const d of drawings) for (const key of d?.literal ?? []) seed.add(key);
+    drawings = drawAll(seed);
     if (clashes(drawings.flatMap((d) => d?.drawn ?? []), dialect)) return [];
   }
   const out: string[] = [];
