@@ -22,6 +22,17 @@
 // The hover runs the whole pipeline (dialect lookup, extract, parse, emit,
 // LaTeX cache) but MathJax is replaced by a two-line stub renderer, so the
 // heap figures leave out the renderer: one real render adds several MB.
+//
+// A second set of processes uses the real dist/render.js, and reports
+//       real1     heap after one C++ hover that draws with MathJax
+//       released  heap after the idle release (the release timer is run by
+//                 hand), after the same forced GCs
+//       cycles    heap after the release in each of three further
+//                 reload-and-release cycles, to show that nothing piles up
+//       coldMs    time of that first hover: engine, C table, MathJax, render
+//       reloadMs  time of the first new hover after a release: the same work
+//       hitUs     time of a repeat hover on line 301 of a 400-line C++ file
+//                 (median of 20 batches of 1000), before and after a release
 // The absolute figures are Node's; the extension host runs Electron's V8.
 //
 // Nothing is written inside the repo. dist/ is copied to a temporary
@@ -80,6 +91,8 @@ function lineFor(languageId) {
 
 if (process.argv[2] === '--child') {
   child(JSON.parse(process.argv[3]));
+} else if (process.argv[2] === '--idle-child') {
+  idleChild(JSON.parse(process.argv[3]));
 } else {
   main();
 }
@@ -117,6 +130,12 @@ function main() {
       "exports.renderToDataUri = async () => ({ dataUri: 'data:image/svg+xml;base64,AA==', bytes: 2 });\n"
     );
     fs.writeFileSync(path.join(work, 'warm.js'), 'module.exports = 1;\n');
+    // The same files with the real renderer, for the idle-release figures.
+    const real = path.join(work, 'real');
+    fs.mkdirSync(real);
+    for (const f of ['extension.js', 'engine.js', 'warm.js']) fs.copyFileSync(path.join(work, f), path.join(real, f));
+    if (dialectFiles.length) fs.cpSync(dialectDir, path.join(real, 'dialects'), { recursive: true });
+    fs.copyFileSync(path.join(dist, 'render.js'), path.join(real, 'render.js'));
 
     const bundle = fs.readFileSync(extFile);
     const engine = fs.existsSync(engineFile) ? fs.readFileSync(engineFile) : Buffer.alloc(0);
@@ -133,11 +152,25 @@ function main() {
       samples.push(JSON.parse(res.stdout.trim().split('\n').pop()));
     }
 
+    const idleSamples = [];
+    for (let r = 0; r < runs; r++) {
+      const res = spawnSync(process.execPath, ['--expose-gc', __filename, '--idle-child', JSON.stringify({ dir: real })], {
+        encoding: 'utf8'
+      });
+      if (res.status !== 0) fail(`idle measurement process failed:\n${res.stderr || res.stdout}`);
+      idleSamples.push(JSON.parse(res.stdout.trim().split('\n').pop()));
+    }
+    if (idleSamples.some((s) => !s.ok)) fail('the idle run did not release, reload and draw as expected');
+
     const first = samples[0];
     if (!first.cppRendered) fail('the C++ hover rendered nothing, so use1 would measure a no-op');
 
     const stat = (key) => {
       const xs = samples.map((s) => s[key]).sort((a, b) => a - b);
+      return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs[xs.length - 1] };
+    };
+    const idleStat = (pick) => {
+      const xs = idleSamples.map(pick).sort((a, b) => a - b);
       return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs[xs.length - 1] };
     };
     const result = {
@@ -157,6 +190,16 @@ function main() {
         use1: stat('use1'),
         use3: stat('use3'),
         all: stat('all')
+      },
+      real: {
+        act: idleStat((s) => s.act),
+        real1: idleStat((s) => s.real1),
+        released: idleStat((s) => s.released),
+        cycles: [0, 1, 2].map((i) => idleStat((s) => s.cycles[i])),
+        coldMs: idleStat((s) => s.coldMs),
+        reloadMs: idleStat((s) => s.reloadMs),
+        hitUs: idleStat((s) => s.hitUs),
+        hitUsReleased: idleStat((s) => s.hitUsReleased)
       }
     };
 
@@ -173,6 +216,18 @@ function main() {
     console.log(`  heap after one C++ hover   ${kb(result.heap.use1)}`);
     console.log(`  heap after C++, Python, Rust hovers ${kb(result.heap.use3)}`);
     console.log(`  heap after a hover in every language ${kb(result.heap.all)}  (hovers rendered ${result.hovers})`);
+    const ms = (s) => `${s.median.toFixed(1)} ms [${s.min.toFixed(1)}..${s.max.toFixed(1)}]`;
+    const us = (s) => `${s.median.toFixed(2)} us [${s.min.toFixed(2)}..${s.max.toFixed(2)}]`;
+    const R = result.real;
+    console.log(`real renderer, ${runs} runs:`);
+    console.log(`  heap after activate()      ${kb(R.act)}`);
+    console.log(`  heap after one C++ render  ${kb(R.real1)}`);
+    console.log(`  heap after idle release    ${kb(R.released)}`);
+    console.log(`  after release, cycles 1-3  ${R.cycles.map(kb).join(' / ')}`);
+    console.log(`  first hover, cold          ${ms(R.coldMs)}`);
+    console.log(`  first new hover after release ${ms(R.reloadMs)}`);
+    console.log(`  repeat hover, line 301     ${us(R.hitUs)}`);
+    console.log(`  the same after a release   ${us(R.hitUsReleased)}`);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(result, null, 2) + '\n');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -313,6 +368,147 @@ function child({ dir, languages }) {
     console.log(
       JSON.stringify({ act, actSettled, use1, use3, all, cppRendered, shown, attempted, registrations, keep: !!ext && !!ctx })
     );
+  })().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+// ---------------------------------------------------------- idle child
+function idleChild({ dir }) {
+  const Module = require('module');
+  const disposable = { dispose() {} };
+  const sub = () => disposable;
+  let hoverProvider;
+  class Position {
+    constructor(line, character) {
+      this.line = line;
+      this.character = character;
+    }
+  }
+  const vscode = {
+    ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
+    DecorationRangeBehavior: { OpenOpen: 0, ClosedClosed: 1 },
+    Position,
+    Range: class {},
+    MarkdownString: class {
+      constructor() {
+        this.value = '';
+      }
+      appendMarkdown(s) {
+        this.value += s;
+      }
+      appendCodeblock(s) {
+        this.value += s;
+      }
+    },
+    Hover: class {
+      constructor(contents) {
+        this.contents = contents;
+      }
+    },
+    Uri: { parse: (s) => s },
+    workspace: {
+      getConfiguration: () => ({ get: (_k, dflt) => dflt }),
+      onDidChangeConfiguration: sub,
+      onDidChangeTextDocument: sub
+    },
+    window: {
+      activeColorTheme: { kind: 2 },
+      visibleTextEditors: [],
+      createTextEditorDecorationType: () => disposable,
+      createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
+      onDidChangeTextEditorSelection: sub,
+      onDidChangeActiveTextEditor: sub,
+      onDidChangeTextEditorVisibleRanges: sub,
+      onDidChangeActiveColorTheme: sub
+    },
+    languages: {
+      registerHoverProvider(_selector, provider) {
+        hoverProvider = provider;
+        return disposable;
+      }
+    },
+    commands: { registerCommand: () => disposable }
+  };
+  const origLoad = Module._load;
+  Module._load = function (request) {
+    if (request === 'vscode') return vscode;
+    return origLoad.apply(this, arguments);
+  };
+  // The release timer is minutes long: hold it here and run it by hand.
+  const idleTimers = [];
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = function (fn, ms, ...rest) {
+    if (ms < 60 * 1000) return realSetTimeout(fn, ms, ...rest);
+    const handle = { fn, unref: () => handle, ref: () => handle };
+    idleTimers.push(handle);
+    return handle;
+  };
+  const renderFile = path.join(dir, 'render.js');
+  const release = () => {
+    for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
+    return !require.cache[renderFile];
+  };
+
+  require(path.join(dir, 'warm.js'));
+  const token = { isCancellationRequested: false };
+  const lines = [];
+  for (let i = 0; i < 400; i++) lines.push(i % 3 ? `    double y${i} = a * b + sin(x${i}) / pow(r, 2);` : `    // note ${i}`);
+  const doc = {
+    languageId: 'cpp',
+    version: 1,
+    lineCount: lines.length,
+    lineAt: (n) => ({ text: lines[typeof n === 'number' ? n : n.line] })
+  };
+  const hover = async (line) => {
+    const h = await hoverProvider.provideHover(doc, new Position(line, 20), token);
+    return !!h && /base64,/.test(h.contents.value);
+  };
+  const gc = (n) => {
+    for (let i = 0; i < n; i++) global.gc();
+  };
+  const hitUs = async (line) => {
+    const batches = [];
+    for (let b = 0; b < 20; b++) {
+      const t = process.hrtime.bigint();
+      for (let i = 0; i < 1000; i++) await hoverProvider.provideHover(doc, new Position(line, 20), token);
+      batches.push(Number(process.hrtime.bigint() - t) / 1000 / 1000);
+    }
+    batches.sort((x, y) => x - y);
+    return batches[10];
+  };
+
+  (async () => {
+    gc(12);
+    const base = process.memoryUsage().heapUsed;
+    const at = () => process.memoryUsage().heapUsed - base;
+    const ext = require(path.join(dir, 'extension.js'));
+    ext.activate({ subscriptions: [] });
+    gc(4);
+    const act = at();
+    let t = performance.now();
+    let ok = await hover(301);
+    const coldMs = performance.now() - t;
+    gc(12);
+    const real1 = at();
+    const hit = await hitUs(301);
+    ok = release() && ok;
+    gc(12);
+    const released = at();
+    const hitReleased = await hitUs(301);
+    ok = ok && !require.cache[renderFile];
+    t = performance.now();
+    ok = (await hover(302)) && ok;
+    const reloadMs = performance.now() - t;
+    const cycles = [];
+    for (let c = 0; c < 3; c++) {
+      ok = release() && ok;
+      gc(12);
+      cycles.push(at());
+      ok = (await hover(304 + 3 * c)) && ok;
+    }
+    console.log(JSON.stringify({ act, real1, released, cycles, coldMs, reloadMs, hitUs: hit, hitUsReleased: hitReleased, ok }));
   })().catch((err) => {
     console.error(err);
     process.exit(1);
