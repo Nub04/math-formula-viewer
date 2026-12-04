@@ -378,10 +378,12 @@ approximation of intent, not a proof.
   written where two names would otherwise look alike: it keeps ASCII letters
   and digits, writes `_`, `.`, `:`, `%`, `$` and `->` as fixed escapes
   (`\_`, `.`, `{:}`, `\%`, `\$`, `{\to}`) and deletes everything else.
-- A string literal is drawn only as an option of a call the vocabulary knows
-  (`norm(A, 'fro')`, `mode='same'`), never as a first argument or an operand,
-  and only when it is at most 32 ASCII letters, digits and spaces with no
-  escape: `\text{“fro”}`. Any other string leaves the line undrawn.
+- A string literal is drawn only where a notation reads a label (a norm's
+  kind, `norm(A, 'fro')`) or as an argument of a known mathematical word drawn
+  generically (`np.convolve(x, h, mode='same')`); never as a first argument
+  or an operand (`console.log(total, "items")` is not a logarithm), and only
+  when it is at most 32 ASCII letters, digits and spaces with no escape:
+  `\text{“fro”}`. Any other string leaves the line undrawn.
 - MathJax runs with an explicit package allowlist. `html` is excluded, which is
   what supplies `\href`, `\class`, `\style`, and `\data`. Verified: a
   `\href{javascript:...}` in a comment produces inert output.

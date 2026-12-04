@@ -243,6 +243,12 @@ export interface FuncSpec {
    * wherever a product, a power or a factorial is written after it.
    */
   open?: boolean;
+  /**
+   * The argument at this position (counted from 1) is read as a label, and
+   * may be a string option: the kind of a norm, `norm(A, 'fro')`. A string
+   * in any other position of a notation is not drawn.
+   */
+  textArg?: number;
 }
 
 /** A compact operator entry: `[source precedence, meaning, 'R' when right-associative]`. */

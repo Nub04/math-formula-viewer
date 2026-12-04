@@ -164,7 +164,8 @@ const N: Record<string, Notation> = {
   // Vectors and matrices.
   dot: { at: { 2: fn('#(1)\\cdot #(2)', 30) } },
   cross: { at: { 2: fn('#(1)\\times #(2)', 30) } },
-  norm: { at: { 1: fn('\\left\\|#1\\right\\|'), 2: fn('\\left\\|#1\\right\\|_{#2}') }, under: { std: 'abs2' } },
+  // The second argument is the norm's kind, a label: `norm(A, 'fro')`.
+  norm: { at: { 1: fn('\\left\\|#1\\right\\|'), 2: { latex: '\\left\\|#1\\right\\|_{#2}', textArg: 2 } }, under: { std: 'abs2' } },
   /** The squared modulus: C++ `std::norm(z)`, Julia `abs2`. */
   abs2: { at: { 1: fn('\\left|#1\\right|^{2}', 60) } },
   // Bessel functions of integer order (POSIX `j0`, `y1`, `jn`; Fortran

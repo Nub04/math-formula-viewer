@@ -658,6 +658,14 @@ silent('python a formatted string', 'python', "y = np.convolve(x, h, mode=f'{m}'
 silent('python a string in an expression argument', 'python', 'y = np.linalg.norm(M, "fro" + s)');
 silent('python an unterminated string', 'python', "y = np.linalg.norm(M, 'fro)");
 silent('javascript a template string', 'javascript', 'const y = norm(M, `${k}`);');
+// A notation puts its arguments in operand places; a string is drawn there
+// only where the notation reads it as a label (a norm's kind). Under the
+// generic rule a string is shown as it is, for a mathematical word.
+silent('javascript a log call with a message', 'javascript', 'console.log(total, "items");');
+silent('python a log base that is text', 'python', 'y = log(x, "e")');
+silent('javascript an add call with an event name', 'javascript', 'registry.add(handler, "click");');
+silent('javascript a maximum with text', 'javascript', 'const r = Math.max(a, "3");');
+line('python a positional mode', 'python', "y = np.convolve(x, h, 'same')", 'y = \\operatorname{convolve}\\left(x,\\;h,\\;\\text{“same”}\\right)');
 line('matlab a quote after a value is still the adjoint', 'matlab', "y = A' * x;", 'y = A^{\\mathsf{H}} \\cdot x');
 
 // ------------------------------------------------- several targets

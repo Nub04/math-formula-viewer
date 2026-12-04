@@ -593,23 +593,28 @@ function passesString(args: Node[], named: NamedArg[] | undefined): boolean {
 }
 
 /**
- * True when a string may be drawn among a call's arguments: as an option of
- * a call the vocabulary or the mathematical words know (`norm(A, 'fro')`,
- * `np.convolve(x, h, mode='same')`), never as its first argument, where it
- * would be the value itself (`float('inf')`, `Math.sqrt("4")`).
+ * Throw unless every string among a notation's arguments sits where the
+ * notation reads a label (`norm(A, 'fro')`): elsewhere it would be an
+ * operand, `\log_{\text{“items”}}` for `console.log(total, "items")`.
+ * `offset` is 1 when the receiver is argument one.
  */
-function takesStringOption(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): boolean {
-  if (args[0]?.t === 'str') return false;
-  const { path, last } = splitPath(constructorName(name), dialect);
-  if (castOf(last, dialect)) return false;
-  const arity = callArity(args, named, dialect);
-  if (resolveName(constructorName(name), arity, 'free', dialect)) return true;
-  if (path.length && resolveName(last, arity + 1, 'method', dialect)) return true;
-  return isMathWord(last, dialect);
+function stringsAsLabels(spec: FuncSpec, args: Node[], offset: number): void {
+  args.forEach((a, i) => {
+    if (a.t === 'str' && spec.textArg !== i + 1 + offset) throw syntaxError('string');
+  });
+}
+
+/**
+ * Throw unless a call drawn by the generic rule may show its strings: only
+ * a known mathematical word does (`np.convolve(x, h, mode='same')`).
+ */
+function stringsInGeneric(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): void {
+  if (passesString(args, named) && !isMathWord(name, dialect)) throw syntaxError('string');
 }
 
 function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): Emitted {
-  if (passesString(args, named) && !takesStringOption(name, args, named, dialect)) throw syntaxError('string');
+  // A string first is the value itself (`float('inf')`, `Math.sqrt("4")`).
+  if (args[0]?.t === 'str') throw syntaxError('string');
   name = constructorName(name);
   const typed = dropTypeArgs(args, dialect);
   const vargs = vocabularyArgs(typed, named);
@@ -633,13 +638,20 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     // either, the free reading is tried first.
     if (!surelyValue) {
       const free = resolveName(name, vargs.length, 'free', dialect);
-      if (free) return emitCall(free, vargs.map((a) => emitNode(a, dialect)), dialect);
+      if (free) {
+        stringsAsLabels(free.spec, vargs, 0);
+        return emitCall(free, vargs.map((a) => emitNode(a, dialect)), dialect);
+      }
     }
     if (valueReceiver) {
       const method = resolveName(last, vargs.length + 1, 'method', dialect);
-      if (method) return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))], dialect);
+      if (method) {
+        stringsAsLabels(method.spec, vargs, 1);
+        return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))], dialect);
+      }
     }
   }
+  stringsInGeneric(last, args, named, dialect);
 
   // Where parentheses also index (MATLAB, Fortran), `x(k)` and `f(i - 1)`
   // with integer-like arguments are array elements: `x_k`.
@@ -669,8 +681,6 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
 }
 
 function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect): Emitted {
-  // A string is drawn only as an option of a method the vocabulary knows.
-  if (passesString(node.args, node.named) && !resolveName(node.name, callArity(node.args, node.named, dialect) + 1, 'method', dialect)) throw syntaxError('string');
   const recv = emitNode(node.recv, dialect);
   if (node.paren === false) {
     const conversion = castOf(node.name, dialect);
@@ -687,8 +697,12 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   const vargs = vocabularyArgs(node.args, node.named);
   if (vargs) {
     const method = resolveName(node.name, vargs.length + 1, 'method', dialect);
-    if (method) return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))], dialect);
+    if (method) {
+      stringsAsLabels(method.spec, vargs, 1);
+      return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))], dialect);
+    }
   }
+  stringsInGeneric(node.name, node.args, node.named, dialect);
   const named = (node.named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
   return emitGeneric(calleeTex(node.name) || '\\operatorname{f}', [recv, ...node.args.map((a) => emitNode(a, dialect))], named);
 }
