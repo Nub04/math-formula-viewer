@@ -831,6 +831,8 @@ const USE_CACHE_ENTRIES = 4096;
 
 /** The roles of {@link Dialect.viewConstants} on one line of code (no comment), or null when it cannot be read. */
 function lineUse(code: string, dialect: Dialect, limits: Limits): LineUse | null {
+  // Over the length limit, a line cannot be read, and is not kept.
+  if (code.length > limits.maxChars) return null;
   const key = `${dialect.id}\0${code}`;
   const hit = useCache.get(key);
   if (hit !== undefined) return hit;

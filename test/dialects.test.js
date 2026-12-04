@@ -1917,6 +1917,10 @@ console.log('adversarial view cases');
   console.log(`  ${cases.length} cases, ${wrong.length} wrong; drawn ${JSON.stringify(drawn)}`);
 }
 
+console.log('long lines in view');
+// A line over the length limit above may bind anything: the constant is not drawn.
+silent('matlab a long line above', 'matlab', 'x = [' + '1, '.repeat(3000) + '1];\ny = exp(i*w*t);');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
