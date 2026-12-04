@@ -639,6 +639,14 @@ silent('javascript a lambda with a block body', 'javascript', 'const ys = xs.map
 silent('dart a lambda of nothing', 'dart', 'setState(() => count++);');
 silent('rust a closure with a pattern', 'rust', 'let s: f64 = xs.iter().map(|&x| x * x).sum();');
 silent('python lambda is not read', 'python', 'ys = map(lambda x: x * 2, xs)');
+// A call on anything but a name has no callee to draw: the arguments alone
+// would read as the value (`y = (a, b) ↦ a + b` for a fold).
+silent('scala a curried fold', 'scala', 'val y = xs.foldLeft(0.0)((a, b) => a + b)');
+silent('scala a curried fold without a side', 'scala', 'val y = xs.fold(0.0)((a, b) => a + b)');
+silent('scala a curried call', 'scala', 'val y = f(a)(b + 1)');
+silent('c++ a call on a call', 'cpp', 'double y = f(a)(b + 1);');
+silent('python a call on a call', 'python', 'y = f(a)(b + 1)');
+silent('javascript a call on an element', 'javascript', 'const y = fs[0](x + 1);');
 
 // ------------------------------------------------- string options
 console.log('a string as the option of a known call');

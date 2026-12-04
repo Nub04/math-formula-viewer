@@ -449,7 +449,10 @@ export class Parser {
           }
           node = kind ? { t: 'cast', to: kind, arg } : { t: 'call', name: node.v, args, named };
         } else {
-          node = { t: 'call', name: '', args, named };
+          // A call on a call, an element or a group (`f(a)(b)`, Scala's
+          // `xs.foldLeft(0.0)(op)`): its callee has no name to draw, and the
+          // arguments alone would read as the value.
+          throw syntaxError('call on a value that is not a name');
         }
         continue;
       }
