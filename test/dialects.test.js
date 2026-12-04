@@ -450,6 +450,8 @@ line('cpp a truncated value halved', 'cpp', 'double r = static_cast<int>(x) / 2;
 line('rust integer literals divide by truncation', 'rust', 'let q = 7 / 2;', 'q = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
 line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h = \\frac{1.0}{2} \\cdot b');
 line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
+// A Swift literal takes its type from context: `let r: Double = 7 / 2` is 3.5.
+line('swift 7 / 2 is a fraction', 'swift', 'let r: Double = 7 / 2', 'r = \\frac{7}{2}');
 line('javascript 7 / 2 is a fraction', 'javascript', 'const q = 7 / 2;', 'q = \\frac{7}{2}');
 
 // A bare name shaped like a constant formula is a variable: `PI_2` and

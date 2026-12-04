@@ -313,7 +313,12 @@ export interface SyntaxSpec {
   fixedForm?: boolean;
   /** Identifiers ignore case, so the shared vocabulary may be reached in any case. */
   caseInsensitive?: boolean;
-  /** `/` between two integers is an integer division that truncates (`7 / 2` is 3 in C, Java, Rust, Fortran). */
+  /**
+   * `/` between two integers is an integer division that truncates (`7 / 2`
+   * is 3 in C, Java, Rust, Fortran). Not where a literal takes its type from
+   * context (Swift's `let r: Double = 7 / 2` is 3.5), nor where the rounding
+   * of integer division is not stated (GLSL, HLSL, WGSL).
+   */
   intQuotient?: boolean;
   /**
    * Library conventions this language's standard functions follow where they

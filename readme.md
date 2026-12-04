@@ -73,8 +73,9 @@ the squared magnitude). A few syntax flags also drive a reading:
   one letter.
 - `ternary: 'python'`. A Python block header can carry a statement after its
   colon.
-- `intQuotient` (C family, Java, C#, Rust, Go, Kotlin, Swift, Scala, Fortran,
-  the shading languages). `/` between two values the line shows to be
+- `intQuotient` (C family, Java, C#, Rust, Go, Kotlin, Scala, Fortran,
+  Metal; not Swift, whose literals take their type from context, nor GLSL,
+  HLSL and WGSL, whose specs do not state how integer division rounds). `/` between two values the line shows to be
   integers (literals, conversions to an integer type) truncates:
   `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`.
 
