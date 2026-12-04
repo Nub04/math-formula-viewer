@@ -239,7 +239,13 @@ line('hpppl one comparison is drawn', 'hpppl', 'y := a < b;', 'y = \\left(a < b\
 line('hpppl a variable PI leaves pi the constant', 'hpppl', 'PI := pi*2;', '\\mathit{PI} = \\pi \\cdot 2');
 line('hpppl A and a are two variables', 'hpppl', 'A := a*2;', 'A = a \\cdot 2');
 line('python Greek name is drawn as its letter', 'python', 'λ = c / f', '\\lambda = \\frac{c}{f}');
-line('python name cut by a letter outside ASCII is left off', 'python', 'café = a * b', 'a \\cdot b');
+// An assignment's formula includes its label, so a label with a letter
+// that has no glyph here (`café`, `µ`, `ß`) leaves the line undrawn rather
+// than showing the value alone.
+silent('python name cut by a letter outside ASCII renders nothing', 'python', 'café = a * b');
+silent('python micro sign name renders nothing', 'python', 'µ = m / n');
+silent('c sharp s name renders nothing', 'c', 'ß = a + b;');
+silent('csharp Cyrillic name renders nothing', 'csharp', 'var Ж = a / b;');
 // A Roman numeral or a circled letter has case but is not a letter, and a
 // letterlike symbol (ℏ, ℓ, ℝ) is a letter without case: none is read as a
 // name, so the line renders nothing rather than a value without its label.

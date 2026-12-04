@@ -469,11 +469,10 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
         if (rewritten.some((v) => !v)) return undefined;
         values = rewritten as Node[];
       }
-      // A label with a letter that has no glyph here is left off, rather
-      // than drawn cut short (`caf` for `café`): the value alone is drawn.
-      if (targets.length === 1 && !isDrawableName(targets[0])) {
-        return values.length === 1 && isMathematical(values[0], dialect, { kind: 'expr' }) ? wrapDisplay(emitNode(values[0], dialect).tex) : undefined;
-      }
+      // An assignment's formula includes its label. A label with a letter
+      // that has no glyph here (`café`, `µ`) cannot be drawn, and the value
+      // alone would say less than the line: nothing is drawn.
+      if (targets.some((t) => !isDrawableName(t))) return undefined;
       const labels = targets.map((t) => labelLatex(t, dialect, limits));
       if (labels.some((l) => !l)) return undefined;
       // Storing into a computed index (`c[row * n + col] = acc`) is a

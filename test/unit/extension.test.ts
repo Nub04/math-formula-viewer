@@ -441,13 +441,14 @@ async function hoverLatex(lines: string[], line: number, character: number): Pro
   return m ? Buffer.from(m[1], 'base64').toString() : undefined;
 }
 
-test('an assigned name that cannot be drawn is left off, not drawn as a box or cut short', async () => {
+test('an assigned name that cannot be drawn leaves the line undrawn, not drawn as a box, cut short or without its label', async () => {
   setSettings({});
   // A Greek letter is drawn as itself: the label is kept.
   assert.equal(await hoverLatex(['double \u03bb = cnl / fnl;'], 0, 13), '\\lambda = \\frac{\\mathit{cnl}}{\\mathit{fnl}}');
-  // C++ accepts these names; LaTeX gets no glyph for them from this extension.
-  assert.equal(await hoverLatex(['double caf\u00e9 = anl * bnl;'], 0, 16), '\\mathit{anl} \\cdot \\mathit{bnl}');
-  assert.equal(await hoverLatex(['double \u00e9t = anl * bnl;'], 0, 14), '\\mathit{anl} \\cdot \\mathit{bnl}');
+  // C++ accepts these names; LaTeX gets no glyph for them from this
+  // extension, and the value alone would drop the label.
+  assert.equal(await hoverLatex(['double caf\u00e9 = anl * bnl;'], 0, 16), undefined);
+  assert.equal(await hoverLatex(['double \u00e9t = anl * bnl;'], 0, 14), undefined);
   // Names it can draw keep their label.
   assert.equal(await hoverLatex(['double ynl = anl * bnl;'], 0, 14), '\\mathit{ynl} = \\mathit{anl} \\cdot \\mathit{bnl}');
 });
