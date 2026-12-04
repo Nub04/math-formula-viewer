@@ -91,11 +91,12 @@ const VERBATIM_ENVS = new Set([
   'verbatim', 'verbatim*', 'Verbatim', 'Verbatim*', 'BVerbatim', 'LVerbatim', 'lstlisting',
   'minted', 'comment', 'filecontents', 'filecontents*'
 ]);
-/** Commands that define something. */
-const DEFINERS = new Set([
-  'newcommand', 'renewcommand', 'providecommand', 'DeclareMathOperator', 'def', 'gdef', 'edef',
-  'xdef', 'let', 'futurelet', 'newenvironment', 'renewenvironment', 'DeclareRobustCommand'
-]);
+/** Commands that define something, besides those {@link isDefiner} knows by shape. */
+const DEFINERS = new Set(['let', 'futurelet', 'undef']);
+/** How a defining command starts, when it does not end in `def`. */
+const DEFINER_PREFIXES = ['new', 'renew', 'provide', 'Declare', 'New', 'Renew', 'Provide'];
+/** And a part of its name that says it defines a command or environment. */
+const DEFINER_PARTS = ['ommand', 'nvironment', 'elimiter', 'Math', 'cmd', 'Operator'];
 /** The definers `readDefinition` fully understands. */
 const MODELLED = new Set(['newcommand', 'renewcommand', 'providecommand', 'DeclareRobustCommand', 'DeclareMathOperator', 'def', 'gdef']);
 /**
@@ -104,7 +105,24 @@ const MODELLED = new Set(['newcommand', 'renewcommand', 'providecommand', 'Decla
  * as `href` and `style`), and references, whose number the renderer cannot
  * know and would draw as `???`.
  */
-const DENIED = new Set([...DEFINERS, 'begingroup', 'endgroup', 'global', 'require', 'mmlToken', 'ref', 'eqref']);
+const DENIED = new Set(['begingroup', 'endgroup', 'global', 'require', 'mmlToken', 'ref', 'eqref']);
+
+/**
+ * True for a command word that defines something: `\def` and the words
+ * ending in `def` (`\gdef`, `\mathchardef`, ...), `\let`, and the LaTeX
+ * families by shape (`\newcommand`, `\RenewDocumentCommand`,
+ * `\DeclarePairedDelimiter`, `\newrobustcmd`, `\NewCommandCopy`,
+ * `\newenvironment`, ...), so that a family not listed here is not drawn
+ * with a built-in meaning. `\newline` and `\newpage` define nothing, and
+ * `\DeclareMathAlphabet` only picks a font.
+ */
+function isDefiner(word: string): boolean {
+  if (DEFINERS.has(word)) return true;
+  if (word.startsWith('if')) return false; // etoolbox's \ifdef{...} tests, it does not define
+  if (word.endsWith('def')) return true;
+  if (!DEFINER_PREFIXES.some((p) => word.startsWith(p)) || word.startsWith('Provides') || word.includes('MathAlphabet')) return false;
+  return DEFINER_PARTS.some((part) => word.includes(part));
+}
 
 /** A macro definition; `null` in the table marks a name that must not render. */
 interface Macro {
@@ -462,12 +480,13 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
       name = s.slice(i + 1, close).trim();
       i = close + 1;
     } else if (s.charCodeAt(i) === 92) {
-      const end = isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+      const end = controlEnd(s, i);
       name = s.slice(i, end);
       i = end;
     } else {
       return -1;
     }
+    if (name === '\\csname') return poisonCsname(s, i, defs);
     if (!isControlSequence(name)) return -1;
     i = skipSpaces(s, i, true);
 
@@ -517,6 +536,7 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
       return -1;
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
+    poisonDefinitions(body, 0, defs);
     if (word === 'providecommand') {
       // \providecommand keeps a meaning that already exists. A built-in
       // meaning is unknowable here (MathJax is not loaded), so a name this
@@ -533,6 +553,7 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
     if (s.charCodeAt(i) !== 92) return -1;
     const end = controlEnd(s, i);
     const name = s.slice(i, end);
+    if (name === '\\csname') return poisonCsname(s, end, defs);
     // Spaces after a control word are not tokens; after a control symbol they are.
     i = isLetter(s.charCodeAt(i + 1)) ? skipTokenSpaces(s, end) : end;
     // Parameter text: only #1#2...#k is understood.
@@ -551,6 +572,7 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
       return -1;
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
+    poisonDefinitions(body, 0, defs);
     defs.set(name, { nargs, body }, g);
     return close + 1;
   }
@@ -578,29 +600,47 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
     return close < 0 ? -1 : close + 1;
   }
 
-  // Environments: not modelled. Mark the name, when there is one.
-  i = skipTokenSpaces(s, i);
-  if (s.charCodeAt(i) === 92) {
-    const end = controlEnd(s, i);
-    defs.set(s.slice(i, end), null, g);
-    return end;
-  }
-  if (s.charCodeAt(i) === 123) {
-    const close = groupEnd(s, i, 200);
-    if (close > 0) defs.set(`\\${s.slice(i + 1, close).trim()}`, null, g);
+  // Every other definer (environments, \RenewDocumentCommand, \mathchardef,
+  // ...): not modelled, and its syntax not read. Mark the name, when there
+  // is one, so a formula that uses it renders nothing.
+  const name = definedName(s, i);
+  if (name) {
+    defs.set(name, null, g);
+  } else {
+    i = skipTokenSpaces(s, i);
+    if (s.charCodeAt(i) === 123) {
+      const close = groupEnd(s, i, 200);
+      if (close > 0) defs.set(`\\${s.slice(i + 1, close).trim()}`, null, g);
+    }
   }
   return -1;
 }
 
 /**
+ * `\csname name\endcsname` after a definer, from `at` (after `\csname`):
+ * whether `\expandafter` made it define `\name` or it defines `\csname`
+ * itself is not followed here, so both render nothing. Always -1.
+ */
+function poisonCsname(s: string, at: number, defs: Defs): number {
+  defs.set('\\csname', null, true);
+  const close = findIn(s, '\\endcsname', at, at + 200);
+  if (close > 0) defs.set(`\\${s.slice(at, close).trim()}`, null, true);
+  return -1;
+}
+
+/**
  * The name a definer at `at` (just after its command word) would define, or
- * undefined: `\name`, or `{\name}`.
+ * undefined: `\name`, `{\name}`, or `\name` from `\csname name\endcsname`.
  */
 function definedName(s: string, at: number): string | undefined {
   let i = skipTokenSpaces(s, at);
   if (s.charCodeAt(i) === 42) i = skipTokenSpaces(s, i + 1);
   if (s.charCodeAt(i) === 123) i = skipTokenSpaces(s, i + 1);
-  return s.charCodeAt(i) === 92 ? s.slice(i, controlEnd(s, i)) : undefined;
+  if (s.charCodeAt(i) !== 92) return undefined;
+  const end = controlEnd(s, i);
+  if (s.slice(i, end) !== '\\csname') return s.slice(i, end);
+  const close = findIn(s, '\\endcsname', end, end + 200);
+  return close > 0 ? `\\${s.slice(end, close).trim()}` : undefined;
 }
 
 /**
@@ -616,7 +656,7 @@ function poisonDefinitions(s: string, from: number, defs: Defs): void {
       continue;
     }
     const end = wordEnd(s, i + 1);
-    if (DEFINERS.has(s.slice(i + 1, end))) {
+    if (isDefiner(s.slice(i + 1, end))) {
       const name = definedName(s, end);
       if (name) defs.set(name, null, true);
     }
@@ -663,7 +703,7 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
     if (word === 'begin' || word === 'left' || word === 'begingroup' || word === 'bgroup') depth++;
     else if (word === 'end' || word === 'right' || word === 'endgroup' || word === 'egroup') depth--;
     else if (isConditional(tex, word, end)) conditional = dead = true;
-    if (DEFINERS.has(word)) {
+    if (isDefiner(word)) {
       const after = readDefinition(tex, word, end, defs, globalBefore(tex, i), latex);
       if (after < 0) {
         poisonDefinitions(tex, end, defs);
@@ -803,7 +843,7 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
         out = joinTex(out.slice(0, i), out.slice(close + 1));
         continue;
       }
-      if (DENIED.has(word)) return undefined;
+      if (DENIED.has(word) || isDefiner(word)) return undefined;
     }
     i = end;
   }
@@ -1047,7 +1087,7 @@ function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void 
       i = stop < 0 ? paragraphEnd(s, k) : stop + 1;
       continue;
     }
-    if (DEFINERS.has(word)) {
+    if (isDefiner(word)) {
       const after = readDefinition(s, word, end, scopes, globalBefore(s, i), true);
       if (after >= 0) arg = false;
       i = after < 0 ? end : after;
@@ -1455,6 +1495,8 @@ function settingsTable(macros: Readonly<Record<string, unknown>> | undefined): M
       else if (c === 35 && d >= 49 && d <= 57) nargs = Math.max(nargs, d - 48);
     }
     table.set(name, { nargs, body });
+    // Run, globally, wherever the macro is used.
+    poisonDefinitions(body, 0, { get: (n) => table.get(n), set: (n, m) => table.set(n, m) });
   }
   return table;
 }

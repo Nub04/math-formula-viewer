@@ -172,6 +172,32 @@ test('spaces after \\def, \\let and a control-word name are skipped, as TeX does
   assert.deepEqual(all('latex', '\\def\\x#1 {#1}\n$\\x a$ $w$'), ['w']);
 });
 
+test('definers outside the modelled few are known by their shape, and their name renders nothing', () => {
+  for (const def of [
+    '\\RenewDocumentCommand{\\vec}{m}{\\mathbf{#1}}',
+    '\\NewDocumentCommand\\vec{m}{\\mathbf{#1}}',
+    '\\DeclarePairedDelimiter\\vec{\\lvert}{\\rvert}',
+    '\\NewCommandCopy\\vec\\mathbf',
+    '\\renewrobustcmd{\\vec}{\\mathbf}',
+    '\\mathchardef\\vec="2202',
+    '\\expandafter\\def\\csname vec\\endcsname{\\mathbf}',
+    '\\expandafter\\newcommand\\csname vec\\endcsname{\\mathbf}',
+    // Run when \setup is used, which this scanner does not follow.
+    '\\newcommand\\setup{\\renewcommand\\vec{\\mathbf}} \\setup'
+  ]) {
+    assert.deepEqual(all('latex', def + '\n$\\vec v$ $w$'), ['w'], def);
+    assert.deepEqual(all('markdown', '$' + def + '$ $\\vec v$ $w$'), ['w'], def);
+  }
+  assert.deepEqual(all('markdown', '$\\vec v$ $w$', { settingsMacros: { '\\setup': '\\renewcommand\\vec{\\mathbf}' } }), ['w']);
+  // In a formula, such a definer makes the formula render nothing.
+  assert.deepEqual(all('latex', '$\\RenewDocumentCommand{\\q}{m}{x} a$'), []);
+  // Commands with the same prefixes that define nothing in math are left alone.
+  assert.deepEqual(
+    all('latex', '\\newline\\newpage\\DeclareMathAlphabet{\\mathcal}{OMS}{cmsy}{m}{n}\n$\\mathcal{A}$ $a \\newline b$'),
+    ['\\mathcal{A}', 'a \\newline b']
+  );
+});
+
 test('latex: \\providecommand of a name the document has not defined is unrenderable', () => {
   // A built-in of that name would win in LaTeX, and which names are built in
   // is not known here.
