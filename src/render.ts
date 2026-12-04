@@ -41,7 +41,11 @@ interface RenderEngine {
   convert(latex: string): string;
 }
 
-/** Lazily built on first render, then reused for the life of the process. */
+/**
+ * Lazily built on first render, then reused for as long as this module is
+ * loaded. The extension releases the module when idle (see `extension.ts`),
+ * and the next render builds a new pipeline in a fresh copy.
+ */
 let engine: RenderEngine | undefined;
 
 /**

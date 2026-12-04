@@ -183,14 +183,15 @@ loads on demand is released when it is idle.
   at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
   off, from 6.29 MB to 3.81 MB. The rest goes too under the GC that V8 runs
   under memory pressure (`last-resort`, which also empties its compilation
-  cache): after one, the heap is below its level at activation. A reload costs ~18 ms while V8 still holds
-  the compiled code, and ~69 ms, about the cold cost, once it has dropped
-  it. Three release cycles in a row moved the figure after release from
-  3.81 to 3.87 MB.
+  cache): after one, the heap is below its level at activation. A reload
+  costs ~18 ms while V8 still holds the compiled code, and ~69 ms, about
+  the cold cost, once it has dropped it. Three release cycles in a row
+  moved the figure after release from 3.81 to 3.87 MB.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
-and a file of the wrong shape is refused once: its language renders nothing
-and the failure goes to the extension's output channel. Before the check
+and a file of the wrong shape is refused once per engine load (an idle
+release starts a new one): its language renders nothing and the failure
+goes to the extension's output channel. Before the check
 was added, the heap after one C++ hover was 684 KB; with it, 702 KB, and
 most of the difference is the code of the check. The name check, the
 integer-division rules and the other fixes of the second review (see

@@ -49,7 +49,7 @@ if (typeof MFV_JSON_DIALECTS === 'boolean' && MFV_JSON_DIALECTS) {
 /** Dialect id -> dialect, or null when it could not be loaded. */
 const loaded = new Map<string, Dialect | null>();
 
-/** Receives a dialect that could not be loaded, once per dialect. */
+/** Receives a dialect that could not be loaded, once per dialect per engine load. */
 export type LoadFailureReport = (dialectId: string, err: unknown) => void;
 
 /** Where load failures go when the caller names nowhere: the host console. */
@@ -65,8 +65,10 @@ const toConsole: LoadFailureReport = (id, err) => {
  *               output channel. Defaults to the console.
  * @returns the dialect, or `undefined` when the language is unsupported or
  *          its table could not be read or was refused. Such a table is
- *          reported once and not retried: the language then renders nothing
- *          rather than anything partial.
+ *          reported once and not retried while this engine is loaded (the
+ *          extension releases the engine when idle, and a reload reads the
+ *          table again): the language then renders nothing rather than
+ *          anything partial.
  */
 export function dialectFor(languageId: string, report: LoadFailureReport = toConsole): Dialect | undefined {
   const id = dialectIdFor(languageId);
