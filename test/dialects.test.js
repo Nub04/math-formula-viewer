@@ -1788,6 +1788,11 @@ console.log('glm matrices');
 line('cpp glm mat4 product', 'cpp', 'glm::mat4 mvp = proj * view * model;', R`\mathit{mvp} = \mathit{proj} \cdot \mathit{view} \cdot \mathit{model}`);
 silent('cpp glm vec3 product stays undrawn', 'cpp', 'glm::vec3 c = a * b;');
 
+console.log('borrowed operand');
+// A sum with a borrowed operand: Rust's String + &str, C's pointer arithmetic.
+silent('rust a + &b', 'rust', 'let y = a + &b;');
+line('rust a + b stays', 'rust', 'let y = a + b;', R`y = a + b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

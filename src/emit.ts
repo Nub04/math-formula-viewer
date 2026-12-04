@@ -1174,6 +1174,11 @@ function isScalarLiteral(node: Node): boolean {
 }
 
 /** True for a literal written as floating point: `2.0`, `1e3`, `0.5f`; never hexadecimal. */
+/** `&b`: a reference to a value. */
+function isBorrow(node: Node, dialect: Dialect): boolean {
+  return node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref';
+}
+
 /** A literal real number, perhaps in parentheses or negated: `1.0`, `(-2.5)`. */
 function isRealLiteral(node: Node): boolean {
   if (node.t === 'group') return isRealLiteral(node.inner);
@@ -1571,6 +1576,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // fraction unless either side is visibly a matrix expression (`b' / A`
       // divides a row vector by a matrix), and the divisor not a number.
       if (spec.sem === 'div' && dialect.quotePostfix && (hasMatrixMark(node.r, dialect) || (hasMatrixMark(node.l, dialect) && !isScalarLiteral(node.r)))) spec = RDIV;
+      // A sum with a borrowed operand: Rust's `a + &b` joins Strings, C's
+      // `p + &x` is pointer arithmetic.
+      if ((spec.sem === 'add' || spec.sem === 'sub') && (isBorrow(node.l, dialect) || isBorrow(node.r, dialect))) throw syntaxError('a borrowed operand');
       // Two values the line shows to be integers: an integer division.
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // `v.size() / 2`, `xs.sum / xs.size`: an integer division or not, by
