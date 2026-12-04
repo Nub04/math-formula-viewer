@@ -587,9 +587,13 @@ line('swift 7 / 2 is a fraction', 'swift', 'let r: Double = 7 / 2', 'r = \\frac{
 // plain assignment to a variable of unknown type keeps the fraction.
 line('swift unannotated let of literals truncates', 'swift', 'let r = 7 / 2', 'r = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
 line('swift unannotated var of literals truncates', 'swift', 'var r = (7 + 1) / 3', 'r = \\operatorname{trunc}\\left(\\frac{7 + 1}{3}\\right)');
-line('swift literals beside a name stay a fraction', 'swift', 'let r = 7 / 2 * x', 'r = \\frac{7}{2} \\cdot x');
+// Integer literals take their type from context: beside a name, or given to
+// a variable of a type the line does not show, 7 / 2 may be 3 or 3.5.
+silent('swift literals beside a name are not drawn', 'swift', 'let r = 7 / 2 * x');
 line('swift a float literal keeps the fraction', 'swift', 'let r = 7 / 2 + 0.5', 'r = \\frac{7}{2} + 0.5');
-line('swift assignment of literals stays a fraction', 'swift', 'r = 7 / 2', 'r = \\frac{7}{2}');
+silent('swift assignment of literals is not drawn', 'swift', 'r = 7 / 2');
+silent('swift literals divided inside a conversion', 'swift', 'let r = Double(7 / 2)');
+line('swift an annotated Double of literals', 'swift', 'var r: Double = (7 + 1) / 2', 'r = \\frac{7 + 1}{2}');
 // Swift's `as` binds looser than `/`: in `7 as Double / 2` the type operand
 // is `Double / 2`, which no reading draws.
 silent('swift a cast whose type is an expression', 'swift', 'let r = 7 as Double / 2');

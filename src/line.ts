@@ -115,6 +115,69 @@ function hasFloatLiteral(node: Node): boolean {
   return kids.some(hasFloatLiteral);
 }
 
+/** True for arithmetic of integer literals alone: `7`, `-(7 + 1) * 2`. */
+function literalIntegers(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return isIntegerValue(node, dialect);
+    case 'group':
+      return literalIntegers(node.inner, dialect);
+    case 'unary':
+      return isIntegerValue(node, { ...dialect, intQuotient: true }) && literalIntegers(node.arg, dialect);
+    case 'binary':
+      return isIntegerValue(node, { ...dialect, intQuotient: true }) && literalIntegers(node.l, dialect) && literalIntegers(node.r, dialect);
+    default:
+      return false;
+  }
+}
+
+/** True when a subtree holds a floating-point literal outside any call. */
+function hasOwnFloatLiteral(node: Node): boolean {
+  if (node.t === 'num') return /[.eE]|[fF]$/.test(node.v) && !/^0[xX]/.test(node.v);
+  const kids: Node[] =
+    node.t === 'binary' ? [node.l, node.r] : node.t === 'unary' || node.t === 'postfix' ? [node.arg] : node.t === 'group' ? [node.inner] : [];
+  return kids.some(hasOwnFloatLiteral);
+}
+
+/**
+ * Where an integer literal takes its type from context (Swift), true when a
+ * division of literals alone (`7 / 2`) has no context the line shows: not
+ * a declaration of integers alone (already integer division), not a
+ * floating annotation or a floating literal in the same arithmetic, and not
+ * inside a call or conversion, whose parameter type is not on the line.
+ */
+function contextUnknown(node: Node, dialect: Dialect, annotation?: string): boolean {
+  if (!dialect.contextQuotient || dialect.intQuotient) return false;
+  const floating = (annotation !== undefined && (dialect.floatTypes ?? []).includes(annotation)) || hasOwnFloatLiteral(node);
+  const walk = (n: Node, inCall: boolean): boolean => {
+    switch (n.t) {
+      case 'binary':
+        if (dialect.infix[n.op]?.sem === 'div' && literalIntegers(n.l, dialect) && literalIntegers(n.r, dialect) && (inCall || !floating)) return true;
+        return walk(n.l, inCall) || walk(n.r, inCall);
+      case 'group':
+        return walk(n.inner, inCall);
+      case 'unary':
+      case 'postfix':
+        return walk(n.arg, inCall);
+      case 'cast':
+        return walk(n.arg, true);
+      case 'call':
+        return n.args.some((a) => walk(a, true));
+      case 'method':
+        return walk(n.recv, true) || n.args.some((a) => walk(a, true));
+      case 'index':
+        return walk(n.target, inCall) || n.args.some((a) => walk(a, true));
+      case 'cond':
+        return walk(n.test, true) || walk(n.then, inCall) || walk(n.otherwise, inCall);
+      case 'lambda':
+        return walk(n.body, true);
+      default:
+        return false;
+    }
+  };
+  return walk(node, false);
+}
+
 /** True for an integer literal: `2`, `10`. */
 const isIntLiteral = (node: Node): boolean => node.t === 'num' && /^[0-9]+$/.test(node.v);
 
@@ -350,11 +413,13 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
     case 'cond': {
       const tree = Parser.parse(statement.text, dialect, limits);
       if (!isMathematical(tree, dialect, { kind: statement.kind })) return undefined;
+      if (contextUnknown(tree, dialect)) return undefined;
       return wrapDisplay(emitNode(tree, dialect).tex);
     }
     case 'define': {
       const tree = Parser.parse(statement.text, dialect, limits);
       if (!isMathematical(tree, dialect, { kind: 'assign' })) return undefined;
+      if (contextUnknown(tree, dialect)) return undefined;
       const fn = statement.fn!;
       const head = calleeTex(fn.name);
       if (!head) return undefined;
@@ -366,6 +431,7 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       const label = labelLatex(target, dialect, limits);
       if (!label || label.fn) return undefined;
       const rhs = Parser.parse(statement.text, dialect, limits);
+      if (contextUnknown(rhs, dialect)) return undefined;
       const op = statement.op!;
       const spec = dialect.infix[op];
       if (!spec || spec.sem === 'refuse') return undefined;
@@ -385,6 +451,7 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       let values = parseValues(statement.text, dialect, limits, targets.length > 1);
       if (!values) return undefined;
       if (values.length > 1 && values.length !== targets.length) return undefined;
+      if (!statement.declaredInt && values.some((v) => contextUnknown(v, dialect, statement.annotation))) return undefined;
       // Several targets from one value: a call that returns them all
       // (`q, r = divmod(a, b)`), drawn by its name. A notation draws one
       // value, and `lg, sign = ln|Γ(x)|` would be false, so Go's

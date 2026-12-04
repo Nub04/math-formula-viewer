@@ -91,7 +91,9 @@ the squared magnitude). A few syntax flags also drive a reading:
 - `contextQuotient` (Swift). A literal takes its type from context, so only a
   declaration that writes no type and holds integers alone divides them as
   integers: `let r = 7 / 2` is `\operatorname{trunc}(7/2)`, while
-  `let r: Double = 7 / 2` and `let r = 7 / 2 * x` stay fractions.
+  `let r: Double = 7 / 2` and `let r = 7 / 2 + 0.5` stay fractions. Where
+  the line shows no context for the literals (`let r = 7 / 2 * x`,
+  `r = 7 / 2`, `Double(7 / 2)`), the line is not drawn.
 - A one-word type annotation is a declared type, where the language's `/`
   depends on types: `let y: i32 = n / 2;` in Rust, `val q: Int = n / 2` in
   Kotlin and `var q int = n / 2` in Go are integer declarations, and so is
