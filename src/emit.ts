@@ -989,6 +989,12 @@ function isTypedInteger(node: Node, dialect: Dialect): boolean {
   return typed(node);
 }
 
+/** A negative integer literal, possibly bracketed: `-1`, `(-2)`. */
+function isNegatedInteger(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isNegatedInteger(node.inner, dialect);
+  return node.t === 'unary' && dialect.prefix[node.op]?.sem === 'neg' && isIntegerValue(node.arg, dialect);
+}
+
 /** True when arithmetic holds a call to one of `names` (`int32(7) + 1`). */
 function holdsCall(node: Node, names: string[], dialect: Dialect): boolean {
   switch (node.t) {
@@ -1165,6 +1171,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // Without mixed arithmetic, one operand shown to be an integer makes both.
       if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
+      // An integer to a negative integer power is 0 or ±1 where powers stay integers.
+      if (spec.sem === 'pow' && dialect.integerPowers && isIntegerValue(node.l, dialect) && isNegatedInteger(node.r, dialect)) throw syntaxError('an integer to a negative power');
       // MATLAB's integer types round a quotient to the nearest integer (int32(7) / 2 is 4).
       if ((spec.sem === 'div' || spec.sem === 'hdiv' || spec.sem === 'ldiv') && dialect.roundedIntTypes && (holdsCall(node.l, dialect.roundedIntTypes, dialect) || holdsCall(node.r, dialect.roundedIntTypes, dialect))) throw syntaxError('a rounded integer division');
       // An integer literal that is never a float (Rust): the division is of integers.

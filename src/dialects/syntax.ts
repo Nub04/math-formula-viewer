@@ -853,6 +853,8 @@ const FORTRAN_OPS: Ops = {
   '**': [60, 'pow', 'R']
 };
 const fortranBase = {
+  // `2 ** (-1)` is integer arithmetic: 0, not one half.
+  integerPowers: true,
   stringDelims: ['"', "'"],
   docMarkers: ['!>'],
   infix: FORTRAN_OPS,

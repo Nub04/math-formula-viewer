@@ -337,6 +337,11 @@ export interface SyntaxSpec {
    * drawn, for `int32(7) / 2` is 4, not 7/2.
    */
   roundedIntTypes?: string[];
+  /**
+   * A power of integers is an integer (Fortran): `2 ** (-1)` is 0, so an
+   * integer raised to a negative integer is not drawn.
+   */
+  integerPowers?: boolean;
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */

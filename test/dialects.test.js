@@ -1236,6 +1236,14 @@ silent('octave int32 over a double', 'octave', 'y = int32(7) / 2;');
 silent('matlab left division of an int32', 'matlab', 'y = 2 \\ int32(7);');
 line('matlab doubles still divide', 'matlab', 'y = 7 / 2;', R`y = \frac{7}{2}`);
 
+console.log('fortran integer powers');
+// A power of integers is an integer in Fortran: 2 ** (-1) is 0.
+silent('fortran two to the minus one', 'FortranFreeForm', 'y = 2 ** (-1)');
+silent('fortran two to the minus two times x', 'FortranFreeForm', 'y = 2 ** (-2) * x');
+silent('fortran four to the minus one plus x', 'FortranFreeForm', 'y = 4 ** (-1) + x');
+line('fortran a real base keeps its power', 'FortranFreeForm', 'y = 2.0 ** (-1)', R`y = 2.0^{-1}`);
+line('python an integer to a negative power is a fraction', 'python', 'y = 2 ** -1', R`y = 2^{-1}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
