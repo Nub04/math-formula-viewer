@@ -134,6 +134,12 @@ const FAMILIES = {
     return out;
   },
   'latex: expansion in every formula': (n) => '\\newcommand{\\a}[1]{#1#1}\n' + fill('$\\a{\\a{\\a{\\a{y}}}}$ ', n),
+  'latex: unclosed definition bodies': (n) => fill('\\def\\a{', n),
+  'latex: unclosed definition bodies, groups closed': (n) => fill('\\def\\a#1{\\egroup ', n),
+  'latex: unclosed optional defaults': (n) => fill('\\newcommand\\a[1][', n),
+  'latex: unclosed package lists': (n) => fill('\\usepackage[a{', n),
+  'latex: conditionals and groups on every line': (n) => fill('\\ifx\\a\\b {\\def\\q{1}} $\\q$ \\fi\n', n),
+  'latex: \\iffalse with nested conditionals': (n) => '\\iffalse' + fill('\\ifx ', n),
   'latex: \\url and \\path without a closer': (n) => fill('\\url{a \\path|b ', n)
 };
 

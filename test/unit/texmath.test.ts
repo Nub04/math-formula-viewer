@@ -267,6 +267,18 @@ test('latex: \\label is dropped, and commands that touch renderer state refuse t
   assert.deepEqual(all('latex', '\\newcommand{\\mk}{\\newcommand{\\z}{1}}\n$\\mk \\z$'), []);
 });
 
+test('latex: a definition body is read to its end, however long, and what is in it is not text', () => {
+  const long = 'a'.repeat(1100);
+  // Too long to keep: the name renders nothing, and the body is still skipped.
+  assert.deepEqual(all('latex', `\\newcommand\\x{${long} $y$ \\[ u \\]}\n$\\x$ $z$`), ['z']);
+  assert.deepEqual(all('latex', `\\def\\x{${long} $y$}\n$z$`), ['z']);
+  assert.deepEqual(all('latex', `\\DeclareMathOperator{\\x}{${long} $y$}\n$z$`), ['z']);
+  assert.deepEqual(all('latex', `\\newcommand\\x[1][${long} $y$]{b}\n$z$`), ['z']);
+  // Unclosed: TeX reads the rest of the file as the body.
+  assert.deepEqual(all('latex', '\\def\\a{ $x$\n\n$y$'), []);
+  assert.deepEqual(all('latex', '\\newcommand{\\a}{ $x$\n\n$y$'), []);
+});
+
 test('latex: recursive and exploding macros render nothing', () => {
   assert.deepEqual(all('latex', '\\newcommand{\\loop}{\\loop x}\n$\\loop$ $y$'), ['y']);
   assert.deepEqual(all('latex', '\\def\\a{\\b\\b}\\def\\b{\\c\\c}\\def\\c{\\d\\d}\\def\\d{\\e\\e}\\def\\e{xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}\n$\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a$ $y$'), ['y']);

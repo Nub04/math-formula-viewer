@@ -475,10 +475,19 @@ function isControlSequence(name: string): boolean {
 // ---------------------------------------------------------------- definitions
 
 /**
+ * Returned by {@link readDefinition} for a body or default argument that is
+ * never closed: TeX reads the rest of the file into it, so nothing after it
+ * renders.
+ */
+const RUNAWAY = -2;
+
+/**
  * Read one definition whose command word ends at `at` (`\newcommand` and
- * friends), record it in `table`, and return the index after it. Returns -1
+ * friends), record it in `defs`, and return the index after it. Returns -1
  * when the text is not a definition this reader understands; the name, when
- * one could be read, is then recorded as unrenderable.
+ * one could be read, is then recorded as unrenderable. A body is read to its
+ * closing brace however long it is, so a scan never reads into it again; one
+ * longer than MAX_BODY is not kept, and its name renders nothing.
  */
 function readDefinition(s: string, word: string, at: number, defs: Defs, global: boolean, latex: boolean): number {
   const g = global || word === 'gdef' || word === 'xdef';
@@ -513,13 +522,13 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
         defs.set(name, null, g);
         return -1;
       }
-      const close = groupEnd(s, i, MAX_BODY);
+      const close = groupEnd(s, i, s.length);
       if (close < 0) {
         defs.set(name, null, g);
-        return -1;
+        return RUNAWAY;
       }
       const text = s.slice(i + 1, close);
-      defs.set(name, { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` }, g);
+      defs.set(name, text.length > MAX_BODY ? null : { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` }, g);
       return close + 1;
     }
 
@@ -535,10 +544,10 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
       nargs = n;
       i = skipSpaces(s, close + 1, true);
       if (s.charCodeAt(i) === 91) {
-        const end = bracketEnd(s, i, MAX_BODY);
+        const end = bracketEnd(s, i, s.length);
         if (end < 0) {
           defs.set(name, null, g);
-          return -1;
+          return RUNAWAY;
         }
         optional = s.slice(i + 1, end);
         i = skipSpaces(s, end + 1, true);
@@ -548,13 +557,17 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
       defs.set(name, null, g);
       return -1;
     }
-    const close = groupEnd(s, i, MAX_BODY);
+    const close = groupEnd(s, i, s.length);
     if (close < 0) {
       defs.set(name, null, g);
-      return -1;
+      return RUNAWAY;
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
     poisonDefinitions(body, 0, defs);
+    if (body.length > MAX_BODY || (optional?.length ?? 0) > MAX_BODY) {
+      defs.set(name, null, g);
+      return close + 1;
+    }
     if (word === 'providecommand') {
       // \providecommand keeps a meaning that already exists. A built-in
       // meaning is unknowable here (MathJax is not loaded), so a name this
@@ -584,14 +597,14 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
       defs.set(name, null, g);
       return -1;
     }
-    const close = groupEnd(s, i, MAX_BODY);
+    const close = groupEnd(s, i, s.length);
     if (close < 0) {
       defs.set(name, null, g);
-      return -1;
+      return RUNAWAY;
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
     poisonDefinitions(body, 0, defs);
-    defs.set(name, { nargs, body }, g);
+    defs.set(name, body.length > MAX_BODY ? null : { nargs, body }, g);
     return close + 1;
   }
 
@@ -614,8 +627,8 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
     }
     while (s.charCodeAt(i) === 35 && s.charCodeAt(i + 1) >= 49 && s.charCodeAt(i + 1) <= 57) i += 2;
     if (s.charCodeAt(i) !== 123) return -1;
-    const close = groupEnd(s, i, MAX_BODY);
-    return close < 0 ? -1 : close + 1;
+    const close = groupEnd(s, i, s.length);
+    return close < 0 ? RUNAWAY : close + 1;
   }
 
   // Every other definer (environments, \RenewDocumentCommand, \mathchardef,
@@ -1146,6 +1159,7 @@ function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void 
     }
     if (isDefiner(word)) {
       const after = readDefinition(s, word, end, scopes, globalBefore(s, i), true);
+      if (after === RUNAWAY) return;
       if (after >= 0) arg = false;
       i = after < 0 ? end : after;
       continue;
