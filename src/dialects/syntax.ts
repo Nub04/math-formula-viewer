@@ -917,6 +917,7 @@ const lua: SyntaxSpec = {
 /** GLSL: C's operators and literals, plus `^^`, the logical exclusive or. */
 const glsl: SyntaxSpec = {
   id: 'glsl',
+  unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,
   languages: ['glsl', 'vert', 'frag', 'comp', 'geom', 'tesc', 'tese'],
@@ -939,6 +940,7 @@ const glsl: SyntaxSpec = {
 /** HLSL: `*` on vectors and matrices is component-wise; `mul` is the matrix product. */
 const hlsl: SyntaxSpec = {
   id: 'hlsl',
+  unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,
   languages: ['hlsl'],
@@ -960,6 +962,7 @@ const hlsl: SyntaxSpec = {
 
 const wgsl: SyntaxSpec = {
   id: 'wgsl',
+  unstatedQuotient: true,
   dotIsValue: true,
   genericCalls: true,
   languages: ['wgsl'],

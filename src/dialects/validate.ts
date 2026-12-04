@@ -88,6 +88,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   caseSensitiveNames: 'b',
   intQuotient: 'b',
   contextQuotient: 'b',
+  unstatedQuotient: 'b',
   conventions: 'c'
 };
 

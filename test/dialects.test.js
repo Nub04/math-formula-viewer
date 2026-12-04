@@ -565,6 +565,16 @@ line('fortran a zero with a kind is zero', 'FortranFreeForm', 'x = 0_8 + y', 'x 
 silent('glsl integer quotient under a remainder', 'glsl', 'int r = a / b % c;');
 silent('glsl integer declaration of a quotient', 'glsl', 'int r = 7 / 2;');
 silent('hlsl integer declaration of a halving', 'hlsl', 'int h = n / 2;');
+// Integers divided are an integer division whatever the result is given to.
+silent('glsl integers divided into a float', 'glsl', 'float r = 7 / 2;');
+silent('hlsl integers divided into a float', 'hlsl', 'float r = 7 / 2;');
+silent('wgsl integers divided', 'wgsl', 'let r = 7 / 2;');
+silent('glsl integers divided inside a conversion', 'glsl', 'float r = float(7 / 2);');
+silent('glsl an integer conversion divided', 'glsl', 'int i = int(x) / 2;');
+silent('glsl integers divided in an assignment', 'glsl', 'r = 7 / 2;');
+line('glsl float literals divide', 'glsl', 'float r = 7.0 / 2.0;', 'r = \\frac{7.0}{2.0}');
+line('glsl a float literal makes the quotient real', 'glsl', 'float r = 7.0 / 2;', 'r = \\frac{7.0}{2}');
+line('glsl names stay a fraction', 'glsl', 'float r = a / b;', 'r = \\frac{a}{b}');
 line('glsl remainder of names', 'glsl', 'int r = a % c;', 'r = \\operatorname{rem}\\left(a,\\;c\\right)');
 line('metal integer quotient under a remainder', 'metal', 'int r = a / b % c;', 'r = \\operatorname{rem}\\left(\\operatorname{trunc}\\left(\\frac{a}{b}\\right),\\;c\\right)');
 line('swift integer quotient under a remainder', 'swift', 'let r = a / b % c', 'r = \\operatorname{rem}\\left(\\operatorname{trunc}\\left(\\frac{a}{b}\\right),\\;c\\right)');

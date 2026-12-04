@@ -382,6 +382,12 @@ export interface SyntaxSpec {
    */
   contextQuotient?: boolean;
   /**
+   * `/` between two integers is an integer division, but the language does
+   * not state how it rounds (GLSL, HLSL, WGSL): a division of two values the
+   * line shows to be integers is not drawn.
+   */
+  unstatedQuotient?: boolean;
+  /**
    * Library conventions this language's standard functions follow where they
    * differ from the shared reading: `"log/2": "base-first"`, `"mod/2": "rem"`.
    * Not syntax, so kept and counted apart from it.

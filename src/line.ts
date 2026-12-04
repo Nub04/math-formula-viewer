@@ -108,7 +108,8 @@ function valueTex(node: Node, dialect: Dialect): string {
 /** True when a subtree holds a floating-point literal (`2.0`, `1e-3`, `0.5f`). */
 function hasFloatLiteral(node: Node): boolean {
   if (node.t === 'num') return /[.eE]|[fF]$/.test(node.v) && !/^0[xX]/.test(node.v);
-  if (node.t === 'call' || node.t === 'method' || node.t === 'cast') return true; // a value of unknown type
+  if (node.t === 'cast') return node.to !== 'int'; // a conversion to an integer is one
+  if (node.t === 'call' || node.t === 'method') return true; // a value of unknown type
   const kids: Node[] =
     node.t === 'binary' ? [node.l, node.r] : node.t === 'unary' || node.t === 'postfix' ? [node.arg] : node.t === 'group' ? [node.inner] : [];
   return kids.some(hasFloatLiteral);

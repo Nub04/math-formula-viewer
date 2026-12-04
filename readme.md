@@ -85,6 +85,9 @@ the squared magnitude). A few syntax flags also drive a reading:
   HLSL and WGSL, whose specs do not state how integer division rounds). `/` between two values the line shows to be
   integers (literals, conversions to an integer type) truncates:
   `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`.
+- `unstatedQuotient` (GLSL, HLSL, WGSL). Integer division exists but its
+  rounding is not stated, so `/` between two values the line shows to be
+  integers is not drawn: `float r = 7 / 2;` is neither 3.5 nor a known 3.
 - `contextQuotient` (Swift). A literal takes its type from context, so only a
   declaration that writes no type and holds integers alone divides them as
   integers: `let r = 7 / 2` is `\operatorname{trunc}(7/2)`, while
@@ -539,8 +542,10 @@ Dart and is drawn `a \bmod b`. In C, C++, CUDA, Go, Swift, GLSL and Metal
 `%` takes integers only, so a division that is its operand is an integer
 division: `a / b % c` is `\operatorname{rem}(\operatorname{trunc}(a/b), c)`,
 and a floating-point literal there is not drawn. GLSL, HLSL and WGSL do not say
-how integer division rounds: in GLSL such a line is not drawn, and in all
-three neither is an integer declaration's quotient (`int r = 7 / 2;`). Java's and JavaScript's
+how integer division rounds (`unstatedQuotient`): in all three a division of
+two values the line shows to be integers is not drawn, whatever the result
+is given to (`float r = 7 / 2;`, `int(x) / 2`), and neither is an integer
+declaration's quotient (`int r = n / 2;`). Java's and JavaScript's
 `>>>` is drawn as the shift itself, `\mathbin{>\!\!>\!\!>}`: `\ggg` is
 the relation "very much greater than", and the floor of a halving is right
 only for an operand the line cannot show to be non-negative. `x | 0`, the

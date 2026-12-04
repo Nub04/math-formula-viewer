@@ -969,6 +969,11 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
       // Two values the line shows to be integers: an integer division.
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
+      // Where the rounding of integer division is not stated, such a division is not drawn.
+      if (spec.sem === 'div' && dialect.unstatedQuotient) {
+        const ints = { ...dialect, intQuotient: true };
+        if (isIntegerValue(node.l, ints) && isIntegerValue(node.r, ints)) throw syntaxError('an integer division whose rounding is not stated');
+      }
       // `x | 0` truncates to an integer in JavaScript; on an integer, in any
       // language, it is that integer, which trunc also is.
       if (spec.sem === 'bor' && isZeroLiteral(node.r)) return emitCast('int', left);
