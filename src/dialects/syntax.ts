@@ -925,7 +925,10 @@ const fortran: SyntaxSpec = {
   intQuotient: true,
   lineComment: ['!'],
   blockComment: [],
-  ...fortranBase
+  ...fortranBase,
+  // Implicit typing holds in free form too unless the unit says IMPLICIT
+  // NONE, which a line does not show: `n / 2` may truncate.
+  implicitIntegers: true
 };
 
 const fortranFixed: SyntaxSpec = {

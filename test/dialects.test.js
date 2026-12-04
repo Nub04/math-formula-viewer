@@ -1305,7 +1305,10 @@ silent('fortran fixed I / J may truncate', 'FortranFixedForm', '      Y = I / J'
 silent('fortran fixed K ** (-1) may be integer', 'FortranFixedForm', '      Y = K ** (-1)');
 line('fortran fixed X / 2 is real', 'FortranFixedForm', '      Y = X / 2', R`Y = \frac{X}{2}`);
 line('fortran fixed N / 2.0 is real', 'FortranFixedForm', '      Y = N / 2.0', R`Y = \frac{N}{2.0}`);
-line('fortran free n / 2 is not decided by implicit typing', 'FortranFreeForm', 'y = n / 2', R`y = \frac{n}{2}`);
+// Free-form code may rely on implicit typing too, unless IMPLICIT NONE is seen.
+silent('fortran free n / 2 may truncate', 'FortranFreeForm', 'y = n / 2');
+silent('fortran free n ** (-1) may be integer', 'FortranFreeForm', 'y = n ** (-1)');
+line('fortran free x / 2 is real', 'FortranFreeForm', 'y = x / 2', R`y = \frac{x}{2}`);
 
 console.log('shader products');
 // A shading language's * between values that may be vectors is not drawn as a dot.

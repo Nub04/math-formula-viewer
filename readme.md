@@ -168,11 +168,12 @@ the squared magnitude). A few syntax flags also drive a reading:
   and GLSL's `float(a / b)` and HLSL's `(float)(a / b)`, whose integer
   division rounds as the spec does not say, divide first, perhaps as
   integers. `float64(n) / 2` and `(double) a / b` are drawn.
-- `implicitIntegers` (fixed-form Fortran). A name beginning with I to N is
+- `implicitIntegers` (Fortran, fixed and free form). A name beginning with I to N is
   an integer unless declared otherwise, so a division or a negative power of
   such names and integer literals (`Y = N / 2`, `K ** (-1)`) may be integer
-  arithmetic and is not drawn; `X / 2` and `N / 2.0` are. Free-form code is
-  taken to say `IMPLICIT NONE`.
+  arithmetic and is not drawn; `X / 2` and `N / 2.0` are. A line does not
+  show whether its unit says `IMPLICIT NONE`, so free-form code is read the
+  same way.
 - `narrowsImplicitly` (C, C++, CUDA, HLSL, Metal). A real value given to an
   integer declaration is converted by truncation, so `int k = x * 0.5;` is
   `k = \operatorname{trunc}(x \cdot 0.5)` and `int r = sqrt(x);` is
