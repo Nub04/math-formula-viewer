@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isFloatLiteral, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -133,7 +133,7 @@ function literalIntegers(node: Node, dialect: Dialect): boolean {
 
 /** True when a subtree holds a floating-point literal outside any call. */
 function hasOwnFloatLiteral(node: Node): boolean {
-  if (node.t === 'num') return /[.eE]|[fF]$/.test(node.v) && !/^0[xX]/.test(node.v);
+  if (node.t === 'num') return isFloatLiteral(node.v);
   const kids: Node[] =
     node.t === 'binary' ? [node.l, node.r] : node.t === 'unary' || node.t === 'postfix' ? [node.arg] : node.t === 'group' ? [node.inner] : [];
   return kids.some(hasOwnFloatLiteral);
