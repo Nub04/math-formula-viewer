@@ -159,7 +159,9 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
   const segments = type.split('::').flatMap((s) => s.split('.'));
   const last = segments[segments.length - 1];
   if (STRING_TYPES.has(last)) return true;
-  const library = segments.length > 1 || type.includes('<');
+  // A number type under a namespace (`std::size_t`) is no library type.
+  const numberType = [...(dialect.intTypes ?? []), ...(dialect.floatTypes ?? [])].includes(last);
+  const library = !numberType && (segments.length > 1 || type.includes('<'));
   if (library && values.some((v) => holdsSem(v, REMAINDERS, dialect))) return true;
   if (segments[0] === 'glm' && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
   // CUDA's `float3 y = a * b`: a component-wise product where `*` is drawn as

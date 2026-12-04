@@ -1710,6 +1710,11 @@ console.log('fmod into an int');
 line('c fmod into an int', 'c', 'int r = fmod(x, y);', R`r = \operatorname{trunc}\left(\operatorname{rem}\left(x,\;y\right)\right)`);
 line('c an int remainder stays', 'c', 'int r = a % b;', R`r = \operatorname{rem}\left(a,\;b\right)`);
 
+console.log('qualified number types');
+// A number type under a namespace is a number type: its % is a remainder.
+line('cpp std::size_t remainder', 'cpp', 'std::size_t i = k % n;', R`i = \operatorname{rem}\left(k,\;n\right)`);
+line('cpp std::int64_t remainder', 'cpp', 'std::int64_t r = a % b;', R`r = \operatorname{rem}\left(a,\;b\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
