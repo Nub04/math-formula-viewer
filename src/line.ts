@@ -262,6 +262,24 @@ function selfUpdate(targets: string[], values: Node[], dialect: Dialect, limits:
   });
 }
 
+/**
+ * True when a statement assigns a name an earlier statement of the line
+ * read: `y = x + 1; x = y * 2;`. Drawn side by side, the two would read as
+ * simultaneous equations, which the line does not say.
+ */
+function reassignsRead(statements: Statement[], dialect: Dialect, limits: Limits): boolean {
+  if (statements.length < 2) return false;
+  const read = new Set<string>();
+  for (const s of statements) {
+    for (const t of s.targets ?? []) {
+      const name = storedName(t, dialect, limits);
+      if (name !== undefined && read.has(name)) return true;
+    }
+    for (const v of parseValues(s.text, dialect, limits, true) ?? []) namesRead(v, dialect, read);
+  }
+  return false;
+}
+
 /** True for arithmetic of integer literals alone: `7`, `-(7 + 1) * 2`. */
 function literalIntegers(node: Node, dialect: Dialect): boolean {
   switch (node.t) {
@@ -837,6 +855,7 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   // (`double E = 0.5 * m * v * v` in C) would draw a fragment.
   if (startsContinued(code, dialect, limits) || endsOpen(code, dialect, limits)) return [];
   const statements = lineStatements(code, dialect, limits);
+  if (reassignsRead(statements, dialect, limits)) return [];
   // A name any statement on the line assigns is a variable in all of them
   // (`pi = 2; c = pi * r`), whichever comes first.
   const assigned = assignedNames(statements, dialect, limits);

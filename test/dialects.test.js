@@ -947,7 +947,7 @@ silent('zig two wrapping widths on one line', 'zig', 'const w: u8 = a +% b; cons
 // A name any statement on the line assigns is a variable in all of them.
 eq('python pi assigned by an undrawn statement', lineFormulas('python', 'pi = 2; c = pi * r', DEFAULT_LIMITS).join(' | '), 'c = \\mathit{pi} \\cdot r');
 eq('python pi assigned by a drawn statement', lineFormulas('python', 'pi = 4 * atan(a); c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), '\\mathit{pi} = 4 \\cdot \\arctan\\left(a\\right) | c = 2 \\cdot \\mathit{pi} \\cdot r');
-eq('python pi assigned after its use', lineFormulas('python', 'c = 2 * pi * r; pi = 3', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\mathit{pi} \\cdot r');
+silent('python pi assigned after its use: the line changes what it read', 'python', 'c = 2 * pi * r; pi = 3');
 eq('python pi alone is still the constant', lineFormulas('python', 'c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\pi \\cdot r');
 // A name one statement had to spell out is spelled out in every statement.
 eq('python a name spelled out in one statement is spelled out in all', lineFormulas('python', 'x0 = a * 2; y = x_0 + x0', DEFAULT_LIMITS).join(' | '), '\\mathit{x0} = a \\cdot 2 | y = \\mathit{x\\_0} + \\mathit{x0}');
@@ -1579,6 +1579,13 @@ silent('swift Int.max + 1', 'swift', 'let y = Int.max + 1');
 silent('csharp int.MaxValue + 1', 'csharp', 'int y = int.MaxValue + 1;');
 silent('java Math.abs(Integer.MIN_VALUE)', 'java', 'int y = Math.abs(Integer.MIN_VALUE);');
 line('java a float limit is still drawn', 'java', 'double y = Double.MAX_VALUE / 2;', R`y = \frac{\left(2-2^{-52}\right) \cdot 2^{1023}}{2}`);
+
+console.log('a name read then assigned on one line');
+// A later statement that assigns a name an earlier one read changes it:
+// side by side, the two would read as simultaneous equations.
+silent('c a name read then assigned', 'c', 'y = x + 1; x = y * 2;');
+silent('python a swap through a temporary', 'python', 't = a; a = b; b = t');
+eq('c a name assigned then read', lineFormulas('c', 'x = a + 1; y = x * 2;', DEFAULT_LIMITS).join(' | '), R`x = a + 1 | y = x \cdot 2`);
 
 console.log('');
 if (failures.length) {
