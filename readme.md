@@ -140,18 +140,50 @@ shown in the VS Code status bar: if it is something else, add that id to
 ## Measured
 
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
-with 11 runs (heap after forced GC, stub renderer, median).
+with 11 runs (heap after forced GC, median). Rows marked "stub" replace
+MathJax with a two-line stand-in, so they measure the engine alone; rows
+marked "MathJax" use the real `dist/render.js`.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
+| Activation bundle `dist/extension.js` | 9.4 KB, 3.9 KB gzipped (language manifest and providers only) |
 | Engine `dist/engine.js` (lazy, first formula) | 69.7 KB, 24.2 KB gzipped |
 | Language syntax (lazy) | 23 JSON files, 21.4 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
-| Heap after activation | 61 KB |
-| Heap after one C++ hover | 775 KB |
-| Heap after a hover in all 43 language ids | ~1525 KB, 1513 to 1525 KB from run to run |
-| LaTeX to SVG, cold | ~100 ms, once per session |
+| Heap after activation | 65 KB |
+| Heap after one C++ hover, stub | 723 KB |
+| Heap after a hover in all 43 language ids, stub | ~1484 KB, 1463 to 1484 KB from run to run |
+| Heap after the first render, MathJax | 6.29 MB |
+| Heap after idle release, MathJax | 3.81 MB, and the same after each of three more reload-and-release cycles (3.81 to 3.87 MB) |
+| First hover, cold (engine, C table, MathJax, render) | ~71 ms |
+| First new hover after an idle release | ~16 ms |
+| Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
+
+Memory. Every result is kept in a bounded LRU cache, and what the extension
+loads on demand is released when it is idle.
+
+- Four caches, each capped by entry count and by bytes: rendered SVG data
+  URIs (192 entries, 2 MB, keyed by theme colour and LaTeX); LaTeX per
+  statement (2,048 entries, 512 KB, keyed by language, length limit and
+  text); the answer of each hover position (512 entries, 256 KB); and the
+  formulas of each screen drawn inline (32 entries, 256 KB). The last two
+  are keyed by the document and its version, the language, the settings
+  they depend on and the position or the visible lines. The version
+  matters because whether a line sits inside a block comment depends on the
+  lines above it. A repeat hover or a redraw of a screen already drawn
+  reads no line of the document and runs no engine code.
+- Five to ten minutes after the last use of the engine or the renderer,
+  both are dropped from Node's module cache, with the syntax tables read so
+  far. The caches hold only strings, so they stay: a formula already drawn
+  is still shown without loading anything. A new formula loads both again.
+  The renderer is loaded with `require` for this reason (see How it works).
+- The release was kept because it passed the bar set before measuring it:
+  at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
+  off, from 6.29 MB to 3.81 MB. Most of what remains is compiled code that
+  V8 keeps in its compilation cache, which is also why a reload costs 16 ms
+  against 71 ms cold. V8 drops it under memory pressure: after a
+  `last-resort` GC the heap is back at its level before the first render.
+  Three release cycles in a row leave the heap within 60 KB of the first.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once: its language renders nothing
@@ -178,10 +210,14 @@ adds, within the bench's 10 KB noise. The fixes from the review of those
 rules added 1.0 KB to the engine and no cache. Benched in one session with
 5 runs against the build before them, they moved the heap after one C++
 hover by 1 KB and after a hover in every language by 3 KB, within the
-noise.
+noise. Loading the renderer with `require` instead of `import()` took the
+heap after one C++ hover from 785 KB to 723 KB on the same bench, because
+Node's ESM loader is no longer started; the two new caches and the release
+timer added 4 KB to the heap after activation.
 
 Lazy JSON against compiling every language into the engine
-(`node esbuild.js --production --inline-dialects`): the engine grows to
+(`node esbuild.js --production --inline-dialects`), measured while the
+renderer was still loaded with `import()`: the engine grows to
 84.0 KB, and the heap after one C++ hover grows from 775 KB to 1117 KB
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
@@ -245,7 +281,8 @@ supported document needs a formula. The production build writes each
 language's syntax to `dist/dialects/<id>.json` and puts only the
 `{ languageId: dialectId }` manifest into `dist/extension.js`. A table is read
 with `readFileSync` and `JSON.parse` the first time a document in one of its
-languages needs it, then kept. A language nobody opens costs its manifest
+languages needs it, then kept until the engine is released when idle. A
+language nobody opens costs its manifest
 entry and nothing else. One hover provider is registered for all languages,
 with an array selector.
 
