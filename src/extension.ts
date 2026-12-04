@@ -502,11 +502,13 @@ function latexAt(
   // that are not assignments.
   const call = engine().extractAtCursor(lineText, position.character, limits);
 
-  if (!config.inComments || dialect.blockStrings) {
+  if (!config.inComments || dialect.blockStrings || dialect.skipCalls) {
     // Block comments and multi-line strings can be opened far above the
     // cursor, so a bounded window of previous lines is replayed to recover
     // the state. Strings are tracked only when that window starts at the top.
-    const from = Math.max(0, position.line - COMMENT_LOOKBACK);
+    const lookback = lookbackFor(dialect);
+    if (position.line > lookback && dialect.replayFromTop) return undefined;
+    const from = Math.max(0, position.line - lookback);
     const windowLines: string[] = [];
     for (let line = from; line <= position.line; line++) {
       windowLines.push(document.lineAt(line).text);
@@ -516,7 +518,7 @@ function latexAt(
     // its first character is the comment marker itself. With comments opted
     // in, only a line that starts inside a multi-line string is refused.
     const column = config.inComments ? 0 : position.character;
-    const region = engine().classifyRegion(windowLines, position.line - from, column, dialect, COMMENT_LOOKBACK, from === 0);
+    const region = engine().classifyRegion(windowLines, position.line - from, column, dialect, lookback, from === 0);
     if (config.inComments ? region === 'string' : region !== 'code') return undefined;
   }
 
@@ -596,6 +598,17 @@ function formulaOnLine(
 const COMMENT_LOOKBACK = 200;
 
 /**
+ * Lines replayed for a language whose state only the top of the file
+ * recovers (`replayFromTop`); below them nothing is drawn.
+ */
+const TOP_REPLAY_LINES = 5000;
+
+/** How many lines above a line are replayed to learn what is open there. */
+function lookbackFor(dialect: Dialect): number {
+  return dialect.replayFromTop ? TOP_REPLAY_LINES : COMMENT_LOOKBACK;
+}
+
+/**
  * Every formula on screen, in document order.
  *
  * Block-comment state is recovered once for the whole sweep and then carried
@@ -632,16 +645,17 @@ function scanVisibleFormulas(
 
   for (const range of editor.visibleRanges) {
     let inBlock: BlockState = false;
-    const replayFrom = Math.max(0, range.start.line - COMMENT_LOOKBACK);
+    const replayFrom = Math.max(0, range.start.line - lookbackFor(dialect));
     // A multi-line string opens and closes with the same delimiter: tracked
     // only when the replay starts at the top (see `extract.ts`).
     const strings = replayFrom === 0;
+    if (dialect.replayFromTop && !strings) continue;
     for (let line = replayFrom; line < range.start.line; line++) {
       const text = document.lineAt(line).text;
       inBlock = engine().scanLine(text, text.length, dialect, inBlock, strings).inBlock;
     }
 
-    const last = Math.min(range.end.line, document.lineCount - 1);
+    const last = Math.min(range.end.line, document.lineCount - 1, dialect.replayFromTop ? TOP_REPLAY_LINES : Infinity);
     for (let line = range.start.line; line <= last; line++) {
       if (found.length >= config.maxInline) return found;
       const text = document.lineAt(line).text;

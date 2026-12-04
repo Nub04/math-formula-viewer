@@ -288,6 +288,13 @@ export interface SyntaxSpec {
    * `annotation(...)`, which holds documentation and layout.
    */
   skipCalls?: string[];
+  /**
+   * Strings, skipped calls or nested comments whose state only a replay from
+   * the first line recovers (a `"` string that runs on over lines). The
+   * extension replays from the top up to a bounded number of lines, and
+   * draws nothing below them.
+   */
+  replayFromTop?: boolean;
   /** Documentation comment markers. */
   docMarkers: string[];
   /** Infix operators by spelling. Word operators (`and`, `MOD`) are spelled as words. */

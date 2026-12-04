@@ -360,3 +360,17 @@ test('a call the language marks to skip is never code, however many lines it run
   // Elsewhere nothing changes.
   assert.equal(splitLineComment('y = annotation(a) * b;', c, false).code, 'y = annotation(a) * b;');
 });
+
+test('a language whose strings need the whole file above is not read past the replay', () => {
+  const mo = { ...c, stringDelims: ['"'], blockStrings: ['"'], replayFromTop: true };
+  const doc = ['x = 1 "doc', 'i = a * b', '"', 'y = a * b'];
+  assert.equal(classifyRegion(doc, 1, 5, mo), 'string');
+  assert.equal(classifyRegion(doc, 3, 5, mo), 'code');
+  // Past the replay the state is unknown: nothing there is code.
+  const long = Array.from({ length: 300 }, () => 'y = a * b');
+  assert.equal(classifyRegion(long, 299, 5, mo, 200), 'string');
+  assert.equal(classifyRegion(long, 150, 5, mo, 200), 'code');
+  assert.equal(classifyRegion(long, 150, 5, mo, 200, false), 'string');
+  // Without the flag a far line is still classified, strings untracked.
+  assert.equal(classifyRegion(long, 299, 5, { ...mo, replayFromTop: false }, 200), 'code');
+});

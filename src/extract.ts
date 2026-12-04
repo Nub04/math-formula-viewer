@@ -202,6 +202,9 @@ export function classifyRegion(
   let inBlock: BlockState = false;
   const from = Math.max(0, lineIndex - lookback);
   const strings = fromTop && from === 0;
+  // Its strings share a delimiter with one-line strings, so a replay that
+  // starts below the top cannot tell code from string: nothing is code.
+  if (dialect.replayFromTop && !strings) return 'string';
   for (let i = from; i < lineIndex; i++) {
     inBlock = scanLine(lines[i] ?? '', (lines[i] ?? '').length, dialect, inBlock, strings).inBlock;
   }

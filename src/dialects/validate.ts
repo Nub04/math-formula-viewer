@@ -53,6 +53,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   blockStrings: 'l',
   nestedComments: 'b',
   skipCalls: 'l',
+  replayFromTop: 'b',
   docMarkers: 'L',
   infix: 'O',
   prefix: 'O',
