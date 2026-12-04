@@ -551,11 +551,11 @@ host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 12.9 KB, 5.2 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 99.7 KB, 33.5 KB gzipped |
+| Activation bundle `dist/extension.js` | 13.4 KB, 5.5 KB gzipped (language manifest and providers only) |
+| Engine `dist/engine.js` (lazy, first formula) | 103.9 KB, 34.7 KB gzipped (third round; the heap and time rows are from the second) |
 | Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.5 KB, 9.1 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 31.0 KB, 11.5 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 29 JSON files, 32.9 KB, each read on its language's first use |
+| Language syntax (lazy) | 29 JSON files, 33.1 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 559 KB gzipped |
 | Heap after activation | 77 KB |
 | Heap after one C++ hover, stub | 911 KB |
