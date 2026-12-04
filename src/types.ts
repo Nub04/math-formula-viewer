@@ -318,6 +318,14 @@ export interface SyntaxSpec {
    * is not drawn from this line alone.
    */
   terminated?: boolean;
+  /**
+   * A literal suffix that makes a BigInt (JavaScript's `7n`): an integer of
+   * a type that never mixes with another, so a `/` with one such operand
+   * divides integers, truncating toward zero.
+   */
+  bigIntSuffix?: string;
+  /** The BigInt type's names, as a conversion (`BigInt(a)`) and as an annotation (`bigint`). */
+  bigIntTypes?: string[];
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */
@@ -539,6 +547,8 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
    * whatever they spell (`pi = pi + 1`).
    */
   variables?: ReadonlySet<string>;
+  /** For one statement only: it declares a BigInt type, so every value in it is one. */
+  allBigInt?: boolean;
   /**
    * For one statement only: every name, element and constant drawn, as
    * `[source key, LaTeX]`, so that two different sources drawn alike can be

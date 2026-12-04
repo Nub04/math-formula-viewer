@@ -1211,6 +1211,15 @@ console.log('julia div');
 // Julia's div truncates toward zero, as ÷ does.
 line('julia div truncates', 'julia', 'y = div(a, b)', R`y = \operatorname{trunc}\left(\frac{a}{b}\right)`);
 
+console.log('bigint');
+// BigInt arithmetic never mixes with Number: a BigInt operand of / makes
+// an integer division, which truncates toward zero (7n / 2n is 3n).
+line('javascript BigInt literals divide as integers', 'javascript', 'const y = 7n / 2n;', R`y = \operatorname{trunc}\left(\frac{7}{2}\right)`);
+line('javascript a BigInt conversion divides as integers', 'javascript', 'const y = BigInt(a) / 2n;', R`y = \operatorname{trunc}\left(\frac{\operatorname{BigInt}\left(a\right)}{2}\right)`);
+line('javascript BigInt arithmetic divides as integers', 'javascript', 'const y = (a * 10n) / 3n + 1n;', R`y = \operatorname{trunc}\left(\frac{a \cdot 10}{3}\right) + 1`);
+line('typescript a bigint declaration divides as integers', 'typescript', 'const y: bigint = a / b;', R`y = \operatorname{trunc}\left(\frac{a}{b}\right)`);
+line('javascript Number division is still a fraction', 'javascript', 'const y = 7 / 2;', R`y = \frac{7}{2}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

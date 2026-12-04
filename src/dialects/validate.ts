@@ -56,6 +56,8 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   replayFromTop: 'b',
   docMarkers: 'L',
   terminated: 'b',
+  bigIntSuffix: 's',
+  bigIntTypes: 'l',
   infix: 'O',
   prefix: 'O',
   postfix: 'o',

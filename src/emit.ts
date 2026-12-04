@@ -989,6 +989,27 @@ function isTypedInteger(node: Node, dialect: Dialect): boolean {
   return typed(node);
 }
 
+/** True for a value the line shows to be a BigInt: `7n`, `BigInt(a)`, or arithmetic on one. */
+function isBigInt(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return dialect.bigIntSuffix !== undefined && node.v.endsWith(dialect.bigIntSuffix) && !node.v.includes('.');
+    case 'call':
+      return (dialect.bigIntTypes ?? []).includes(node.name);
+    case 'group':
+      return isBigInt(node.inner, dialect);
+    case 'unary':
+      return isBigInt(node.arg, dialect);
+    case 'binary': {
+      if (node.op === TRUNCDIV_OP) return true;
+      const sem = infixSpec(node.op, dialect)?.sem;
+      return (sem === 'add' || sem === 'sub' || sem === 'mul' || sem === 'div' || sem === 'rem' || sem === 'pow') && (isBigInt(node.l, dialect) || isBigInt(node.r, dialect));
+    }
+    default:
+      return false;
+  }
+}
+
 /** True when the type of an infix cast (`x as i32`) is an integer type. */
 function isIntegerType(node: Node, dialect: Dialect): boolean {
   return node.t === 'name' && castOf(node.v, dialect) === 'int';
@@ -1102,6 +1123,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // Without mixed arithmetic, one operand shown to be an integer makes both.
       if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
+      // BigInt arithmetic never mixes with Number: one BigInt operand makes an integer division.
+      if (spec.sem === 'div' && dialect.bigIntSuffix !== undefined && (dialect.allBigInt || isBigInt(node.l, dialect) || isBigInt(node.r, dialect))) spec = TRUNCDIV;
       // Where the rounding of integer division is not stated, such a division is not drawn.
       if (spec.sem === 'div' && dialect.unstatedQuotient) {
         const ints = { ...dialect, intQuotient: true };

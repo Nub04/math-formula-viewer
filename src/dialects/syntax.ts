@@ -189,6 +189,8 @@ const javascript: SyntaxSpec = {
   compound: [...C_COMPOUND, '**=', '>>>=', '??=', '||=', '&&='],
   member: ['.'],
   numSuffix: ['n'],
+  bigIntSuffix: 'n',
+  bigIntTypes: ['BigInt', 'bigint'],
   declWords: ['const', 'let', 'var', 'export', 'static', 'readonly', 'public', 'private', 'protected'],
   ternary: 'c',
   directiveLeads: ['@'],
