@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Position, changeSettings, counts, makeEditor, registered } from './fake-vscode';
+import { Position, Range, changeSettings, counts, fire, makeEditor, registered, settle, vscode } from './fake-vscode';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 require('../../src/extension').activate({ subscriptions: [] });
@@ -83,4 +83,39 @@ test('a settings change is seen: previewInComments and maxExpressionLength', asy
   assert.ok(await hoverLatex(editor.document, 1, 20));
   changeSettings({ maxExpressionLength: 20 });
   assert.equal(await hoverLatex(editor.document, 1, 20), undefined);
+});
+
+test('a redraw of a screen already drawn reads no line of the document', async () => {
+  changeSettings({ inlinePreview: true, inlineScope: 'visibleRange', debounceMs: 0 });
+  const lines = deepFile('hia * hib');
+  lines.push('    double w = hic / hid;', '    return 0;');
+  const editor = makeEditor(lines);
+  editor.visibleRanges = [new Range(new Position(290, 0), new Position(302, 0))];
+  vscode.window.activeTextEditor = editor;
+  vscode.window.visibleTextEditors = [editor];
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 2);
+
+  // Scroll away and back: the screen at 290..302 was drawn before.
+  editor.visibleRanges = [new Range(new Position(0, 0), new Position(12, 0))];
+  fire('visible', { textEditor: editor });
+  await settle();
+  editor.visibleRanges = [new Range(new Position(290, 0), new Position(302, 0))];
+  counts.lineAt = 0;
+  counts.renders = 0;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 2);
+  // Only the decoration ranges are read: one line end per formula drawn.
+  assert.deepEqual([counts.lineAt, counts.renders], [2, 0]);
+
+  // An edit is a new version: the screen is read again.
+  lines[301] = '    double w = hic * hid;';
+  editor.document.version++;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.ok(counts.lineAt > 200);
+  vscode.window.visibleTextEditors = [];
+  vscode.window.activeTextEditor = undefined;
 });

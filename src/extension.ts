@@ -70,6 +70,15 @@ const latexCache = new LruCache<string>(2048, 512 * 1024);
  */
 const hoverCache = new LruCache<string>(512, 256 * 1024);
 
+/**
+ * What a viewport scan found: the formulas on screen, keyed like
+ * {@link hoverCache} by document version, language and settings, plus the
+ * visible line ranges. A scan replays 200 lines of comment state above the
+ * screen and splits every visible line; scrolling back to a screen already
+ * drawn, or a second editor on the same document, reads no line at all.
+ */
+const scanCache = new LruCache<readonly LineFormula[]>(32, 256 * 1024);
+
 /** A small number per document, for cache keys. Weak: a closed document takes its number with it. */
 const documentNumbers = new WeakMap<vscode.TextDocument, number>();
 let lastDocumentNumber = 0;
@@ -307,12 +316,13 @@ function engine(): typeof EngineModule {
  * Returns `undefined` whenever there is nothing sensible to show: the extension
  * is off, the language is unsupported, nothing extractable sits under the
  * cursor, the span is not a call, the cursor is in a comment or a string and
- * the user has not opted in, or the expression does not parse.
+ * the user has not opted in, or the expression does not parse. Returns `null`
+ * when the language's table could not be loaded.
  */
 function computeLatex(
   document: vscode.TextDocument,
   position: vscode.Position
-): string | undefined {
+): string | undefined | null {
   const config = currentConfig();
   if (!config.enable || !hasDialect(document.languageId)) return undefined;
   const key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${position.line}\0${position.character}`;
@@ -321,7 +331,7 @@ function computeLatex(
   const dialect = engine().dialectFor(document.languageId, logDialectFailure);
   // A table that could not be loaded is remembered by the engine; nothing
   // is cached here for it.
-  if (!dialect) return undefined;
+  if (!dialect) return null;
   const latex = latexAt(document, position, dialect, config) ?? '';
   hoverCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
@@ -592,20 +602,12 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
 
   const config = currentConfig();
   const wanted = config.enable && config.inline && hasDialect(editor.document.languageId);
-  const dialect = wanted ? engine().dialectFor(editor.document.languageId, logDialectFailure) : undefined;
-  if (!dialect) {
+  const targets = wanted ? inlineTargets(editor, config) : undefined;
+  if (!targets) {
     clearDecorations(editor);
     settled.set(editor, pass);
     return;
   }
-
-  // `visibleRanges` is empty for an editor that is not currently on screen,
-  // in which case there is nothing to scan and the caret's own line is the
-  // only sensible target.
-  const targets =
-    config.inlineScope === 'visibleRange' && editor.visibleRanges?.length
-      ? scanVisibleFormulas(editor, dialect, config)
-      : cursorLineFormula(editor);
 
   const drawn: Array<{ line: number; latex: string; dataUri: string }> = [];
   for (const target of targets) {
@@ -649,6 +651,34 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   painted.set(editor, { version, key, count: decorations.length });
 }
 
+/**
+ * The formulas an inline pass draws, or `undefined` when the language's
+ * table could not be loaded.
+ *
+ * `visibleRanges` is empty for an editor that is not currently on screen,
+ * in which case there is nothing to scan and the caret's own line is the
+ * only sensible target.
+ */
+function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonly LineFormula[] | undefined {
+  const document = editor.document;
+  const ranges = config.inlineScope === 'visibleRange' ? editor.visibleRanges : undefined;
+  let key: string | undefined;
+  if (ranges?.length) {
+    key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${config.maxInline}`;
+    for (const range of ranges) key += `\0${range.start.line}-${range.end.line}`;
+    const hit = scanCache.get(key);
+    if (hit) return hit;
+  }
+  if (key === undefined) return cursorLineFormula(editor);
+  const dialect = engine().dialectFor(document.languageId, logDialectFailure);
+  if (!dialect) return undefined;
+  const found = scanVisibleFormulas(editor, dialect, config);
+  let weight = key.length;
+  for (const item of found) weight += item.latex.length + 16;
+  scanCache.set(key, found, weight);
+  return found;
+}
+
 /** Remove the inline preview from `editor`, if it shows one. */
 function clearDecorations(editor: vscode.TextEditor): void {
   const previous = painted.get(editor);
@@ -657,10 +687,14 @@ function clearDecorations(editor: vscode.TextEditor): void {
   painted.set(editor, { version: editor.document.version, key: '', count: 0 });
 }
 
-/** The caret line's formula, as a one-element list, for `cursorLine` scope. */
-function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] {
+/**
+ * The caret line's formula, as a one-element list, for `cursorLine` scope;
+ * `undefined` when the language's table could not be loaded.
+ */
+function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] | undefined {
   const position = editor.selection.active;
   const latex = computeLatex(editor.document, position);
+  if (latex === null) return undefined;
   return latex ? [{ line: position.line, latex }] : [];
 }
 
@@ -774,6 +808,7 @@ export function deactivate(): void {
   renderCache.clear();
   latexCache.clear();
   hoverCache.clear();
+  scanCache.clear();
   cachedConfig = undefined;
   paintEpoch++;
 }

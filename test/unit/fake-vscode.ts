@@ -20,7 +20,16 @@ export const settings: Record<string, unknown> = {};
 /** What `activate` registered. */
 export const registered: { hover?: any } = {};
 
-const on = () => () => ({ dispose() {} });
+const listeners: Record<string, Array<(e: unknown) => void>> = {};
+const on = (name: string) => (listener: (e: unknown) => void) => {
+  (listeners[name] ??= []).push(listener);
+  return { dispose() {} };
+};
+
+/** Raise one of the events the extension subscribes to. */
+export function fire(name: string, event: unknown): void {
+  for (const listener of listeners[name] ?? []) listener(event);
+}
 
 const configListeners: Array<(e: unknown) => void> = [];
 
@@ -53,7 +62,7 @@ export const vscode: any = {
       configListeners.push(listener);
       return { dispose() {} };
     },
-    onDidChangeTextDocument: on()
+    onDidChangeTextDocument: on('document')
   },
   window: {
     activeColorTheme: { kind: 2 },
@@ -61,10 +70,10 @@ export const vscode: any = {
     visibleTextEditors: [],
     createTextEditorDecorationType: () => ({ dispose() {} }),
     createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
-    onDidChangeTextEditorSelection: on(),
-    onDidChangeActiveTextEditor: on(),
-    onDidChangeTextEditorVisibleRanges: on(),
-    onDidChangeActiveColorTheme: on()
+    onDidChangeTextEditorSelection: on('selection'),
+    onDidChangeActiveTextEditor: on('active'),
+    onDidChangeTextEditorVisibleRanges: on('visible'),
+    onDidChangeActiveColorTheme: on('theme')
   },
   languages: {
     registerHoverProvider: (_selector: unknown, provider: unknown) => {
