@@ -40,6 +40,12 @@
 //       reloadAfterLastResortMs  the same, after the last-resort GC
 //       hitUs     time of a repeat hover on line 301 of a 400-line C++ file
 //                 (median of 20 batches of 1000), before and after a release
+// A third set opens only a 6,000-line Markdown file, with the real renderer:
+//       first     heap after the first formula (docs chunk, MathJax, render)
+//       released  heap after the idle release
+//       coldMs    time of that first hover
+//       scanMs    time of a hover on prose near the end of the file: the
+//                 whole document is scanned, nothing is drawn
 // The absolute figures are Node's; the extension host runs Electron's V8.
 //
 // Nothing is written inside the repo. dist/ is copied to a temporary
@@ -102,6 +108,8 @@ if (process.argv[2] === '--child') {
   child(JSON.parse(process.argv[3]));
 } else if (process.argv[2] === '--idle-child') {
   idleChild(JSON.parse(process.argv[3]));
+} else if (process.argv[2] === '--docs-child') {
+  docsChild(JSON.parse(process.argv[3]));
 } else {
   main();
 }
@@ -176,6 +184,16 @@ function main() {
     }
     if (idleSamples.some((s) => !s.ok)) fail('the idle run did not release, reload and draw as expected');
 
+    const docsSamples = [];
+    for (let r = 0; r < runs; r++) {
+      const res = spawnSync(process.execPath, ['--expose-gc', __filename, '--docs-child', JSON.stringify({ dir: real })], {
+        encoding: 'utf8'
+      });
+      if (res.status !== 0) fail(`Markdown measurement process failed:\n${res.stderr || res.stdout}`);
+      docsSamples.push(JSON.parse(res.stdout.trim().split('\n').pop()));
+    }
+    if (docsSamples.some((s) => !s.ok)) fail('the Markdown run did not draw, scan and release as expected');
+
     const first = samples[0];
     if (!first.cppRendered) fail('the C++ hover rendered nothing, so use1 would measure a no-op');
 
@@ -183,8 +201,8 @@ function main() {
       const xs = samples.map((s) => s[key]).sort((a, b) => a - b);
       return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs[xs.length - 1] };
     };
-    const idleStat = (pick) => {
-      const xs = idleSamples.map(pick).sort((a, b) => a - b);
+    const idleStat = (pick, from = idleSamples) => {
+      const xs = from.map(pick).sort((a, b) => a - b);
       return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs[xs.length - 1] };
     };
     const result = {
@@ -221,6 +239,13 @@ function main() {
         reloadAfterLastResortMs: idleStat((s) => s.reloadAfterLastResortMs),
         hitUs: idleStat((s) => s.hitUs),
         hitUsReleased: idleStat((s) => s.hitUsReleased)
+      },
+      markdownOnly: {
+        act: idleStat((s) => s.act, docsSamples),
+        first: idleStat((s) => s.first, docsSamples),
+        released: idleStat((s) => s.released, docsSamples),
+        coldMs: idleStat((s) => s.coldMs, docsSamples),
+        scanMs: idleStat((s) => s.scanMs, docsSamples)
       }
     };
 
@@ -254,6 +279,13 @@ function main() {
     console.log(`  the same after a last-resort GC ${ms(R.reloadAfterLastResortMs)}`);
     console.log(`  repeat hover, line 301     ${us(R.hitUs)}`);
     console.log(`  the same after a release   ${us(R.hitUsReleased)}`);
+    const M = result.markdownOnly;
+    console.log(`Markdown-only session, real renderer, ${runs} runs:`);
+    console.log(`  heap after activate()      ${kb(M.act)}`);
+    console.log(`  heap after the first formula ${kb(M.first)}`);
+    console.log(`  heap after idle release    ${kb(M.released)}`);
+    console.log(`  first hover, cold (docs chunk, MathJax, 6,000-line scan, render) ${ms(M.coldMs)}`);
+    console.log(`  hover on line 5,990 of 6,000, scan only ${ms(M.scanMs)}`);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(result, null, 2) + '\n');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -407,8 +439,12 @@ function child({ dir, languages }) {
   });
 }
 
-// ---------------------------------------------------------- idle child
-function idleChild({ dir }) {
+// ---------------------------------------------------------- idle children
+/**
+ * A stub `vscode` whose minutes-long release timer is held to be run by
+ * hand, for the processes that load the real renderer.
+ */
+function idleHost(dir) {
   const Module = require('module');
   const disposable = { dispose() {} };
   const sub = () => disposable;
@@ -483,6 +519,13 @@ function idleChild({ dir }) {
     for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
     return !require.cache[renderFile];
   };
+  return { hover: () => hoverProvider, release, renderFile };
+}
+
+function idleChild({ dir }) {
+  const host = idleHost(dir);
+  const renderFile = host.renderFile;
+  const release = host.release;
 
   require(path.join(dir, 'warm.js'));
   const token = { isCancellationRequested: false };
@@ -494,8 +537,14 @@ function idleChild({ dir }) {
     lineCount: lines.length,
     lineAt: (n) => ({ text: lines[typeof n === 'number' ? n : n.line] })
   };
+  const Position = class {
+    constructor(line, character) {
+      this.line = line;
+      this.character = character;
+    }
+  };
   const hover = async (line) => {
-    const h = await hoverProvider.provideHover(doc, new Position(line, 20), token);
+    const h = await host.hover().provideHover(doc, new Position(line, 20), token);
     return !!h && /base64,/.test(h.contents.value);
   };
   const gc = (n) => {
@@ -505,7 +554,7 @@ function idleChild({ dir }) {
     const batches = [];
     for (let b = 0; b < 20; b++) {
       const t = process.hrtime.bigint();
-      for (let i = 0; i < 1000; i++) await hoverProvider.provideHover(doc, new Position(line, 20), token);
+      for (let i = 0; i < 1000; i++) await host.hover().provideHover(doc, new Position(line, 20), token);
       batches.push(Number(process.hrtime.bigint() - t) / 1000 / 1000);
     }
     batches.sort((x, y) => x - y);
@@ -554,6 +603,75 @@ function idleChild({ dir }) {
     console.log(
       JSON.stringify({ act, real1, released, cycles, lastResort, coldMs, reloadMs, reloadAfterLastResortMs, hitUs: hit, hitUsReleased: hitReleased, ok })
     );
+  })().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+// ---------------------------------------------------------- Markdown child
+/**
+ * A session that opens only a Markdown file, with the real renderer: what
+ * the first formula costs, what a hover on a 6,000-line document costs, and
+ * what the idle release gives back.
+ */
+function docsChild({ dir }) {
+  const host = idleHost(dir);
+  require(path.join(dir, 'warm.js'));
+  const token = { isCancellationRequested: false };
+  const lines = [];
+  for (let i = 0; i < 6000; i++) {
+    if (i % 10 === 9) lines.push('');
+    else if (i % 20 === 4) lines.push(`$$ E_{${i}} = \\sum_{k=1}^{n} a_k x^{k} $$`);
+    else lines.push(`Line ${i} of prose with $x_{${i}}^2 + y$ inline and a \`code $span$\` too.`);
+  }
+  const doc = {
+    languageId: 'markdown',
+    uri: { scheme: 'file' },
+    version: 1,
+    lineCount: lines.length,
+    lineAt: (n) => ({ text: lines[typeof n === 'number' ? n : n.line] })
+  };
+  const Position = class {
+    constructor(line, character) {
+      this.line = line;
+      this.character = character;
+    }
+  };
+  const hover = async (line, character) => {
+    const h = await host.hover().provideHover(doc, new Position(line, character), token);
+    return !!h && /base64,/.test(h.contents.value);
+  };
+  const gc = (n) => {
+    for (let i = 0; i < n; i++) global.gc();
+  };
+  const docsFile = path.join(dir, 'docs.js');
+  (async () => {
+    gc(12);
+    const base = process.memoryUsage().heapUsed;
+    const at = () => process.memoryUsage().heapUsed - base;
+    const ext = require(path.join(dir, 'extension.js'));
+    ext.activate({ subscriptions: [] });
+    gc(4);
+    const act = at();
+    let t = performance.now();
+    let ok = await hover(5997, 26);
+    const coldMs = performance.now() - t;
+    gc(12);
+    const first = at();
+    // Scan cost alone: hovers on prose at the bottom, each at a new position
+    // (no cached answer), nothing to draw.
+    const scans = [];
+    for (let i = 0; i < 21; i++) {
+      t = performance.now();
+      ok = !(await hover(5990 + (i % 8), 2 + i)) && ok;
+      scans.push(performance.now() - t);
+    }
+    scans.sort((x, y) => x - y);
+    ok = host.release() && !require.cache[docsFile] && ok;
+    gc(12);
+    const released = at();
+    console.log(JSON.stringify({ act, coldMs, first, scanMs: scans[10], released, ok }));
   })().catch((err) => {
     console.error(err);
     process.exit(1);
