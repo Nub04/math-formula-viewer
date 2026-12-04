@@ -24,8 +24,8 @@ and per language nothing but its syntax.
 | Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements |
 | MATLAB, Octave | `matlab`, `octave` | `length` counts elements |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements |
-| Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` converts |
-| Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four as free form |
+| Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
+| Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four entries as free form |
 | Lua | `lua` | |
 | GLSL | `glsl`, `vert`, `frag`, `comp`, `geom`, `tesc`, `tese` | |
 | HLSL | `hlsl` | |
@@ -55,8 +55,11 @@ override either names another entry of the shared vocabulary or says
 `generic`, which means the name is drawn as a plain function call.
 
 Everything else is shared. No language has a function table, and the engine
-has no branch on a language's id. A few syntax flags do drive a reading,
-and they are listed here so nothing is hidden:
+has no branch on a language's id. Some shared rules still know about
+particular spellings: statement keywords such as `if`, `return` and `print`
+are listed once for all languages (`statement.ts`, `emit.ts`), and a few
+vocabulary entries read differently under a namespace (C++ `std::norm` is
+the squared magnitude). A few syntax flags also drive a reading:
 
 - `quotePostfix` (MATLAB, Octave, Julia). `/` is right division, so it is drawn
   `X B^{-1}` when the divisor is visibly a matrix expression.
@@ -265,11 +268,15 @@ approximation of intent, not a proof.
 - No network access.
 - No telemetry.
 - No regular expression is applied to source text. The comment split, the
-  statement split and the tokenizer are linear scanners. After tokenizing, a
-  few anchored regular expressions classify one identifier or number token,
-  or one character (the Unicode letter test), always after the input limits
-  below, and none of them nests a quantifier. The syntax tables are checked
-  without one.
+  statement split and the tokenizer are linear scanners and use none. After
+  tokenizing, regular expressions on 43 lines of `emit.ts`, `names.ts`,
+  `line.ts`, `statement.ts` and `parser.ts` test or rewrite one token (an
+  identifier or a number) or LaTeX built from one, always after the input
+  limits below. Not all of them are anchored. One nests a quantifier (the
+  PascalCase test in `names.ts`), but each repetition must begin with a
+  capital letter, so it still matches in linear time. The syntax tables are
+  checked without one, and the one expression built from a table (exponent
+  letters, in `emit.ts`) accepts only ASCII letters from it.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
   node count, LaTeX length, and output size.
 - Identifiers reach LaTeX only through two functions that drop anything
