@@ -1476,6 +1476,14 @@ line('c a bool of a comparison', 'c', 'bool b = x < 0.5;', R`b = \left(x < 0.5\r
 line('c abs of an int', 'c', 'int k = abs(n);', R`k = \left|n\right|`);
 line('c int max', 'c', 'int k = INT_MAX - n;', R`k = \mathit{INT\_MAX} - n`);
 
+console.log('receiver chains');
+// A chain from a one-letter value keeps its receiver.
+line('python A.T.conj() @ A', 'python', 'y = A.T.conj() @ A', R`y = \overline{A^{\mathsf{T}}} A`);
+line('python A.T.dot(b)', 'python', 'y = A.T.dot(b)', R`y = \left(A^{\mathsf{T}}\right)\cdot b`);
+line('python A.T.T', 'python', 'y = A.T.T', R`y = \left(A^{\mathsf{T}}\right)^{\mathsf{T}}`);
+line('python A.real.T', 'python', 'y = A.real.T', R`y = A_{\mathit{real}}^{\mathsf{T}}`);
+line('python A.T.sum()', 'python', 'y = A.T.sum()', R`y = \textstyle\sum A^{\mathsf{T}}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

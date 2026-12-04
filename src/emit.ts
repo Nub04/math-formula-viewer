@@ -342,8 +342,9 @@ function isNamespacePath(path: string[], sep: string, dialect: Dialect): boolean
   // A root may be a dotted path (`scipy.constants`): its segments lead the path.
   if (dialect.namespaceRoots?.some((root) => isLeadingPath(root, path))) return true;
   if (dialect.dotIsValue) return false;
-  // One letter is a variable whatever its case: `K.T`, `A.T`, `p.x`.
-  if (path.length === 1 && path[0].length === 1) return false;
+  // One letter is a variable whatever its case: `K.T`, `A.T`, `p.x`, and
+  // so is a chain from one: `A.T.T`, `A.real.T`.
+  if (path[0]?.length === 1) return false;
   return /^[A-Z]/.test(path[0] ?? '');
 }
 

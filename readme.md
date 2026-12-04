@@ -188,7 +188,7 @@ no language gets an entry of its own. The rules:
 | namespaces and case | `std::sqrt`, `Math.Sqrt`, `math.sqrt`, `np.sqrt`, `SQRT` |
 | type suffixes | `sqrtf`, `fabsl`, `powi`, `f64::sqrt` |
 | CUDA forms | `__fsqrt_rn`, `__expf`, `hsqrt`, `h2exp` |
-| method position | `x.sqrt()`, `a.abs_diff(b)`, `x.truncatingRemainder(dividingBy: y)` |
+| method position | `x.sqrt()`, `a.abs_diff(b)`, `x.truncatingRemainder(dividingBy: y)`, and chains from a one-letter value: `A.T.conj()`, `A.T.T` |
 | modifiers | `rsqrt`, `asinh`/`arcsinh`, `expm1`, `cbrt`, `norm3d`, `j0f` |
 
 Everything else is drawn generically. A name the vocabulary does not know,
