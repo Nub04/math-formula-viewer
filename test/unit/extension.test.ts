@@ -453,6 +453,31 @@ test('an assigned name that cannot be drawn leaves the line undrawn, not drawn a
   assert.equal(await hoverLatex(['double ynl = anl * bnl;'], 0, 14), '\\mathit{ynl} = \\mathit{anl} \\cdot \\mathit{bnl}');
 });
 
+/** {@link hoverLatex} in a given language. */
+async function hoverIn(languageId: string, lines: string[], line: number, character: number): Promise<string | undefined> {
+  const editor = makeEditor(lines);
+  editor.document.languageId = languageId;
+  const hover = await hoverProvider.provideHover(editor.document, new Position(line, character), { isCancellationRequested: false });
+  const m = /base64,([A-Za-z0-9+/=]+)/.exec(hover?.contents.value ?? '');
+  return m ? Buffer.from(m[1], 'base64').toString() : undefined;
+}
+
+test('the hover reads the names of the whole line, and the call under the cursor does too', async () => {
+  setSettings({});
+  // A name another statement assigns is a variable, never the constant.
+  assert.equal(await hoverIn('python', ['pi = 2; c = pi * r'], 0, 9), 'c = \\mathit{pi} \\cdot r');
+  // The call fallback, on a line that draws nothing else: still the variable.
+  assert.equal(await hoverIn('python', ['pi = 2; foo(sqrt(pi))'], 0, 13), '\\sqrt{\\mathit{pi}}');
+  // A width n beside a variable n = 5 on the line is not drawn, nor its call.
+  assert.equal(await hoverIn('zig', ['const n = 5; const w = a +% b;'], 0, 26), undefined);
+  assert.equal(await hoverIn('zig', ['const n = 5; foo(@sqrt(a +% b));'], 0, 18), undefined);
+  // A Swift literal quotient whose type is not on the line, under the cursor's call too.
+  assert.equal(await hoverIn('swift', ['let r = Double(7 / 2)'], 0, 10), undefined);
+  assert.equal(await hoverIn('swift', ['print(Double(7 / 2))'], 0, 8), undefined);
+  // A notation passed a selector, under the cursor's call.
+  assert.equal(await hoverIn('csharp', ['Console.WriteLine(xs.Max(f));'], 0, 22), undefined);
+});
+
 test('a line inside a triple-quoted Python string is not drawn, with or without previewInComments', async () => {
   const lines = ['def f(a, b):', '    s = """', '    yq = aq ** bq', '    """', '    zq = aq * bq'];
   const token = { isCancellationRequested: false };

@@ -520,7 +520,7 @@ function latexAt(
   const code = engine().codeOf(lineText, dialect);
   const line = code ? latexFor(code, dialect, limits) : undefined;
   if (line) return line;
-  if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits);
+  if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits, code);
   return undefined;
 }
 

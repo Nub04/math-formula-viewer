@@ -505,17 +505,34 @@ export function codeOf(line: string, dialect: Dialect): string | undefined {
 }
 
 /** Every formula in a piece of code that holds no comment, in order. */
+/** The plain names the statements of a line assign to. */
+function assignedNames(statements: Statement[], dialect: Dialect, limits: Limits): string[] {
+  const out: string[] = [];
+  for (const s of statements) {
+    for (const target of s.targets ?? []) {
+      const name = targetName(target, dialect, limits);
+      if (name) out.push(name);
+    }
+  }
+  return out;
+}
+
+/** The names a reader sees assigned in the code beside a formula, as `[key, tex]`. */
+function namesShown(names: string[], dialect: Dialect, seed?: ReadonlySet<string>): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const name of names) {
+    if (!isDrawableName(name)) continue;
+    const key = `v:${foldCase(name, dialect)}`;
+    out.push([key, seed?.has(key) ? literalIdent(name) : latexIdent(name)]);
+  }
+  return out;
+}
+
 export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
   const statements = lineStatements(code, dialect, limits);
   // A name any statement on the line assigns is a variable in all of them
   // (`pi = 2; c = pi * r`), whichever comes first.
-  const assigned: string[] = [];
-  for (const s of statements) {
-    for (const target of s.targets ?? []) {
-      const name = targetName(target, dialect, limits);
-      if (name) assigned.push(name);
-    }
-  }
+  const assigned = assignedNames(statements, dialect, limits);
   const lineVariables = assigned.length ? new Set(assigned.map((n) => foldCase(n, dialect))) : undefined;
   const drawAll = (seed?: ReadonlySet<string>): Array<Drawing | undefined> => statements.map((s) => statementDrawing(s, dialect, limits, seed, lineVariables));
   // What the line shows: every drawn source, each wrapping width as its own
@@ -528,12 +545,7 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
         for (const [key, tex] of d.drawn) out.push([key === 'k:n' ? `k:n#${i}` : key, tex]);
         return;
       }
-      for (const target of statements[i].targets ?? []) {
-        const name = targetName(target, dialect, limits);
-        if (!name || !isDrawableName(name)) continue;
-        const key = `v:${foldCase(name, dialect)}`;
-        out.push([key, seed?.has(key) ? literalIdent(name) : latexIdent(name)]);
-      }
+      out.push(...namesShown(assignedNames([statements[i]], dialect, limits), dialect, seed));
     });
     return out;
   };
@@ -558,13 +570,20 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
 
 /**
  * The formula for one expression on its own (the call under a cursor), or
- * `undefined`. Never throws.
+ * `undefined`. Never throws. `code`, the line it stands on, is read as
+ * {@link formulasInCode} reads it: a name any statement there assigns is a
+ * variable, and the names it assigns are shown beside the formula.
  */
-export function expressionLatex(text: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
+export function expressionLatex(text: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, code?: string): string | undefined {
   try {
-    const tree = Parser.parse(text, dialect, limits);
-    if (!isMathematical(tree, dialect, { kind: 'expr' })) return undefined;
-    return apart(dialect, (d) => wrapDisplay(emitNode(tree, d).tex));
+    const assigned = code ? assignedNames(lineStatements(code, dialect, limits), dialect, limits) : [];
+    const d: Dialect = assigned.length ? { ...dialect, variables: new Set([...(dialect.variables ?? []), ...assigned.map((n) => foldCase(n, dialect))]) } : dialect;
+    const tree = Parser.parse(text, d, limits);
+    if (!isMathematical(tree, d, { kind: 'expr' })) return undefined;
+    if (contextUnknown(tree, d)) return undefined;
+    const drawing = apartDrawing(d, (dd) => wrapDisplay(emitNode(tree, dd).tex));
+    if (!drawing || clashes([...drawing.drawn, ...namesShown(assigned, d, drawing.literal)], d)) return undefined;
+    return drawing.tex;
   } catch {
     return undefined;
   }
