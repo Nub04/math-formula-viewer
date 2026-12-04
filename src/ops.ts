@@ -105,8 +105,14 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   wadd: op('\\left(#<1> + #<2>\\right) \\bmod 2^{n}', P.MOD),
   wsub: op('\\left(#<1> - #<2>\\right) \\bmod 2^{n}', P.MOD),
   wmul: op('\\left(#(1) \\cdot #(2)\\right) \\bmod 2^{n}', P.MOD),
-  /** Floored or Euclidean modulo: the mathematical `mod`. */
+  /** Floored modulo: the mathematical `mod`. */
   mod: op('#{1} \\bmod #{2}', P.MOD),
+  /**
+   * Euclidean modulo (Dart `%`): the remainder in [0, |b|). The same as
+   * `mod` for a positive divisor, and drawn only for one written as a
+   * positive number: Dart `7 % -3` is 1 where Python's is -2.
+   */
+  emod: op('#{1} \\bmod #{2}', P.MOD),
   /** Remainder truncated toward zero, which `\bmod` would misstate for a negative dividend. */
   rem: op('\\operatorname{rem}\\left(#1,\\;#2\\right)', P.ATOM),
   /**

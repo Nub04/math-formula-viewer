@@ -113,8 +113,15 @@ const N: Record<string, Notation> = {
   floordiv: { at: { 2: fn('\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor') } },
   ceildiv: { at: { 2: fn('\\left\\lceil \\frac{#1}{#2} \\right\\rceil') } },
   truncdiv: { at: { 2: fn('\\operatorname{trunc}\\left(\\frac{#1}{#2}\\right)') } },
-  /** Floored (or Euclidean) modulo. */
+  /** Floored modulo, the mathematical `mod`. */
   mod: { at: { 2: fn('#(1)\\bmod #(2)', 19) } },
+  /**
+   * Euclidean remainder and quotient (Rust `rem_euclid`, `div_euclid`): the
+   * same as the floored ones for a positive divisor, and drawn only for one
+   * written as a positive number; `7.div_euclid(-2)` is -3, not ⌊-3.5⌋.
+   */
+  remeuclid: { at: { 2: { ...fn('#(1)\\bmod #(2)', 19), positiveArg: 2 } } },
+  diveuclid: { at: { 2: { ...fn('\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor'), positiveArg: 2 } } },
   /** Remainder truncated toward zero: C `fmod`, Lua `math.fmod`, Swift `truncatingRemainder`. */
   rem: { at: { 2: opn('rem', 2) } },
 
@@ -300,7 +307,6 @@ Object.assign(ALIASES, {
   getexponent: 'logb',
   floormod: 'mod',
   modulo: 'mod',
-  remeuclid: 'mod',
   fmod: 'rem',
   truncatingremainder: 'rem',
   fmin: 'min',
@@ -350,8 +356,7 @@ Object.assign(ALIASES, {
   arctan2: 'atan2',
   divfloor: 'floordiv',
   divtrunc: 'truncdiv',
-  divexact: 'div',
-  diveuclid: 'floordiv'
+  divexact: 'div'
 });
 
 /**

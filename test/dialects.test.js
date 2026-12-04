@@ -372,7 +372,7 @@ eq('c a % b + c', render('c', 'a % b + c'), '\\operatorname{rem}\\left(a,\\;b\\r
 eq('c a + b % c', render('c', 'a + b % c'), 'a + \\operatorname{rem}\\left(b,\\;c\\right)');
 eq('c fmod(a, b) * c', render('c', 'fmod(a, b) * c'), '\\operatorname{rem}\\left(a,\\;b\\right) \\cdot c');
 eq('python (i % n) * s', render('python', '(i % n) * s'), '\\left(i \\bmod n\\right) \\cdot s');
-eq('rust rem_euclid times s', render('rust', 'x.rem_euclid(n) * s'), '\\left(x\\bmod n\\right) \\cdot s');
+eq('rust rem_euclid times s', render('rust', 'x.rem_euclid(3) * s'), '\\left(x\\bmod 3\\right) \\cdot s');
 eq('hpppl A MOD B * C', render('hpppl', 'A MOD B * C'), '\\left(A \\bmod B\\right) \\cdot C');
 // A comparison or a bare assignment needs no group.
 eq('c a % b == 0', render('c', 'a % b == 0'), '\\operatorname{rem}\\left(a,\\;b\\right) = 0');
@@ -1272,6 +1272,17 @@ silent('lean USize product wraps', 'lean4', 'theorem b6 (a b : USize) : a * b = 
 silent('lean ZMod product wraps', 'lean4', 'theorem b3 (a : ZMod 5) : a * 2 = a + a := by sorry');
 line('lean a Fin comparison has no arithmetic', 'lean4', 'theorem b7 (a b : Fin 5) : a < b := by sorry', R`a < b`);
 line('lean natural addition is drawn', 'lean4', 'theorem b4 (a : ℕ) : a + 1 > a := by sorry', R`a + 1 > a`);
+
+console.log('euclidean remainder');
+// Euclidean remainder and quotient agree with mod and the floor only for a positive divisor.
+silent('dart Euclidean % by a negative number', 'dart', 'var r = 7 % -3;');
+silent('dart Euclidean % by a name', 'dart', 'final res = a % b;');
+line('dart Euclidean % by a positive number', 'dart', 'var r = a % 3;', R`r = a \bmod 3`);
+silent('rust div_euclid by a negative number', 'rust', 'let q = 7_i32.div_euclid(-2);');
+silent('rust div_euclid by a name', 'rust', 'let r = a.div_euclid(b);');
+silent('rust rem_euclid by a name', 'rust', 'let r = a.rem_euclid(m);');
+line('rust div_euclid by a positive number', 'rust', 'let q = a.div_euclid(2);', R`q = \left\lfloor \frac{a}{2} \right\rfloor`);
+line('rust rem_euclid by two pi', 'rust', 'let r = theta.rem_euclid(2.0 * PI);', R`r = \theta\bmod \left(2.0 \cdot \pi\right)`);
 
 console.log('');
 if (failures.length) {

@@ -780,8 +780,12 @@ lines; they are left undrawn.
 Every operator carries its meaning in the language's entry. `^` is XOR
 (`\oplus`) in the C family, Python, Rust, Java, C#, JavaScript and Go, and a
 power in HP PPL, Julia, MATLAB, R and Lua. `%` truncates in C, Java, JavaScript
-and Go and is drawn `\operatorname{rem}(a, b)`; it floors in Python, Lua and
-Dart and is drawn `a \bmod b`. In C, C++, CUDA, Go, Swift, GLSL and Metal
+and Go and is drawn `\operatorname{rem}(a, b)`; it floors in Python and Lua
+and is drawn `a \bmod b`. Dart's `%` and Rust's `rem_euclid` and `div_euclid`
+are Euclidean, which agrees with `\bmod` and the floor only for a positive
+divisor (Dart `7 % -3` is 1, Python's is -2), so they are drawn only when
+the divisor is written as a positive number or π (`a % 3`,
+`theta.rem_euclid(2.0 * PI)`). In C, C++, CUDA, Go, Swift, GLSL and Metal
 `%` takes integers only, so a division that is its operand is an integer
 division: `a / b % c` is `\operatorname{rem}(\operatorname{trunc}(a/b), c)`,
 and a floating-point literal there is not drawn. GLSL, HLSL and WGSL do not say

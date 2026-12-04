@@ -626,7 +626,7 @@ function passesString(args: Node[], named: NamedArg[] | undefined): boolean {
  * f(x) over xs, not the max of xs and a function).
  * `offset` is 1 when the receiver is argument one.
  */
-function notationArgs(spec: FuncSpec, args: Node[], offset: number): void {
+function notationArgs(spec: FuncSpec, args: Node[], offset: number, dialect: Dialect): void {
   args.forEach((a, i) => {
     if (a.t === 'str' && spec.textArg !== i + 1 + offset) throw syntaxError('string');
     if (a.t === 'lambda') throw syntaxError('lambda passed to a notation');
@@ -635,7 +635,28 @@ function notationArgs(spec: FuncSpec, args: Node[], offset: number): void {
     // `norm(mu, sigma)` is SciPy's normal distribution, `cv2.norm(a, b)`
     // the distance between a and b.
     if (spec.textArg === i + 1 + offset && !isLabel(a)) throw syntaxError('a label that is not written as one');
+    if (spec.positiveArg === i + 1 + offset && !isPositive(a, dialect)) throw syntaxError('a divisor not written as a positive number');
   });
+}
+
+/**
+ * True for a value written as positive: a number other than zero (`3`,
+ * `2.5`, `4_u32`), π, and sums, products and quotients of them (`2.0 * PI`).
+ */
+function isPositive(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isPositive(node.inner, dialect);
+  if (node.t === 'binary') {
+    const sem = dialect.infix[node.op]?.sem;
+    return (sem === 'add' || sem === 'mul' || sem === 'div' || sem === 'coef') && isPositive(node.l, dialect) && isPositive(node.r, dialect);
+  }
+  if (node.t === 'name') return constantLatex(node.v, dialect) === '\\pi';
+  if (node.t !== 'num') return false;
+  // The digits before any exponent or type suffix; one of them not zero.
+  for (const ch of node.v) {
+    if (ch >= '1' && ch <= '9') return true;
+    if (ch !== '0' && ch !== '.' && ch !== '_') return false;
+  }
+  return false;
 }
 
 /** A string, a number, or an infinity: what a norm's kind is written as. */
@@ -706,14 +727,14 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     if (!surelyValue) {
       const free = resolveName(name, vargs.length, 'free', dialect);
       if (free) {
-        notationArgs(free.spec, vargs, 0);
+        notationArgs(free.spec, vargs, 0, dialect);
         return emitCall(free, vargs.map((a) => emitNode(a, dialect)), dialect);
       }
     }
     if (valueReceiver) {
       const method = resolveName(last, vargs.length + 1, 'method', dialect);
       if (method) {
-        notationArgs(method.spec, vargs, 1);
+        notationArgs(method.spec, vargs, 1, dialect);
         return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))], dialect);
       }
     }
@@ -795,7 +816,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   if (vargs) {
     const method = resolveName(node.name, vargs.length + 1, 'method', dialect);
     if (method) {
-      notationArgs(method.spec, vargs, 1);
+      notationArgs(method.spec, vargs, 1, dialect);
       return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))], dialect);
     }
   }
@@ -1157,6 +1178,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // `x as i32`: a cast to an integer type truncates; any other cast is transparent.
       if (spec?.sem === 'cast' && isIntegerType(node.r, dialect)) return emitCast('int', emitNode(node.l, dialect));
       if (spec?.sem === 'sim') return emitSampling(node.l, node.r, spec, dialect);
+      if (spec?.sem === 'emod') {
+        if (!isPositive(node.r, dialect)) throw syntaxError('a Euclidean remainder by a divisor not written as a positive number');
+        spec = { ...spec, sem: 'mod' };
+      }
       const left = emitNode(node.l, dialect);
       const right = emitNode(node.r, dialect);
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };

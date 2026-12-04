@@ -579,7 +579,7 @@ const dart: SyntaxSpec = {
     '/': [30, 'div'],
     '~/': [30, 'truncdiv'],
     // Dart's `%` is Euclidean: never negative.
-    '%': [30, 'mod']
+    '%': [30, 'emod']
   },
   prefix: { '-': [70, 'neg'], '!': [70, 'not'], '~': [70, 'bnot'], ...INC_DEC },
   postfix: { '!': [90, 'assert'] },

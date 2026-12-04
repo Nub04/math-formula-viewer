@@ -250,6 +250,12 @@ export interface FuncSpec {
    * in any other position of a notation is not drawn.
    */
   textArg?: number;
+  /**
+   * The argument at this position (counted from 1) must be written as a
+   * positive number, or the call is not drawn: Rust's `rem_euclid` and
+   * `div_euclid` agree with `\bmod` and the floor only for a positive divisor.
+   */
+  positiveArg?: number;
 }
 
 /**
