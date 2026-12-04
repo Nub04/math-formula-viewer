@@ -366,6 +366,15 @@ eq('python a**2 % b', render('python', 'a**2 % b'), 'a^{2} \\bmod b');
 eq('javascript a ** 2 % b', render('javascript', 'a ** 2 % b'), '\\operatorname{rem}\\left(a^{2},\\;b\\right)');
 eq('c a % pow(b, 2)', render('c', 'a % pow(b, 2)'), '\\operatorname{rem}\\left(a,\\;b^{2}\\right)');
 eq('hpppl A MOD B^2', render('hpppl', 'A MOD B^2'), 'A \\bmod B^{2}');
+// Power binds before negation (HP 39g+ manual, 'Algebraic precedence order
+// of evaluation': ^ ranks above negation): -2^2 is -4.
+eq('hpppl -A^2 negates the power', render('hpppl', '-A^2'), '-\\left(A^{2}\\right)');
+eq('hpppl -2^2 negates the power', render('hpppl', '-2^2'), '-\\left(2^{2}\\right)');
+eq('hpppl 3*-X^2', render('hpppl', '3*-X^2'), '3 \\cdot -\\left(X^{2}\\right)');
+eq('hpppl 2^-3', render('hpppl', '2^-3'), '2^{-3}');
+eq('hpppl (-A)^2 keeps its group', render('hpppl', '(-A)^2'), '\\left(-A\\right)^{2}');
+eq('hpppl -A MOD B is unchanged', render('hpppl', '-A MOD B'), '\\left(-A\\right) \\bmod B');
+line('hpppl y := -A^2', 'hpppl', 'y := -A^2;', 'y = -\\left(A^{2}\\right)');
 eq('c a % (b / c)', render('c', 'a % (b / c)'), '\\operatorname{rem}\\left(a,\\;\\operatorname{trunc}\\left(\\frac{b}{c}\\right)\\right)');
 eq('go (a + b / c) % n', render('go', '(a + b / c) % n'), '\\operatorname{rem}\\left(a + \\operatorname{trunc}\\left(\\frac{b}{c}\\right),\\;n\\right)');
 // Where `%` also takes floating-point values, a division stays a fraction.

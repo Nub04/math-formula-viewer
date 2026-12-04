@@ -311,7 +311,10 @@ const hpppl: SyntaxSpec = {
     mod: [40, 'mod'],
     '^': [60, 'pow', 'R']
   },
-  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], NOT: [70, 'not'], not: [70, 'not'], '√': [70, 'sqrt'] },
+  // A sign binds looser than `^` on its right and tighter than `MOD`: `-2^2`
+  // is -4 (HP 39g+ manual, 'Algebraic precedence order of evaluation', which
+  // ranks the power function above negation).
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], NOT: [70, 'not'], not: [70, 'not'], '√': [70, 'sqrt'] },
   assign: [':='],
   storeRight: ['▶'],
   compound: [],
