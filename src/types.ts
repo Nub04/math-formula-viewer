@@ -466,6 +466,12 @@ export interface SyntaxSpec {
   /** Names that are the imaginary unit itself (Julia `im`). */
   imagNames?: string[];
   /**
+   * Names whose meaning differs between the implementations that share this
+   * table: Octave's `I` and `J` are the imaginary unit, MATLAB's are
+   * variables. A line that reads one it does not assign is not drawn.
+   */
+  unclearNames?: string[];
+  /**
    * A braced list as a call's only argument is an initializer list of its
    * arguments (C++ `std::max({a, b, c})`), not an object or a block.
    */

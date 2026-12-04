@@ -61,7 +61,7 @@ test('a cast or an expected type decides where the operation happens', () => {
   assert.equal(draw('theorem s6 (n : ℕ) (x : ℝ) : ↑n / 2 + x ≤ n + x := by'), '\\frac{n}{2} + x \\le n + x');
   assert.equal(draw('def S (n : ℕ) : ℝ := ∑ i ∈ Finset.range n, i / 2'), 'S\\left(n\\right) = \\sum_{i=0}^{n - 1} \\frac{i}{2}');
   assert.equal(draw('def T (n : ℕ) : ℕ := ∑ i ∈ Finset.range n, i / 2'), 'T\\left(n\\right) = \\sum_{i=0}^{n - 1} \\left\\lfloor \\frac{i}{2}\\right\\rfloor');
-  assert.equal(draw('theorem e (n : ℕ) : Real.exp (n / 2) ≤ Real.exp n := by'), 'e^{\\frac{n}{2}} \\le e^{n}');
+  assert.equal(draw('theorem e (n : ℕ) : Real.exp (n / 2) ≤ Real.exp n := by'), '\\mathrm{e}^{\\frac{n}{2}} \\le \\mathrm{e}^{n}');
   assert.equal(draw('theorem z (a b : ℕ) : (a - b : ℤ) = a - b := by'), 'a - b = a - b');
 });
 

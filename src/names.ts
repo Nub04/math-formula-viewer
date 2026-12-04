@@ -476,7 +476,7 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
     return Object.prototype.hasOwnProperty.call(dialect.conventions ?? {}, name) && dialect.conventions![name] === 'constant' ? atom(name.toUpperCase()) : undefined;
   }
   if (name === 'π') return '\\pi';
-  if (name === 'ℯ') return 'e';
+  if (name === 'ℯ') return '\\mathrm{e}';
   if (name === '∞') return '\\infty';
   // Swift's implicit member `.pi` is qualified by the type it is read as.
   const { path, last } = splitPath(name.startsWith('.') ? name.slice(1) : name, dialect);

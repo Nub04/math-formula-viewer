@@ -400,10 +400,17 @@ export function literalIdent(name: string): string {
 }
 
 /** The imaginary unit: `i`, or `\sqrt{-1}` where a variable named i is also drawn. */
+/**
+ * The imaginary unit and Euler's number, upright as constants are in ISO
+ * 80000-2, so that a variable named i or e (italic) never looks like them.
+ */
+const IMAGINARY_UNIT = '\\mathrm{i}';
+const EULER = '\\mathrm{e}';
+
 function imaginaryUnit(dialect: Dialect): Emitted {
   if (dialect.literal?.has('k:i')) return { tex: '\\sqrt{-1}', prec: 100 };
-  noteDrawn(dialect, 'k:i', 'i');
-  return { tex: 'i', prec: 100 };
+  noteDrawn(dialect, 'k:i', IMAGINARY_UNIT);
+  return { tex: IMAGINARY_UNIT, prec: 100 };
 }
 
 /** A plain identifier (a label, a parameter), recorded and spelled out when it must be. */
@@ -425,6 +432,7 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   if (!isDrawableName(name)) throw syntaxError('undrawable name');
   const variable = asVariable || dialect.variables?.has(foldCase(name, dialect)) === true;
   if (!variable && dialect.imagNames?.includes(name)) return imaginaryUnit(dialect);
+  if (!variable && dialect.unclearNames?.includes(name)) throw syntaxError('a name whose meaning depends on the implementation');
   const constant = variable ? undefined : constantLatex(name, dialect);
   // A library's spelling is the constant itself, recorded by its value, so
   // `np.pi` and `math.pi` are one thing; a bare `pi` may be a variable.
@@ -432,7 +440,7 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   if (constant && dialect.literal?.has(key)) {
     // The constant e beside a variable of the same look is `\exp(1)`; any
     // other bare spelling that may be a variable is spelled out as written.
-    if (constant === 'e') return { tex: '\\exp\\left(1\\right)', prec: 100, euler: true };
+    if (constant === EULER) return { tex: '\\exp\\left(1\\right)', prec: 100, euler: true };
     if (key.startsWith('v:')) {
       const tex = literalIdent(name);
       noteDrawn(dialect, key, tex);
@@ -522,23 +530,24 @@ function dropTypeArgs(args: Node[], dialect: Dialect): Node[] {
 function templateConstants(latex: string, dialect: Dialect): string {
   let out = latex;
   if (out.includes('2^{n}')) noteDrawn(dialect, 'k:n', 'n');
-  if (out.includes('{i ') || out.includes(' i\\,')) {
-    if (dialect.literal?.has('k:i')) out = out.split('{i ').join('{\\sqrt{-1}\\, ').split(' i\\,').join(' \\sqrt{-1}\\,');
-    else noteDrawn(dialect, 'k:i', 'i');
+  if (out.includes(`{${IMAGINARY_UNIT} `) || out.includes(` ${IMAGINARY_UNIT}\\,`)) {
+    if (dialect.literal?.has('k:i')) out = out.split(`{${IMAGINARY_UNIT} `).join('{\\sqrt{-1}\\, ').split(` ${IMAGINARY_UNIT}\\,`).join(' \\sqrt{-1}\\,');
+    else noteDrawn(dialect, 'k:i', IMAGINARY_UNIT);
   }
-  const at = out.indexOf('e^{');
+  const at = out.indexOf(`${EULER}^{`);
   if (at >= 0 && (at === 0 || out[at - 1] === ',')) {
     if (!dialect.literal?.has('k:e')) {
-      noteDrawn(dialect, 'k:e', 'e');
+      noteDrawn(dialect, 'k:e', EULER);
       return out;
     }
+    const open = at + EULER.length + 1;
     let depth = 0;
-    let end = at + 2;
+    let end = open;
     for (; end < out.length; end++) {
       if (out[end] === '{') depth++;
       else if (out[end] === '}' && --depth === 0) break;
     }
-    out = `${out.slice(0, at)}\\exp\\left(${out.slice(at + 3, end)}\\right)${out.slice(end + 1)}`;
+    out = `${out.slice(0, at)}\\exp\\left(${out.slice(open + 1, end)}\\right)${out.slice(end + 1)}`;
   }
   return out;
 }
@@ -1173,7 +1182,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (tex === 'i' || tex.endsWith('\\,i')) {
         const unit = imaginaryUnit(dialect).tex;
         if (tex === 'i') return { tex: unit, prec: 100 };
-        if (unit !== 'i') return { tex: `${tex.slice(0, -3)}${unit}`, prec: 99 };
+        return { tex: `${tex.slice(0, -1)}${unit}`, prec: 99 };
       }
       return { tex, prec: tex.includes('\\times') || tex.includes('\\,') ? 99 : 100 };
     }

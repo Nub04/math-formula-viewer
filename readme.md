@@ -839,7 +839,13 @@ and `x[0]` would, or `alpha` beside `α`, or a variable `pi` beside
 (`\mathit{x0} - \mathit{x\_0}`) and the statement is drawn again. The
 constant e beside a variable named e is drawn `\exp(1)` (an exponential
 `\exp(x)`), and the imaginary unit beside a variable named i is drawn
-`\sqrt{-1}`. If spelling out still leaves two alike, nothing is drawn. The
+`\sqrt{-1}`. Euler's number and the imaginary unit are always drawn
+upright, `\mathrm{e}` and `\mathrm{i}`, so a variable named e or i (italic)
+never looks like them on its own line either. Sage's `I` is the imaginary
+unit and its `euler_gamma` and `golden_ratio` are γ and φ. Octave reads a
+bare `I` or `J` as the imaginary unit where MATLAB reads a variable, and
+the two share one table, so a line that reads one it does not assign is not
+drawn. If spelling out still leaves two alike, nothing is drawn. The
 statements of one line are drawn side by side, so the same holds across
 them: `const n = a * 2; const w: u8 = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that

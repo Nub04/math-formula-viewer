@@ -527,18 +527,18 @@ eq('javascript unsigned shift', render('javascript', 'x >>> 3'), 'x \\mathbin{>\
 // C's `I` is the imaginary unit only where `complex.h` is certain: a
 // declaration of type `double complex` uses that header's macro. Elsewhere
 // `I` may be a current.
-line('c complex.h I', 'c', 'double complex ce = cexp(I * theta);', '\\mathit{ce} = e^{i \\cdot \\theta}');
-line('c complex impedance', 'c', 'double complex z = r + I * w * l;', 'z = r + i \\cdot w \\cdot l');
+line('c complex.h I', 'c', 'double complex ce = cexp(I * theta);', '\\mathit{ce} = \\mathrm{e}^{\\mathrm{i} \\cdot \\theta}');
+line('c complex impedance', 'c', 'double complex z = r + I * w * l;', 'z = r + \\mathrm{i} \\cdot w \\cdot l');
 line('c I without complex is a name', 'c', 'double v = I * R;', 'v = I \\cdot R');
-line('c float complex I', 'c', 'float complex z = I * w;', 'z = i \\cdot w');
-line('c complex double I', 'c', 'complex double z = I * w;', 'z = i \\cdot w');
-line('c long double complex I', 'c', 'long double complex z = I * w;', 'z = i \\cdot w');
+line('c float complex I', 'c', 'float complex z = I * w;', 'z = \\mathrm{i} \\cdot w');
+line('c complex double I', 'c', 'complex double z = I * w;', 'z = \\mathrm{i} \\cdot w');
+line('c long double complex I', 'c', 'long double complex z = I * w;', 'z = \\mathrm{i} \\cdot w');
 // C++ and CUDA have no `I` macro: in `std::complex<double>`, `complex<double>`
 // or a bare `complex` (deduced) declaration, `I` is a user's name, a current.
 line('cpp std::complex I is a name', 'cpp', 'std::complex<double> V = I * Z;', 'V = I \\cdot Z');
 line('cpp complex<double> I is a name', 'cpp', 'complex<double> V = I * Z;', 'V = I \\cdot Z');
 line('cpp std::complex impedance I is a name', 'cpp', 'std::complex<double> Z = R + I * w * L;', 'Z = R + I \\cdot w \\cdot L');
-line('cpp std::complex exp of I is a name', 'cpp', 'std::complex<double> z = std::exp(I * theta);', 'z = e^{I \\cdot \\theta}');
+line('cpp std::complex exp of I is a name', 'cpp', 'std::complex<double> z = std::exp(I * theta);', 'z = \\mathrm{e}^{I \\cdot \\theta}');
 line('cuda-cpp thrust::complex I is a name', 'cuda-cpp', 'thrust::complex<float> v = I * z;', 'v = I \\cdot z');
 line('cpp deduced complex I is a name', 'cpp', 'complex V = I * Z;', 'V = I \\cdot Z');
 
@@ -773,7 +773,7 @@ console.log('a lambda passed to a call');
 line('javascript arrow function over an array', 'javascript', 'const p = exps.map((e) => e / sum);', 'p = \\operatorname{exps.map}\\left(e \\mapsto \\frac{e}{\\mathit{sum}}\\right)');
 line('typescript map then reduce', 'typescript', 'const y = x.map((xi, i) => xi * w[i]).reduce((a, b) => a + b, 0) + bias;', 'y = \\operatorname{reduce}\\left(\\operatorname{map}\\left(x,\\;\\left(\\xi,\\;i\\right) \\mapsto \\xi \\cdot w_{i}\\right),\\;\\left(a,\\;b\\right) \\mapsto a + b,\\;0\\right) + \\mathit{bias}');
 line('javascript a parameter e beside the exponential', 'javascript', 'const r = xs.map((e) => Math.exp(e));', 'r = \\operatorname{xs.map}\\left(e \\mapsto \\exp\\left(e\\right)\\right)');
-line('scala sum of a map', 'scala', 'val sm = xs.map(x => math.exp(x - m)).sum', '\\mathit{sm} = \\textstyle\\sum \\operatorname{xs.map}\\left(x \\mapsto e^{x - m}\\right)');
+line('scala sum of a map', 'scala', 'val sm = xs.map(x => math.exp(x - m)).sum', '\\mathit{sm} = \\textstyle\\sum \\operatorname{xs.map}\\left(x \\mapsto \\mathrm{e}^{x - m}\\right)');
 line('rust closure through an iterator', 'rust', 'let s: f64 = xs.iter().map(|x| x * x).sum();', 's = \\textstyle\\sum \\operatorname{map}\\left(\\mathit{xs},\\;x \\mapsto x \\cdot x\\right)');
 line('rust turbofish on a sum', 'rust', 'let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0);', '\\mathit{var} = \\frac{\\textstyle\\sum \\operatorname{map}\\left(\\mathit{xs},\\;x \\mapsto \\left(x - \\mathit{mean}\\right)^{2}\\right)}{n - 1.0}');
 // A lambda that is not a formula, or a form not read, is not drawn.
@@ -921,7 +921,7 @@ line('cuda a variable e beside an exponential', 'cuda-cpp', 'float e = __expf(-x
 // A variable e or i beside the constant: the constant is spelled out.
 line('python a variable e beside the constant', 'python', 'res = e - math.e', '\\mathit{res} = e - \\exp\\left(1\\right)');
 line('python e raised by the constant', 'python', 'e = math.e ** x', 'e = \\exp\\left(x\\right)');
-line('python a variable i beside the imaginary unit', 'python', 'res = i - 2j', '\\mathit{res} = i - 2\\sqrt{-1}');
+line('python a variable i beside the imaginary unit', 'python', 'res = i - 2j', '\\mathit{res} = i - 2\\,\\sqrt{-1}');
 line('cpp e assigned the constant e', 'cpp', 'auto e = std::numbers::e;', 'e = \\exp\\left(1\\right)');
 line('scala a conversion is not a name', 'scala', 'val res = a.toDouble / b', '\\mathit{res} = \\frac{a}{b}');
 line('swift a variable pi beside the implicit member', 'swift', 'let res = pi - .pi', '\\mathit{res} = \\mathit{pi} - \\pi');
@@ -930,7 +930,7 @@ line('julia a variable e beside the constant', 'julia', 'res = e - ℯ', '\\math
 line('python Infinity is a name', 'python', 'res = x / Infinity', '\\mathit{res} = \\frac{x}{\\mathit{Infinity}}');
 line('c INFINITY is the math.h macro', 'c', 'double res = x / INFINITY;', '\\mathit{res} = \\frac{x}{\\infty}');
 line('python a lower-case infinity is a name', 'python', 'res = x / infinity', '\\mathit{res} = \\frac{x}{\\mathit{infinity}}');
-line('julia a variable e beside cis', 'julia', 'z = e * cis(t)', 'z = e \\cdot \\exp\\left(i t\\right)');
+line('julia a variable e beside cis', 'julia', 'z = e * cis(t)', 'z = e \\cdot \\exp\\left(\\mathrm{i} t\\right)');
 line('python a variable i beside complex', 'python', 'z = i + complex(a, b)', 'z = i + \\left(a + \\sqrt{-1}\\,b\\right)');
 // The statements of one line are drawn side by side, so the rule holds
 // across them too.
@@ -991,7 +991,7 @@ silent('stan a truncated sample', 'stan', 'y ~ normal(0, 1) T[0, ];');
 silent('stan a sample of nothing named', 'stan', 'y ~ (a + b);');
 line('stan target increment with a conditional density', 'stan', 'target += normal_lpdf(y | mu, sigma);', '\\mathit{target} \\mathrel{+}= \\operatorname{normal\\_lpdf}\\left(y \\mid \\mu,\\;\\sigma\\right)');
 line('stan bounds are part of the type', 'stan', 'real<lower=0> s = sqrt(v);', 's = \\sqrt{v}');
-line('stan bounds and a size', 'stan', 'vector<lower=0>[N] lambda = exp(eta);', '\\lambda = e^{\\eta}');
+line('stan bounds and a size', 'stan', 'vector<lower=0>[N] lambda = exp(eta);', '\\lambda = \\mathrm{e}^{\\eta}');
 silent('stan a bounded declaration', 'stan', 'real<lower=0> sigma;');
 silent('stan unbalanced bounds', 'stan', 'real<lower=0 s = sqrt(v);');
 line('stan power is right associative', 'stan', 'z = 2^3^2;', 'z = 2^{3^{2}}');
@@ -1004,7 +1004,7 @@ line('stan left division', 'stan', 'w = A \\ b;', 'w = A^{-1} b');
 line('stan inv is a reciprocal', 'stan', 'v = inv(x) + inverse(M);', 'v = \\frac{1}{x} + M^{-1}');
 line('stan constants are calls of nothing', 'stan', 'c = pi() * square(r);', 'c = \\pi \\cdot r^{2}');
 silent('stan ln 2 is not log2 of nothing drawn as a call', 'stan', 'r = log2();');
-line('stan imaginary literal', 'stan', 'z = 3 + 2i;', 'z = 3 + 2\\,i');
+line('stan imaginary literal', 'stan', 'z = 3 + 2i;', 'z = 3 + 2\\,\\mathrm{i}');
 
 console.log('modelica');
 const R = String.raw;
@@ -1050,7 +1050,7 @@ line('sage a sign below the power', 'sage', 'q = -x^2', R`q = -\left(x^{2}\right
 line('sage log takes the base second', 'sage', 'l = log(x, 2) + ln(x)', R`l = \log_{2}\left(x\right) + \ln\left(x\right)`);
 line('sage a callable expression', 'sage', 'f(x) = x^2 + 1', R`f\left(x\right) = x^{2} + 1`);
 line('sage a callable of two variables', 'sage', 'g(x, y) = sin(x)*cos(y)', R`g\left(x,\;y\right) = \sin\left(x\right) \cdot \cos\left(y\right)`);
-line('sage oo is infinity', 'sage', 'i = integral(exp(-x^2), x, 0, oo)', R`i = \operatorname{integral}\left(e^{-\left(x^{2}\right)},\;x,\;0,\;\infty\right)`);
+line('sage oo is infinity', 'sage', 'i = integral(exp(-x^2), x, 0, oo)', R`i = \operatorname{integral}\left(\mathrm{e}^{-\left(x^{2}\right)},\;x,\;0,\;\infty\right)`);
 line('sage a symbolic sum is generic', 'sage', 's = sum(1/k^2, k, 1, n)', R`s = \operatorname{sum}\left(\frac{1}{k^{2}},\;k,\;1,\;n\right)`);
 silent('sage var is not mathematics', 'sage', "x = var('x')");
 silent('sage generator syntax', 'sage', 'R.<x> = PolynomialRing(QQ)');
@@ -1072,9 +1072,9 @@ line('wolfram two numbers side by side', 'wolfram', 'y = 2 3', R`y = 2 \cdot 3`)
 line('wolfram a number against a name', 'wolfram', 'y = 2x + 3y', R`y \leftarrow 2 x + 3 y`);
 line('wolfram a space before a minus subtracts', 'wolfram', 'y = x -y', R`y \leftarrow x - y`);
 line('wolfram groups side by side', 'wolfram', 'y = (a + b) (c + d)', R`y = \left(a + b\right) \cdot \left(c + d\right)`);
-line('wolfram calls side by side', 'wolfram', 'y = Exp[x] Log[x]', R`y = e^{x} \ln\left(x\right)`);
-line('wolfram the imaginary unit and pi', 'wolfram', 'h = Exp[I Pi] + 1', R`h = e^{i \pi} + 1`);
-line('wolfram E is the constant', 'wolfram', 'z = E^x', R`z = e^{x}`);
+line('wolfram calls side by side', 'wolfram', 'y = Exp[x] Log[x]', R`y = \mathrm{e}^{x} \ln\left(x\right)`);
+line('wolfram the imaginary unit and pi', 'wolfram', 'h = Exp[I Pi] + 1', R`h = \mathrm{e}^{\mathrm{i} \pi} + 1`);
+line('wolfram E is the constant', 'wolfram', 'z = E^x', R`z = \mathrm{e}^{x}`);
 line('wolfram declared constants', 'wolfram', 'y = Infinity + EulerGamma', R`y = \infty + \gamma`);
 line('wolfram lower-case pi is a name', 'wolfram', 'y = pi + e', R`y = \mathit{pi} + e`);
 line('wolfram a lower-case sin is a user function', 'wolfram', 'y = sin[x] + Sin[x]', R`y = \operatorname{sin}\left(x\right) + \sin\left(x\right)`);
@@ -1194,7 +1194,7 @@ line('python a 2-norm', 'python', 'y = np.linalg.norm(x, 2)', 'y = \\left\\|x\\r
 line('julia an infinity norm', 'julia', 'y = norm(v, Inf)', 'y = \\left\\|v\\right\\|_{\\infty}');
 // cmath.polar returns the pair (|z|, arg z).
 silent('python cmath.polar', 'python', 'y = cmath.polar(z)');
-line('cpp std::polar builds r e^{i theta}', 'cpp', 'auto z = std::polar(r, theta);', 'z = r\\,e^{i \\theta}');
+line('cpp std::polar builds r e^{i theta}', 'cpp', 'auto z = std::polar(r, theta);', 'z = r\\,\\mathrm{e}^{\\mathrm{i} \\theta}');
 
 console.log('gamma by arity');
 // Stan's gamma takes a shape and a rate; a two-argument gamma elsewhere is
@@ -1337,6 +1337,17 @@ line('python np.linalg.norm over an axis', 'python', 'y = np.linalg.norm(A, axis
 line('python a.norm over a dimension', 'python', 'y = a.norm(dim=1)', R`y = \operatorname{norm}\left(a,\;\mathit{dim}=1\right)`);
 line('fortran sum over a dimension', 'FortranFreeForm', 'y = sum(x, dim=1)', R`y = \operatorname{sum}\left(x,\;\mathit{dim}=1\right)`);
 line('python np.sum of everything', 'python', 'y = np.sum(x)', R`y = \textstyle\sum x`);
+
+console.log('upright constants and the imaginary unit');
+// The imaginary unit and e are upright; Sage's I is the unit; Octave's I is unclear.
+line('python a variable e is italic, the constant upright', 'python', 'y = math.e * x', R`y = \mathrm{e} \cdot x`);
+line('python a variable e alone', 'python', 'y = e * x', R`y = e \cdot x`);
+line('python an imaginary literal is upright', 'python', 'y = 2 + 3j', R`y = 2 + 3\,\mathrm{i}`);
+line('sage I is the imaginary unit', 'sage', 'y = I*x', R`y = \mathrm{i} \cdot x`);
+line('sage euler_gamma is gamma', 'sage', 'y = euler_gamma + x', R`y = \gamma + x`);
+line('sage golden_ratio is phi', 'sage', 'y = golden_ratio * x', R`y = \varphi \cdot x`);
+silent('octave I may be the imaginary unit', 'octave', 'y = I * x;');
+line('matlab an assigned I is a variable', 'matlab', 'I = eye(3) * 2;', R`I = \operatorname{eye}\left(3\right) \cdot 2`);
 
 console.log('');
 if (failures.length) {

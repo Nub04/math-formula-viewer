@@ -83,10 +83,10 @@ const N: Record<string, Notation> = {
   hypot: { at: rootSumSquares },
   pow: { at: { 2: fn('#(1)^{#2}', 60), 3: fn('#(1)^{#2} \\bmod #(3)', 19) } },
   square: { at: { 1: fn('#(1)^{2}', 60) } },
-  exp: { at: { 1: fn('e^{#1}', 60) } },
+  exp: { at: { 1: fn('\\mathrm{e}^{#1}', 60) } },
   exp2: { at: { 1: fn('2^{#1}', 60) } },
   exp10: { at: { 1: fn('10^{#1}', 60) } },
-  expm1: { at: { 1: fn('e^{#1}-1', 20) } },
+  expm1: { at: { 1: fn('\\mathrm{e}^{#1}-1', 20) } },
   recip: { at: { 1: fn('\\frac{1}{#1}') } },
 
   // Logarithms. `log/2` reads (value, base); a language whose library
@@ -222,9 +222,9 @@ const N: Record<string, Notation> = {
   imag: { at: { 1: op1('\\operatorname{Im}') } },
   arg: { at: { 1: op1('\\arg') } },
   conj: { at: { 1: fn('\\overline{#1}') } },
-  polar: { at: { 2: fn('#(1)\\,e^{i #(2)}', 30) } },
-  cis: { at: { 1: fn('e^{i #(1)}', 60) } },
-  complex: { at: { 2: fn('#1 + i\\,#(2)', 20) } },
+  polar: { at: { 2: fn('#(1)\\,\\mathrm{e}^{\\mathrm{i} #(2)}', 30) } },
+  cis: { at: { 1: fn('\\mathrm{e}^{\\mathrm{i} #(1)}', 60) } },
+  complex: { at: { 2: fn('#1 + \\mathrm{i}\\,#(2)', 20) } },
 
   // Angles.
   radians: { at: { 1: fn('#(1)\\cdot\\frac{\\pi}{180}', 30) } },
@@ -457,17 +457,18 @@ export function distribution(squashed: string, arity: number): FuncSpec | undefi
 export const CONSTANT_ATOMS: Readonly<Record<string, string>> = {
   PI: '\\pi',
   TAU: '\\tau',
-  E: 'e',
+  E: '\\mathrm{e}',
   SQRT2: '\\sqrt{2}',
   SQRT3: '\\sqrt{3}',
   SQRTPI: '\\sqrt{\\pi}',
   LN2: '\\ln 2',
   LN10: '\\ln 10',
-  LOG2E: '\\log_{2} e',
-  LOG10E: '\\log_{10} e',
+  LOG2E: '\\log_{2} \\mathrm{e}',
+  LOG10E: '\\log_{10} \\mathrm{e}',
   EGAMMA: '\\gamma',
   EULERGAMMA: '\\gamma',
   PHI: '\\varphi',
+  GOLDENRATIO: '\\varphi',
   INF: '\\infty',
   INFINITY: '\\infty',
   OO: '\\infty',
@@ -477,7 +478,7 @@ export const CONSTANT_ATOMS: Readonly<Record<string, string>> = {
   NEGATIVEINFINITY: '-\\infty',
   NAN: '\\mathrm{NaN}',
   EPSILON: '\\varepsilon',
-  IMAGINARYONE: 'i',
+  IMAGINARYONE: '\\mathrm{i}',
   DEG2RAD: '\\frac{\\pi}{180}',
   RAD2DEG: '\\frac{180}{\\pi}'
 };

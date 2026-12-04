@@ -778,6 +778,8 @@ const matlab: SyntaxSpec = {
   member: ['.'],
   numSuffix: [],
   imagSuffix: ['i', 'j', 'I', 'J'],
+  // Octave reads a bare I or J as the imaginary unit; MATLAB as a variable.
+  unclearNames: ['I', 'J'],
   indexParens: true,
   quotePostfix: true,
   conditionWords: ['if', 'elseif', 'while', 'until'],
@@ -1201,8 +1203,10 @@ const sage: SyntaxSpec = {
   infix: { ...python.infix, '^': [60, 'pow', 'R'], '^^': [18, 'xor'] },
   compound: [...python.compound, '^^='],
   callTargets: true,
-  // `oo` is Sage's infinity.
-  conventions: { ...python.conventions, oo: 'constant' }
+  // `I` is Sage's imaginary unit.
+  imagNames: ['I'],
+  // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
+  conventions: { ...python.conventions, oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };
 
 /**
