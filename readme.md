@@ -133,7 +133,9 @@ the squared magnitude). A few syntax flags also drive a reading:
   `+%`, Rust `wrapping_add`) is drawn `(a + b) \bmod 2^{n}` only where the
   line shows an unsigned type: a declaration (`let y: u32 = ...`) or the
   namespace (`u32::wrapping_add(a, b)`). On a signed type the result wraps
-  to a negative value, which the residue does not show, so nothing is drawn.
+  to a negative value, which the residue does not show, so nothing is drawn. A
+  value written negative and cast to an unsigned type (`-1i32 as u32`)
+  wraps too and is not drawn.
 - A conversion to a float of a quotient whose operands the line does not show
   to be floats is not drawn where integer division truncates: Go's
   `float64(n / 2)`, Swift's `Double(n / 2)`, Kotlin's `(n / 2).toDouble()`,

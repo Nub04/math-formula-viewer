@@ -1454,6 +1454,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // to `Double / 2`, which no reading draws.
       if (spec?.sem === 'cast' && node.r.t !== 'name') throw syntaxError('a cast to an expression');
       // `x as i32`: a cast to an integer type truncates; any other cast is transparent.
+      // A negative value cast to an unsigned type wraps: `-1i32 as u32` is 2^32 - 1.
+      if (spec?.sem === 'cast' && node.r.t === 'name' && (dialect.unsignedTypes ?? []).includes(node.r.v) && isWrittenNegative(node.l, dialect)) {
+        throw syntaxError('a negative value cast to an unsigned type');
+      }
       if (spec?.sem === 'cast' && isIntegerType(node.r, dialect)) return emitCast('int', emitNode(node.l, dialect));
       // `(a / b) as f64` divides first, perhaps as integers.
       if (spec?.sem === 'cast' && node.r.t === 'name' && castOf(node.r.v, dialect) === 'float') castOfQuotient('float', node.l, dialect);

@@ -1546,6 +1546,12 @@ line('rust 2u64.pow(10) fits', 'rust', 'let y = 2u64.pow(10);', R`y = 2^{10}`);
 silent('fortran 2**31 overflows a default integer', 'FortranFreeForm', 'y = 2**31');
 line('fortran 2**30 fits', 'FortranFreeForm', 'y = 2**30', R`y = 2^{30}`);
 
+console.log('a negative value cast to unsigned');
+// A negative value cast to an unsigned type wraps: not drawn.
+silent('rust -1i32 as u32', 'rust', 'let y = -1i32 as u32;');
+silent('rust (-5i64) as u64', 'rust', 'let y = (-5i64) as u64;');
+line('rust a floor as usize still truncates', 'rust', 'let i = (x / step).floor() as usize;', R`i = \operatorname{trunc}\left(\left\lfloor \frac{x}{\mathit{step}} \right\rfloor\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
