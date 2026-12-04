@@ -96,8 +96,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   integers (literals, conversions to an integer type, and counts: Go's
   `len(xs)`, C's `strlen(s)`, Rust's `xs.len()`) truncates:
   `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`. A member named like a
-  count (`v.size()`, `arr.length`, `xs.count`, `dt.count()`) over an
-  integer is not drawn: it may be a field or a method of any type.
+  count (`v.size()`, `arr.length`, `xs.count`, `dt.count()`) in a
+  division is not drawn unless the other side is a real literal: it may
+  be a field or a method of any type, and `xs.sum / xs.size` on integers
+  truncates.
 - `unstatedQuotient` (GLSL, HLSL, WGSL). Integer division exists but its
   rounding is not stated, so `/` between two values the line shows to be
   integers is not drawn: `float r = 7 / 2;` is neither 3.5 nor a known 3.
@@ -691,28 +693,30 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,684 source lines, which is
+Correctness is measured on a labelled corpus of 1,726 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
 are regression lines for the traps below, 125 are Lean 4 lines, some of
 them several lines long, labelled from Lean's semantics, and 143 are Stan,
 Modelica, SageMath and Wolfram lines and calls on a callee that is not a
-plain name, 93 are the repros of the release review and 148 those of its
+plain name, 93 are the repros of the release review, 148 those of its
 second round, whose labels for drawn lines were written from the output
-after it was checked line by line; the last four groups are not yet
+after it was checked line by line, and 42 those of its third round,
+labelled before the output was read; the last five groups are not yet
 reviewed by a second reader. A
 record of several lines in a language other than Lean is read the way the
 editor reads that file: the comments, strings and annotations the earlier
 lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle. A drawn line passes only when its LaTeX equals the label or a
-reviewer has recorded that exact LaTeX as saying the same thing (654 equal
-the label, 601 are recorded); any other drawn line fails the check:
+reviewer has recorded that exact LaTeX as saying the same thing (663 equal
+the label, 632 are recorded); any other drawn line fails the check, and so
+does a recorded LaTeX that is no longer produced:
 
 | | |
 |---|---|
-| Drawn | 1,255 |
-| Correctly silent | 338 |
+| Drawn | 1,295 |
+| Correctly silent | 340 |
 | Missed (silent where a formula was meant) | 91 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
