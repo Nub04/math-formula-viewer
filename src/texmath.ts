@@ -609,11 +609,22 @@ function readDefinition(s: string, word: string, at: number, defs: Defs, global:
   } else {
     i = skipTokenSpaces(s, i);
     if (s.charCodeAt(i) === 123) {
+      // An environment: `\begin{name}`, and the command `\name` LaTeX
+      // defines with it (`\pmatrix{...}` is a command in MathJax too).
       const close = groupEnd(s, i, 200);
-      if (close > 0) defs.set(`\\${s.slice(i + 1, close).trim()}`, null, g);
+      if (close > 0) {
+        const env = s.slice(i + 1, close).trim();
+        defs.set(envKey(env), null, g);
+        defs.set(`\\${env}`, null, g);
+      }
     }
   }
   return -1;
+}
+
+/** The table key for environment `env`: never a control sequence, so it cannot clash with one. */
+function envKey(env: string): string {
+  return `\\begin{${env}}`;
 }
 
 /**
@@ -835,6 +846,12 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
     }
     if (letter) {
       const word = name.slice(1);
+      if (word === 'begin') {
+        // An environment the document defined renders nothing.
+        const at = skipSpaces(out, end, true);
+        const close = out.charCodeAt(at) === 123 ? groupEnd(out, at, 200) : -1;
+        if (close > 0 && table.get(envKey(out.slice(at + 1, close).trim())) === null) return undefined;
+      }
       if (word === 'label') {
         const at = skipSpaces(out, end, true);
         if (out.charCodeAt(at) !== 123) return undefined;

@@ -172,6 +172,16 @@ test('spaces after \\def, \\let and a control-word name are skipped, as TeX does
   assert.deepEqual(all('latex', '\\def\\x#1 {#1}\n$\\x a$ $w$'), ['w']);
 });
 
+test('an environment the document defines renders nothing, nor its command form', () => {
+  for (const def of ['\\renewenvironment{pmatrix}{\\begin{bmatrix}}{\\end{bmatrix}}', '\\RenewDocumentEnvironment{pmatrix}{}{x}{y}']) {
+    assert.deepEqual(all('latex', def + '\n\n$\\begin{pmatrix}a\\end{pmatrix}$ $\\pmatrix{a}$ $w$'), ['w'], def);
+    assert.deepEqual(all('markdown', '$' + def + '$ $\\begin {pmatrix}a\\end{pmatrix}$ $w$'), ['w'], def);
+  }
+  assert.deepEqual(all('latex', '\\renewenvironment{equation}{x}{y}\n\\begin{equation} a \\end{equation} $w$'), ['w']);
+  // Local to a group, like any definition.
+  assert.deepEqual(all('latex', '{\\renewenvironment{pmatrix}{x}{y}}\n$\\begin{pmatrix}a\\end{pmatrix}$'), ['\\begin{pmatrix}a\\end{pmatrix}']);
+});
+
 test('definers outside the modelled few are known by their shape, and their name renders nothing', () => {
   for (const def of [
     '\\RenewDocumentCommand{\\vec}{m}{\\mathbf{#1}}',
