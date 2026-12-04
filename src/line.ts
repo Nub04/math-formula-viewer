@@ -17,7 +17,7 @@ import { canonical } from './vocab';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
 import { termEngine } from './termload';
-import { isSourceError, tokenize } from './lexer';
+import { isSourceError, rethrowFault, tokenize } from './lexer';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type Node, type Token } from './types';
 
 /** Split `text` at commas outside brackets. */
@@ -52,7 +52,8 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
   let node: Node;
   try {
     node = Parser.parse(target, dialect, limits);
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined;
   }
   while (node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref') node = node.arg;
@@ -92,7 +93,8 @@ function hasComputedIndex(target: string, dialect: Dialect, limits: Limits): boo
   try {
     const node = Parser.parse(target, dialect, limits);
     return node.t === 'index' && node.args.some((a) => a.t === 'binary' && isMathematical(a, dialect, { kind: 'assign' }));
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return false;
   }
 }
@@ -304,14 +306,16 @@ function integerDivision(node: Node, dialect: Dialect): Node | undefined {
 function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple: boolean): Node[] | undefined {
   try {
     return [Parser.parse(text, dialect, limits)];
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     if (!allowTuple) return undefined;
   }
   const parts = splitCommas(text);
   if (parts.length < 2) return undefined;
   try {
     return parts.map((p) => Parser.parse(p, dialect, limits));
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined;
   }
 }
@@ -356,7 +360,8 @@ function dialectForStatement(statement: Statement, dialect: Dialect, limits: Lim
 function integersAlone(text: string, dialect: Dialect, limits: Limits): boolean {
   try {
     return isIntegerValue(Parser.parse(text, dialect, limits), { ...dialect, intQuotient: true });
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return false;
   }
 }
@@ -366,7 +371,8 @@ function targetName(target: string, dialect: Dialect, limits: Limits): string | 
   let node: Node;
   try {
     node = Parser.parse(target, dialect, limits);
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined;
   }
   while (node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref') node = node.arg;
@@ -459,7 +465,8 @@ export function statementLatex(statement: Statement, dialect: Dialect, limits: L
 function statementDrawing(statement: Statement, dialect: Dialect, limits: Limits, seed?: ReadonlySet<string>, lineVariables?: ReadonlySet<string>): Drawing | undefined {
   try {
     return apartDrawing(dialectForStatement(statement, dialect, limits, lineVariables), (d) => render(statement, d, limits), seed);
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined;
   }
 }
@@ -632,7 +639,8 @@ function namesShown(names: string[], dialect: Dialect, seed?: ReadonlySet<string
 function tokensOf(code: string, dialect: Dialect, limits: Limits): Token[] | undefined {
   try {
     return tokenize(code, limits, '', dialect).filter((t) => t.kind !== 'eof');
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined;
   }
 }
@@ -783,7 +791,8 @@ export function expressionLatex(text: string, dialect: Dialect, limits: Limits =
     const drawing = apartDrawing(d, (dd) => wrapDisplay(emitNode(tree, dd).tex));
     if (!drawing || clashes([...drawing.drawn, ...namesShown(assigned, d, drawing.literal)], d)) return undefined;
     return drawing.tex;
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined;
   }
 }

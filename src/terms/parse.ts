@@ -13,6 +13,12 @@
 
 import type { Limits, NumClass, TermGrammar } from '../types';
 
+/**
+ * Why a statement is not drawn: text the reader does not read, or reads
+ * and refuses. Anything else thrown while drawing is a fault.
+ */
+export class TermError extends Error {}
+
 /** Precedence of an application argument and of the atoms (Lean's `max`). */
 export const MAX = 1024;
 /** Lean's `arg`: the least precedence an application argument may have. */
@@ -56,7 +62,7 @@ const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.c
 /** Check a grammar's meanings against the closed sets above, and index it. Throws when one is unknown. */
 export function compileGrammar(g: TermGrammar): Grammar {
   const bad = (what: string): never => {
-    throw new Error(`term grammar: ${what}`);
+    throw new TermError(`term grammar: ${what}`);
   };
   for (const [k, v] of Object.entries(g.infix ?? bad('infix'))) {
     if (!Array.isArray(v) || v.length !== 3 || typeof v[0] !== 'number' || !INFIX_MEANINGS.has(v[1]) || !['L', 'R', 'N'].includes(v[2])) bad(`infix ${k}`);
@@ -129,12 +135,12 @@ export interface Tok {
 }
 
 export function lex(src: string, g: Grammar, limits: Limits): Tok[] {
-  if (src.length > limits.maxChars) throw new Error('too long');
+  if (src.length > limits.maxChars) throw new TermError('too long');
   const out: Tok[] = [];
   let i = 0;
   let sp = true;
   while (i < src.length) {
-    if (out.length >= limits.maxTokens) throw new Error('too many tokens');
+    if (out.length >= limits.maxTokens) throw new TermError('too many tokens');
     const c = src.charCodeAt(i);
     if (c === 32 || c === 9) {
       sp = true;
@@ -149,7 +155,7 @@ export function lex(src: string, g: Grammar, limits: Limits): Tok[] {
         while (j < src.length && isDigit(src.charCodeAt(j))) j++;
       }
       // `2x`, `1e5`, `0x1F`, `3.` and `1.2.3` are not read.
-      if (j < src.length && (isIdentChar(src.charCodeAt(j)) || (src[j] === '.' && src[j + 1] !== '.'))) throw new Error('number form');
+      if (j < src.length && (isIdentChar(src.charCodeAt(j)) || (src[j] === '.' && src[j + 1] !== '.'))) throw new TermError('number form');
       out.push({ k: 'num', v: src.slice(i, j), sp });
       sp = false;
       i = j;
@@ -166,7 +172,7 @@ export function lex(src: string, g: Grammar, limits: Limits): Tok[] {
         break;
       }
       // A projection `p.1` or a field of a number.
-      if (src[j] === '.' && isDigit(src.charCodeAt(j + 1))) throw new Error('projection');
+      if (src[j] === '.' && isDigit(src.charCodeAt(j + 1))) throw new TermError('projection');
       const v = src.slice(i, j);
       out.push({ k: g.binders.has(v) ? 'op' : 'name', v, sp });
       sp = false;
@@ -174,7 +180,7 @@ export function lex(src: string, g: Grammar, limits: Limits): Tok[] {
       continue;
     }
     const s = g.spellings.find((w) => src.startsWith(w, i));
-    if (!s) throw new Error(`character ${src[i]}`);
+    if (!s) throw new TermError(`character ${src[i]}`);
     out.push({ k: 'op', v: s, sp });
     sp = false;
     i += s.length;
@@ -231,7 +237,7 @@ class Parser {
 
   whole(): Term {
     const t = this.expr(0);
-    if (this.peek().k !== 'end') throw new Error(`unexpected ${this.peek().v}`);
+    if (this.peek().k !== 'end') throw new TermError(`unexpected ${this.peek().v}`);
     return t;
   }
 
@@ -251,26 +257,26 @@ class Parser {
   }
 
   private expect(v: string): void {
-    if (!this.isOp(v)) throw new Error(`expected ${v}`);
+    if (!this.isOp(v)) throw new TermError(`expected ${v}`);
     this.next();
   }
 
   private node<T extends Term>(t: T): T {
-    if (++this.nodes > this.limits.maxNodes) throw new Error('too many nodes');
+    if (++this.nodes > this.limits.maxNodes) throw new TermError('too many nodes');
     return t;
   }
 
   private ident(): string {
     const t = this.next();
-    if (t.k !== 'name' || this.g.reserved.has(t.v)) throw new Error('expected a name');
+    if (t.k !== 'name' || this.g.reserved.has(t.v)) throw new TermError('expected a name');
     return t.v;
   }
 
   /** Parse a term of precedence at least `min`. */
   private expr(min: number): Term {
-    if (++this.depth > this.limits.maxDepth * 2) throw new Error('too deep');
+    if (++this.depth > this.limits.maxDepth * 2) throw new TermError('too deep');
     let [left, lp] = this.nud();
-    if (lp < min) throw new Error('precedence');
+    if (lp < min) throw new TermError('precedence');
     for (;;) {
       const t = this.peek();
       if (t.k === 'op' && own(this.g.raw.infix, t.v) && !(this.open.length && this.open[this.open.length - 1] === t.v)) {
@@ -295,7 +301,7 @@ class Parser {
       }
       if (this.startsArg() && min <= LEAD && lp >= MAX) {
         // Juxtaposition: only a name is applied here.
-        if (left.t !== 'name') throw new Error('applied non-name');
+        if (left.t !== 'name') throw new TermError('applied non-name');
         const args: Term[] = [];
         while (this.startsArg()) args.push(this.expr(ARG));
         left = this.node({ t: 'app', f: left.v, args });
@@ -328,10 +334,10 @@ class Parser {
     const t = this.next();
     if (t.k === 'num') return [this.node({ t: 'num', v: t.v }), MAX];
     if (t.k === 'name') {
-      if (this.g.reserved.has(t.v) || this.g.declarations.has(t.v)) throw new Error(`reserved ${t.v}`);
+      if (this.g.reserved.has(t.v) || this.g.declarations.has(t.v)) throw new TermError(`reserved ${t.v}`);
       return [this.node({ t: 'name', v: t.v }), MAX];
     }
-    if (t.k !== 'op') throw new Error('unexpected end');
+    if (t.k !== 'op') throw new TermError('unexpected end');
     if (t.v === '(') return [this.paren(), MAX];
     if (own(this.g.raw.prefix, t.v)) {
       const [p, op, operand] = this.g.raw.prefix[t.v];
@@ -344,7 +350,7 @@ class Parser {
     if (binder === 'sum' || binder === 'prod') return [this.big(binder), MAX];
     if (binder === 'int') return [this.integral(), MAX];
     if (binder === 'fun') return [this.fun(), LEAD];
-    throw new Error(`unexpected ${t.v}`);
+    throw new TermError(`unexpected ${t.v}`);
   }
 
   /** `(e)` or `(e : T)`. A tuple, a section or a typed hole throws. */
@@ -366,10 +372,10 @@ class Parser {
   /** `|a|`, `‖a‖`, `⌊a⌋`, `⌈a⌉`. A tight delimiter touches its contents on both sides. */
   private delim(opener: string): Term {
     const [closer, op, tight] = this.g.raw.delims[opener];
-    if (tight && this.peek().sp) throw new Error('loose delimiter');
+    if (tight && this.peek().sp) throw new TermError('loose delimiter');
     this.open.push(closer);
     const a = this.expr(0);
-    if (!this.isOp(closer) || (tight && this.peek().sp)) throw new Error(`expected ${closer}`);
+    if (!this.isOp(closer) || (tight && this.peek().sp)) throw new TermError(`expected ${closer}`);
     this.next();
     this.open.pop();
     return this.node({ t: 'delim', op, a });
@@ -406,7 +412,7 @@ class Parser {
       } else {
         const rel = this.binderRel();
         if (rel) {
-          if (names.length !== 1) throw new Error('binder predicate over several names');
+          if (names.length !== 1) throw new TermError('binder predicate over several names');
           this.next();
           vars.push({ v: names[0], rel: { op: rel, rhs: this.expr(51) } });
         } else {
@@ -477,7 +483,7 @@ class Parser {
         x.ty = this.ident();
       }
     }
-    if (!this.isOp('=>') && !this.isOp('↦')) throw new Error('expected =>');
+    if (!this.isOp('=>') && !this.isOp('↦')) throw new TermError('expected =>');
     this.next();
     const body = this.expr(0);
     return this.node({ t: 'fun', x, body });

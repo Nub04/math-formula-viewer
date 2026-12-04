@@ -321,10 +321,38 @@ function getOutputChannel(): vscode.OutputChannel {
  * @param context enough detail to identify the expression that failed
  */
 function logFailure(stage: string, context: string, err: unknown): void {
-  const detail = err instanceof Error ? err.message : String(err);
   const channel = getOutputChannel();
-  channel.appendLine(`[${new Date().toISOString()}] ${stage} failed: ${detail}`);
+  channel.appendLine(`[${new Date().toISOString()}] ${stage} failed: ${failureDetail(err)}`);
   channel.appendLine(`  ${context}`);
+}
+
+/**
+ * What a failure says. MathJax's TeX errors are plain objects with a
+ * `message`, which `String()` would print as `[object Object]`.
+ */
+function failureDetail(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const message = (err as { message: unknown }).message;
+    if (typeof message === 'string') return excerpt(message);
+  }
+  return excerpt(String(err));
+}
+
+/** Faults already reported by {@link logFaultOnce}, by stage and message. */
+const reportedFaults = new Set<string>();
+const MAX_REPORTED_FAULTS = 64;
+
+/**
+ * Report an unexpected fault in reading a line once: the same fault on the
+ * next hover or scroll is not written again.
+ */
+function logFaultOnce(stage: string, context: string, err: unknown): void {
+  const key = `${stage}\0${failureDetail(err)}`;
+  if (reportedFaults.has(key)) return;
+  if (reportedFaults.size >= MAX_REPORTED_FAULTS) return;
+  reportedFaults.add(key);
+  logFailure(stage, context, err);
 }
 
 /**
@@ -462,7 +490,14 @@ function computeLatex(
   // A table that could not be loaded is remembered by the engine; nothing
   // is cached here for it.
   if (!dialect) return null;
-  const latex = latexAt(document, position, dialect, config) ?? '';
+  let latex = '';
+  try {
+    latex = latexAt(document, position, dialect, config) ?? '';
+  } catch (err) {
+    // A refused term grammar, or a fault in the engine: reported once, and
+    // the hover stays empty.
+    logFaultOnce('read', `${languageOf(document)} line ${position.line + 1}`, err);
+  }
   hoverCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
 }
@@ -933,7 +968,12 @@ function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonl
   } else {
     const dialect = engine().dialectFor(languageOf(document), logDialectFailure);
     if (!dialect) return undefined;
-    found = scanVisibleFormulas(editor, dialect, config);
+    try {
+      found = scanVisibleFormulas(editor, dialect, config);
+    } catch (err) {
+      logFaultOnce('read', `${languageOf(document)} on screen`, err);
+      found = [];
+    }
   }
   let weight = key.length;
   for (const item of found) weight += item.latex.length + 16;

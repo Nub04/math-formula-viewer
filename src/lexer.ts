@@ -27,6 +27,11 @@ export class SourceError extends Error {}
 /** True for an error that says why a line is not drawn, not a fault. */
 export const isSourceError = (e: unknown): e is SourceError => e instanceof SourceError;
 
+/** Rethrow anything but a refusal: a fault is the caller's to report. */
+export function rethrowFault(e: unknown): void {
+  if (!(e instanceof SourceError)) throw e;
+}
+
 export function syntaxError(message: string): Error {
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = 0;

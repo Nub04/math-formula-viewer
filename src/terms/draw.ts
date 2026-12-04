@@ -13,7 +13,7 @@
 import type { Emitted, FuncSpec } from '../types';
 import type { Notation } from '../vocab';
 import type { Checker, Resolution } from './check';
-import { type BVar, type Grammar, MAX, type Term, typeOf } from './parse';
+import { type BVar, type Grammar, MAX, type Term, TermError, typeOf } from './parse';
 
 /** What the chunk takes from the engine instead of bundling it again. */
 export interface TermDeps {
@@ -24,6 +24,8 @@ export interface TermDeps {
   notation(squashed: string): Notation | undefined;
   templateAt(n: Notation, arity: number): FuncSpec | undefined;
   squash(name: string): string;
+  /** True for the engine's own refusal (a name or call it will not draw), not a fault. */
+  isSourceError(e: unknown): boolean;
 }
 
 /** A drawn term: its LaTeX and the precedence it binds at (the language's scale). */
@@ -91,7 +93,7 @@ export class Drawer {
     let key = '';
     for (const ch of tex) if (ch !== '{' && ch !== '}' && ch !== ' ') key += ch;
     const prev = this.seen.get(key);
-    if (prev !== undefined && prev !== source) throw new Error(`${prev} and ${source} look alike`);
+    if (prev !== undefined && prev !== source) throw new TermError(`${prev} and ${source} look alike`);
     this.seen.set(key, source);
     return tex;
   }
@@ -104,21 +106,21 @@ export class Drawer {
       base = base.slice(0, -1);
       primes += "'";
     }
-    if (!base || base.includes("'") || base.includes('!') || base.includes('?') || base.includes('.')) throw new Error(`name ${name}`);
-    if (typeOf(this.g, base) || this.g.reserved.has(base) || !this.deps.isDrawableName(base)) throw new Error(`name ${name}`);
+    if (!base || base.includes("'") || base.includes('!') || base.includes('?') || base.includes('.')) throw new TermError(`name ${name}`);
+    if (typeOf(this.g, base) || this.g.reserved.has(base) || !this.deps.isDrawableName(base)) throw new TermError(`name ${name}`);
     const tex = this.deps.latexIdent(base);
-    if (!tex || tex.includes('\\square')) throw new Error(`name ${name}`);
+    if (!tex || tex.includes('\\square')) throw new TermError(`name ${name}`);
     return this.claim(tex + primes, name);
   }
 
   /** A function name drawn by the generic rule. */
   private callee(name: string): string {
-    if (name.includes("'") || name.includes('!') || name.includes('?') || !this.deps.isDrawableName(name)) throw new Error(`function ${name}`);
+    if (name.includes("'") || name.includes('!') || name.includes('?') || !this.deps.isDrawableName(name)) throw new TermError(`function ${name}`);
     // Field notation (`h.le`, `s.sum`) is a value's member, not a namespace.
     const dot = name.indexOf('.');
-    if (dot >= 0 && !(name.charCodeAt(0) >= 65 && name.charCodeAt(0) <= 90)) throw new Error(`field ${name}`);
+    if (dot >= 0 && !(name.charCodeAt(0) >= 65 && name.charCodeAt(0) <= 90)) throw new TermError(`field ${name}`);
     const tex = this.deps.calleeTex(name);
-    if (!tex) throw new Error(`function ${name}`);
+    if (!tex) throw new TermError(`function ${name}`);
     return this.claim(tex, `${name}()`);
   }
 
@@ -163,7 +165,7 @@ export class Drawer {
         return this.integral(t);
       case 'fun': {
         // The variable alone: its type is left to the reader.
-        if (t.x.ty !== undefined && !typeOf(this.g, t.x.ty)) throw new Error(`type ${t.x.ty}`);
+        if (t.x.ty !== undefined && !typeOf(this.g, t.x.ty)) throw new TermError(`type ${t.x.ty}`);
         const x = this.ident(t.x.v);
         const body = this.draw(t.body).tex;
         return { tex: paren(`${x} \\mapsto ${body}`), p: MAX };
@@ -185,10 +187,10 @@ export class Drawer {
       const frac = `\\frac{${l.tex}}{${r.tex}}`;
       if (t.cls === 'F') return { tex: frac, p: MAX, whole: true };
       if (t.cls === 'N') return { tex: `\\left\\lfloor ${frac}\\right\\rfloor`, p: MAX, whole: true };
-      throw new Error('division not decided');
+      throw new TermError('division not decided');
     }
     if (t.op === 'mod') {
-      if (t.cls !== 'N') throw new Error('remainder not decided');
+      if (t.cls !== 'N') throw new TermError('remainder not decided');
       // `\bmod` sets loosely: anything but an atom or a power is grouped.
       const unit = (d: Drawn, tex: string): string => (d.p >= 80 || d.whole ? tex : paren(tex));
       return { tex: `${unit(l, ltex)} \\bmod ${unit(r, r.tex)}`, p: 70, open: r.open ? `${unit(l, ltex)} \\bmod ${paren(r.tex)}` : undefined };
@@ -197,10 +199,10 @@ export class Drawer {
     if (t.op === 'sub') {
       if (t.cls === 'N') symbol = '\\mathbin{\\dot{-}}';
       else if (t.cls === 'Z' || t.cls === 'F') symbol = '-';
-      else throw new Error('subtraction not decided');
+      else throw new TermError('subtraction not decided');
     } else {
       symbol = SYMBOL[t.op];
-      if (!symbol) throw new Error(`operator ${t.op}`);
+      if (!symbol) throw new TermError(`operator ${t.op}`);
     }
     const lneed = assoc === 'L' ? p : p + 1;
     const rneed = assoc === 'R' ? p : p + 1;
@@ -214,7 +216,7 @@ export class Drawer {
 
   private infixOf(op: string): [number, string, string] {
     for (const v of Object.values(this.g.raw.infix)) if (v[1] === op) return v;
-    throw new Error(`operator ${op}`);
+    throw new TermError(`operator ${op}`);
   }
 
   private pre(t: Extract<Term, { t: 'pre' }>): Drawn {
@@ -233,7 +235,7 @@ export class Drawer {
       case 'coe':
         return a;
       default:
-        throw new Error(`prefix ${t.op}`);
+        throw new TermError(`prefix ${t.op}`);
     }
   }
 
@@ -272,7 +274,7 @@ export class Drawer {
     const v = this.ident(x.v);
     if (x.ty !== undefined) {
       const ty = typeOf(this.g, x.ty);
-      if (!ty) throw new Error(`type ${x.ty}`);
+      if (!ty) throw new TermError(`type ${x.ty}`);
       return `${v} \\in ${SETS[ty[1]]}`;
     }
     if (x.rel) {

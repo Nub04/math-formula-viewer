@@ -18,7 +18,7 @@
  */
 
 import type { NumClass } from '../types';
-import { type BVar, type Grammar, type Term, typeOf } from './parse';
+import { type BVar, type Grammar, type Term, TermError, typeOf } from './parse';
 
 /** Where a term is elaborated: with an expected class, or without one. */
 export type Ctx =
@@ -160,14 +160,14 @@ export class Checker {
       }
     };
     walk(root);
-    if (wrapped.length > 0 && ops.some((op) => op.t === 'pre' || ARITH.has(op.op))) throw new Error(`arithmetic in a wrapping type (${wrapped[0]})`);
+    if (wrapped.length > 0 && ops.some((op) => op.t === 'pre' || ARITH.has(op.op))) throw new TermError(`arithmetic in a wrapping type (${wrapped[0]})`);
     const c = decide(leaves, ctx);
     for (const op of ops) {
       op.cls = c;
       if (op.t === 'bin') {
-        if (op.op === 'sub' && c === 'U') throw new Error('subtraction in an unknown type');
-        if (op.op === 'div' && (c === 'U' || c === 'Z')) throw new Error('division in an unknown or integer type');
-        if (op.op === 'mod' && c !== 'N') throw new Error('remainder outside ℕ');
+        if (op.op === 'sub' && c === 'U') throw new TermError('subtraction in an unknown type');
+        if (op.op === 'div' && (c === 'U' || c === 'Z')) throw new TermError('division in an unknown or integer type');
+        if (op.op === 'mod' && c !== 'N') throw new TermError('remainder outside ℕ');
       }
     }
     return c;
@@ -266,7 +266,7 @@ export class Checker {
   private boundClass(x: BVar): NumClass {
     if (x.ty !== undefined) {
       const ty = typeOf(this.g, x.ty);
-      if (!ty) throw new Error(`binder type ${x.ty}`);
+      if (!ty) throw new TermError(`binder type ${x.ty}`);
       return ty[0];
     }
     if (!x.rel) return 'U';
@@ -280,7 +280,7 @@ export class Checker {
           // An unqualified `range` is `Finset.range` only when given a natural
           // number; `Set.range f` is something else.
           const n = rhs.args[0];
-          if (!rhs.f.includes('.') && n.t !== 'num' && this.check(n, FREE) !== 'N') throw new Error('range of what');
+          if (!rhs.f.includes('.') && n.t !== 'num' && this.check(n, FREE) !== 'N') throw new TermError('range of what');
           return 'N';
         }
         if (r.meaning === 'Icc' || r.meaning === 'Ico') return this.joint(rhs.args);
@@ -339,7 +339,7 @@ function refuseTruncation(t: Term): void {
   // argument) was typed on its own.
   const walk = (n: Term): void => {
     if (n.t === 'bin' && ARITH.has(n.op)) {
-      if ((n.op === 'sub' || n.op === 'div' || n.op === 'mod') && n.cls !== 'F') throw new Error('truncation in a leaf body');
+      if ((n.op === 'sub' || n.op === 'div' || n.op === 'mod') && n.cls !== 'F') throw new TermError('truncation in a leaf body');
       walk(n.l);
       walk(n.r);
     } else if (n.t === 'bin' && n.op === 'pow') {

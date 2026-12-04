@@ -17,7 +17,7 @@
 import type { Dialect, Limits, NumClass } from '../types';
 import { Checker, NONE, wrapsType, type Ctx, type FnType, type VarInfo } from './check';
 import { Drawer, type TermDeps } from './draw';
-import { type Grammar, compileGrammar, isIdentChar, parseTerm, typeOf } from './parse';
+import { type Grammar, TermError, compileGrammar, isIdentChar, parseTerm, typeOf } from './parse';
 
 export type { TermDeps };
 
@@ -252,14 +252,14 @@ function groupsOf(text: string): Group[] {
       continue;
     }
     const k = OPENERS.indexOf(c);
-    if (k < 0 || c === '⟨') throw new Error('binders');
+    if (k < 0 || c === '⟨') throw new TermError('binders');
     let depth = 0;
     let j = i;
     for (; j < text.length; j++) {
       if (OPENERS.includes(text[j])) depth++;
       else if (CLOSERS.includes(text[j]) && --depth === 0) break;
     }
-    if (j >= text.length || text[j] !== CLOSERS[k]) throw new Error('binders');
+    if (j >= text.length || text[j] !== CLOSERS[k]) throw new TermError('binders');
     const inner = text.slice(i + 1, j);
     i = j + 1;
     if (c === '[') continue;
@@ -301,16 +301,21 @@ export interface TermEngine {
 }
 
 export function create(deps: TermDeps): TermEngine {
-  const grammars = new WeakMap<Dialect, Grammar>();
+  const grammars = new WeakMap<Dialect, Grammar | null>();
   const cache = new Map<string, string>();
 
-  const grammarOf = (dialect: Dialect): Grammar => {
-    let g = grammars.get(dialect);
-    if (!g) {
-      if (!dialect.terms) throw new Error('no term grammar');
-      g = compileGrammar(dialect.terms);
-      grammars.set(dialect, g);
-    }
+  /**
+   * The compiled grammar, or null for one that was refused. A grammar is
+   * compiled once: a refused one throws the first time, for the caller to
+   * report, and draws nothing after that.
+   */
+  const grammarOf = (dialect: Dialect): Grammar | null => {
+    const known = grammars.get(dialect);
+    if (known !== undefined) return known;
+    grammars.set(dialect, null);
+    if (!dialect.terms) throw new TermError('no term grammar');
+    const g = compileGrammar(dialect.terms);
+    grammars.set(dialect, g);
     return g;
   };
 
@@ -336,7 +341,9 @@ export function create(deps: TermDeps): TermEngine {
     let latex = '';
     try {
       latex = draw(b, g, limits);
-    } catch {
+    } catch (e) {
+      // A refusal is remembered; a fault goes to the caller, to be reported.
+      if (!(e instanceof TermError) && !deps.isSourceError(e)) throw e;
       latex = '';
     }
     if (cache.size >= CACHE_ENTRIES) cache.clear();
@@ -345,7 +352,7 @@ export function create(deps: TermDeps): TermEngine {
   };
 
   const draw = (b: Block, g: Grammar, limits: Limits): string => {
-    if (b.text.length > limits.maxChars || b.binders.length > limits.maxChars) throw new Error('too long');
+    if (b.text.length > limits.maxChars || b.binders.length > limits.maxChars) throw new TermError('too long');
     const env = new Map<string, VarInfo>();
     const params: string[] = [];
     for (const group of groupsOf(b.binders)) {
@@ -367,20 +374,21 @@ export function create(deps: TermDeps): TermEngine {
     let label = '';
     if (b.kind === 'def') {
       const name = b.name ?? '';
-      if (!name || name.includes('.') || name.includes("'") || !deps.isDrawableName(name)) throw new Error('def name');
+      if (!name || name.includes('.') || name.includes("'") || !deps.isDrawableName(name)) throw new TermError('def name');
       const nameTex = deps.calleeTex(name);
-      if (!nameTex) throw new Error('def name');
+      if (!nameTex) throw new TermError('def name');
       const args = params.map((p) => drawer.ident(p));
       label = args.length ? `${nameTex}\\left(${args.join(',\\;')}\\right) = ` : `${nameTex} = `;
     }
     const body = drawer.draw(term).tex;
-    if (!drawer.evidence) throw new Error('not mathematics');
+    if (!drawer.evidence) throw new TermError('not mathematics');
     return label + body;
   };
 
   return {
     formulasInLines(lines, dialect, limits) {
       const g = grammarOf(dialect);
+      if (!g) return [];
       const at = codeLines((n) => lines[n] ?? '', lines.length, 0, lines.length - 1);
       const out: string[] = [];
       for (let n = 0; n < lines.length; n++) {
@@ -394,6 +402,7 @@ export function create(deps: TermDeps): TermEngine {
     },
     formulaAt(getLine, lineCount, line, dialect, limits) {
       const g = grammarOf(dialect);
+      if (!g) return undefined;
       const at = codeLines(getLine, lineCount, line - SPAN, line + 2 * SPAN);
       const b = blockAt(at, line, g);
       if (!b || line > b.anchor) return undefined;
@@ -401,6 +410,7 @@ export function create(deps: TermDeps): TermEngine {
     },
     formulasIn(getLine, lineCount, from, to, dialect, limits, max) {
       const g = grammarOf(dialect);
+      if (!g) return [];
       const at = codeLines(getLine, lineCount, from - SPAN, to + SPAN);
       const out: Array<{ line: number; latex: string }> = [];
       for (let n = from; n <= to && out.length < max; n++) {

@@ -13,7 +13,7 @@
  * cardinal rule again, at the statement level.
  */
 
-import { tokenize } from './lexer';
+import { rethrowFault, tokenize } from './lexer';
 import type { Dialect, Limits, Token } from './types';
 
 /** One statement on a line. */
@@ -350,7 +350,8 @@ function readStatement(seg: string, dialect: Dialect, limits: Limits): Statement
   let toks: Token[];
   try {
     toks = tokenize(seg, limits, dialect.identExtra, dialect);
-  } catch {
+  } catch (e) {
+    rethrowFault(e);
     return undefined; // a string, a character the language does not have
   }
   // Drop the eof token.
