@@ -861,7 +861,8 @@ function stringsInGeneric(name: string, args: Node[], named: NamedArg[] | undefi
 function refusedCall(recvName: string, sep: string, last: string, arity: number, dialect: Dialect): void {
   const conventions = dialect.conventions;
   if (!conventions || !recvName) return;
-  for (const key of [`${recvName}${sep}${last}/${arity}`, `${sep}${last}/${arity}`]) {
+  // `.apply/*`: refused with any number of arguments.
+  for (const key of [`${recvName}${sep}${last}/${arity}`, `${sep}${last}/${arity}`, `${sep}${last}/*`]) {
     if (Object.prototype.hasOwnProperty.call(conventions, key) && conventions[key] === 'refuse') throw syntaxError('a function passed to a notation');
   }
 }

@@ -1682,6 +1682,12 @@ line('glsl length of a scaled vector', 'glsl', 'float y = length(2.0*v);', R`y =
 line('glsl a float product', 'glsl', 'float y = a*b;', R`y = a \cdot b`);
 line('cuda a float product', 'cuda', 'float y = a*b;', R`y = a \cdot b`);
 
+console.log('apply and call; one truncation');
+// A function's apply, call or bind is how it is invoked, not mathematics.
+silent('javascript Math.min.apply', 'javascript', 'const m = Math.min.apply(null, xs);');
+silent('javascript Math.max.call', 'javascript', 'const m = Math.max.call(null, a, b);');
+silent('typescript f.bind', 'typescript', 'const g = f.bind(null, a);');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

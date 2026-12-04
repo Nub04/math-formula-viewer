@@ -112,6 +112,8 @@ the squared magnitude). A few syntax flags also drive a reading:
   Kotlin and `var q int = n / 2` in Go are integer declarations, and so is
   `let r: Int = 7 / 2` in Swift. Python's `x: int = n / 2` still divides
   exactly.
+- JavaScript's `f.apply(...)`, `f.call(...)` and `f.bind(...)` invoke f and
+  are not drawn: their first argument is the receiver, not an operand.
 - The bitwise complement (`~a`, Go's `^a` and `a &^ b`) is not drawn:
   `\sim a` reads as "distributed as" and `\lnot a` as the logical negation.
 - A line whose later statement assigns a name an earlier one read

@@ -203,7 +203,9 @@ const javascript: SyntaxSpec = {
   directiveLeads: ['@'],
   // The global `Infinity` is the constant. d3's reducers take an accessor
   // second, and `d3.max(xs)` is no method of a value d3.
-  conventions: { Infinity: 'constant', 'd3.max/1': 'refuse', 'd3.max/2': 'refuse', 'd3.min/1': 'refuse', 'd3.min/2': 'refuse' }
+  // `f.apply(this, args)`, `f.call(this, a)` and `f.bind(...)` invoke f; the
+  // first argument is the receiver, not an operand.
+  conventions: { Infinity: 'constant', 'd3.max/1': 'refuse', 'd3.max/2': 'refuse', 'd3.min/1': 'refuse', 'd3.min/2': 'refuse', '.apply/*': 'refuse', '.call/*': 'refuse', '.bind/*': 'refuse' }
 };
 
 const rust: SyntaxSpec = {
