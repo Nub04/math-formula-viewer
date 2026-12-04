@@ -148,17 +148,17 @@ Node's; the extension host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 9.4 KB, 3.9 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 69.7 KB, 24.2 KB gzipped |
-| Language syntax (lazy) | 23 JSON files, 21.4 KB, each read on its language's first use |
-| Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
+| Activation bundle `dist/extension.js` | 9.5 KB, 3.9 KB gzipped (language manifest and providers only) |
+| Engine `dist/engine.js` (lazy, first formula) | 70.4 KB, 24.5 KB gzipped |
+| Language syntax (lazy) | 23 JSON files, 22.0 KB, each read on its language's first use |
+| Renderer chunk (lazy) | 1.58 MB, 562 KB gzipped |
 | Heap after activation | 65 KB |
-| Heap after one C++ hover, stub | 723 KB |
-| Heap after a hover in all 43 language ids, stub | ~1484 KB, 1463 to 1484 KB from run to run |
-| Heap after the first render, MathJax | 6.29 MB |
-| Heap after idle release, MathJax | 3.81 MB; 3.81 to 3.87 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~74 ms |
-| First new hover after an idle release | ~18 ms, or ~69 ms once V8 has emptied its compilation cache |
+| Heap after one C++ hover, stub | 730 KB |
+| Heap after a hover in all 43 language ids, stub | ~1490 KB; earlier sessions measured 1463 to 1492 KB |
+| Heap after the first render, MathJax | 6.30 MB |
+| Heap after idle release, MathJax | 3.82 MB; 3.82 to 3.88 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~72 ms (medians of 71 to 72 ms over three benches) |
+| First new hover after an idle release | ~17 ms, or ~68 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
 
 Memory. Every result is kept in a bounded LRU cache, and what the extension
@@ -185,12 +185,12 @@ loads on demand is released when it is idle.
   The renderer is loaded with `require` for this reason (see How it works).
 - The release was kept because it passed the bar set before measuring it:
   at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
-  off, from 6.29 MB to 3.81 MB. The rest goes too under the GC that V8 runs
+  off, from 6.30 MB to 3.82 MB. The rest goes too under the GC that V8 runs
   under memory pressure (`last-resort`, which also empties its compilation
   cache): after one, the heap is below its level at activation. A reload
-  costs ~18 ms while V8 still holds the compiled code, and ~69 ms, about
+  costs ~17 ms while V8 still holds the compiled code, and ~68 ms, about
   the cold cost, once it has dropped it. Three release cycles in a row
-  moved the figure after release from 3.81 to 3.87 MB.
+  moved the figure after release from 3.82 to 3.88 MB.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once per engine load (an idle
@@ -222,7 +222,12 @@ noise. Loading the renderer with `require` instead of `import()`, benched
 against the commit before it, took the heap after one C++ hover from
 788 KB to 713 KB; the hover and redraw caches and the release timer, the
 rest of the change from 785 KB to 723 KB, added 13 KB to it and 4 KB to
-the heap after activation.
+the heap after activation. The fixes of the review of that change (`**`
+after a prefix operator in JavaScript, triple-quoted strings, `++` and
+`--`) added 0.7 KB to the engine and no cache. Benched in one session with
+11 runs against the build before them, they took the heap after one C++
+hover from 725 KB to 730 KB and left the heap after a hover in every
+language at about 1490 KB.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`), measured while the
@@ -231,18 +236,18 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,143 source lines, which is
+Correctness is measured on a labelled corpus of 1,150 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice; the
-other 68 are regression lines for the traps below. `tools/run-corpus.js`
+other 75 are regression lines for the traps below. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 973 |
-| Correctly silent | 164 |
-| Missed (silent where a formula was meant) | 6 |
+| Drawn | 975 |
+| Correctly silent | 166 |
+| Missed (silent where a formula was meant) | 9 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -261,7 +266,13 @@ prototype engine drew and this one missed are now drawn by the rules it
 used, each a rule and not a case, and none of its wrong readings came along: the six
 still missed are Rust's `saturating_sub`, a C# call on `Random.Shared`,
 Kotlin's `sumOf { }`, Zig's `@reduce`, a Fortran array-section sum and C's
-`010 / 3`.
+`010 / 3`. The review of the caches added seven regression lines. Three
+hold an increment or a decrement (`int y = --x;`), which was drawn as two
+signs, -(-x); such a line is now left undrawn, so they are missed. Two
+put a prefix operator before `**` in JavaScript and TypeScript
+(`-x ** 2`), a SyntaxError, now left undrawn; one puts the base in
+brackets, `(-x) ** 2`, and is drawn; and Python's `--x` is two signs and
+is drawn as such.
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
