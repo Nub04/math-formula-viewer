@@ -1424,6 +1424,20 @@ line('python scipy.constants.epsilon_0', 'python', 'eps = scipy.constants.epsilo
 line('python constants.h', 'python', 'E = constants.h * f', R`E = h \cdot f`);
 line('python an object field keeps its object', 'python', 'y = obj.epsilon_0 * 2', R`y = \mathit{obj}_{\epsilon_{0}} \cdot 2`);
 
+console.log('distributions are not special functions');
+// A distribution is never its special function: only a bare call or one
+// under a math or special-function module is.
+for (const [lang, src] of [['python', 'y = gen.beta(a, b)'], ['python', 'y = nr.beta(a, b)'], ['python', 'y = torch.distributions.Beta(a, b)'], ['python', 'y = stats.beta(a, b)'], ['python', 'k = generator.binomial(n, p)'], ['python', 'k = npr.binomial(n, p)'], ['julia', 'y = Beta(a, b)'], ['julia', 'y = rand(Beta(a, b))'], ['julia', 'k = rand(Binomial(n, p))']]) {
+  const got = lineFormulas(lang, src, DEFAULT_LIMITS).join(' | ');
+  eq(`${lang} ${src} is no special function`, /\\mathrm\{B\}|\\binom|\\Gamma/.test(got) ? got : 'ok', 'ok');
+}
+silent('python a distribution density', 'python', 'y = stats.gamma(a).pdf(x)');
+silent('python a density of a bare beta', 'python', 'y = beta(a, b).pdf(x)');
+line('python math.gamma is the function', 'python', 'y = math.gamma(x)', R`y = \Gamma\left(x\right)`);
+line('python scipy.special.beta is the function', 'python', 'y = scipy.special.beta(a, b)', R`y = \mathrm{B}\left(a,\;b\right)`);
+line('cpp std::beta is the function', 'cpp', 'double z = std::beta(a, b);', R`z = \mathrm{B}\left(a,\;b\right)`);
+line('wolfram Beta is the function', 'wolfram', 'y = Beta[a, b]', R`y = \mathrm{B}\left(a,\;b\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

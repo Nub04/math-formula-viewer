@@ -215,7 +215,13 @@ standard deviation, so the variance drawn is its square), `multi_normal` as
 `binomial`, `poisson`, `beta`, `cauchy` and `dirichlet` by name. Any other
 distribution is drawn by the generic rule, never from the function
 vocabulary, so `theta ~ beta(1, 1)` is the Beta distribution while
-`beta(p, q)` called is the Beta function B(p, q).
+`beta(p, q)` called is the Beta function B(p, q). In every language, `beta`, `gamma`
+and `binomial` are the special functions only when bare or under a math
+library (`math`, `special`, `std`, `sympy`, `mpmath`, ...). Under any
+other qualifier (`stats.beta`, `torch.distributions.Beta`, `gen.binomial`),
+capitalised outside Wolfram (Julia's `Beta(a, b)` type), or with a method
+called on them (`beta(a, b).pdf(x)`), they may be distributions and are
+not drawn.
 
 **Modelica.** In an equation section `lhs = rhs` is an equation: a left
 side that is an expression rather than a target (`m*der(v) = F - k*v`,

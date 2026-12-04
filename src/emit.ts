@@ -841,6 +841,7 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     const emittedNamed = (named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
     return emitGeneric(headOf(name), typed.map((a) => emitNode(a, dialect)), emittedNamed);
   }
+  distributionCall(path, last, dialect);
 
   // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
   if (valueReceiver && args.length === 0 && !named?.length) {
@@ -898,6 +899,39 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   return emitGeneric(headOf(last), emittedArgs, emittedNamed);
 }
 
+/**
+ * Names that are both a special function and a probability distribution:
+ * `beta(a, b)` is the Beta function, `stats.beta(a, b)` and Julia's
+ * `Beta(a, b)` the Beta distribution, `gen.binomial(n, p)` a sample.
+ */
+const DISTRIBUTION_WORDS: ReadonlySet<string> = new Set(['beta', 'gamma', 'binomial']);
+
+/**
+ * The last qualifier segments, lower-cased, under which those names are the
+ * special function: a math or special-function library.
+ */
+const SPECIAL_FUNCTION_MODULES: ReadonlySet<string> = new Set(['math', 'cmath', 'special', 'std', 'sympy', 'sp', 'mpmath', 'numerics', 'specialfunctions', 'gamma', 'beta', 'combinatorics']);
+
+/**
+ * Throw for a call that may be a distribution and not the special function
+ * of the same name: one qualified by anything but a math library
+ * (`stats.beta`, `torch.distributions.Beta`, `gen.binomial`), or a bare
+ * capitalised spelling where built-ins are lower case (Julia's
+ * `Beta(a, b)`, a Distributions.jl type).
+ */
+function distributionCall(path: string[], last: string, dialect: Dialect): void {
+  if (!DISTRIBUTION_WORDS.has(last.toLowerCase())) return;
+  if (path.length > 0 && !SPECIAL_FUNCTION_MODULES.has(path[path.length - 1].toLowerCase())) throw syntaxError('a name that may be a distribution');
+  if (path.length === 0 && !dialect.exactNames && last[0] !== last[0].toLowerCase()) throw syntaxError('a capitalised name that may be a distribution');
+}
+
+/** True for a call or method call of a name that is also a distribution (`beta(a, b)`). */
+function isDistributionCall(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'call') return DISTRIBUTION_WORDS.has(splitPath(node.name, dialect).last.toLowerCase());
+  if (node.t === 'method') return DISTRIBUTION_WORDS.has(node.name.toLowerCase());
+  return false;
+}
+
 /** True for a qualifier that names a random generator (`random`, `np.random`, `rng`, `Random`). */
 function isSamplerName(segment: string): boolean {
   const lower = segment.toLowerCase();
@@ -927,6 +961,9 @@ function headOf(name: string): string {
 }
 
 function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect): Emitted {
+  // A method of `beta(a, b)` (`.pdf(x)`, `.rvs()`) shows it is a
+  // distribution object, not the Beta function's value.
+  if (isDistributionCall(node.recv, dialect)) throw syntaxError('a method of a distribution');
   const recv = emitNode(node.recv, dialect);
   if (node.paren === false) {
     const conversion = castOf(node.name, dialect);
