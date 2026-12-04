@@ -312,8 +312,8 @@ Node's; the extension host runs Electron's V8.
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 10.5 KB, 4.3 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 70.4 KB, 24.5 KB gzipped |
-| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 22.7 KB, 8.0 KB gzipped; never loaded by code hovers |
+| Engine `dist/engine.js` (lazy, first formula) | 73.7 KB, 25.6 KB gzipped |
+| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 28.9 KB, 10.7 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
 | Language syntax (lazy) | 23 JSON files, 22.0 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
 | Heap after activation | 69 KB |
@@ -380,11 +380,9 @@ integer-division rules and the other fixes of the second review (see
 Correctness notes) added 5.4 KB to the engine and took the heap after one
 C++ hover from 710 KB to 739 KB on the same bench. They keep no cache or
 table, so the growth is the engine's larger code. The third review's fixes
-added 1.2 KB to the engine, 739 KB to 744 KB after one C++ hover and about
-13 KB after a hover in every language, again with no cache. Removing the one
-syntax field they add, Swift's `contextQuotient`, took 3 to 14 KB off that
-last figure on the bench (its runs fall in two groups 11 KB apart); the rest
-is code. The rules taken over from an earlier prototype engine (wrapping
+added 1.2 KB to the engine and 739 KB to 744 KB after one C++ hover, again
+with no cache. After a hover in every language a back-to-back bench could
+not tell them from noise (its runs fall in two groups about 11 KB apart). The rules taken over from an earlier prototype engine (wrapping
 arithmetic, C#'s relational pattern, a float type's limits, initializer
 lists, lambdas, string options, a call given to several targets) added
 5.1 KB to the engine. Measured in one session against the build before
@@ -414,18 +412,18 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,150 source lines, which is
+Correctness is measured on a labelled corpus of 1,173 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice; the
-other 75 are regression lines for the traps below. `tools/run-corpus.js`
+other 98 are regression lines for the traps below. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 975 |
-| Correctly silent | 166 |
-| Missed (silent where a formula was meant) | 9 |
+| Drawn | 985 |
+| Correctly silent | 169 |
+| Missed (silent where a formula was meant) | 19 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -451,6 +449,15 @@ put a prefix operator before `**` in JavaScript and TypeScript
 (`-x ** 2`), a SyntaxError, now left undrawn; one puts the base in
 brackets, `(-x) ** 2`, and is drawn; and Python's `--x` is two signs and
 is drawn as such.
+The follow-up review round added 23 regression lines and changed no output
+of the other 1,150. Ten are drawn as meant (HP PPL's `-A^2` as the negated
+square, `PI := pi*2`, `pi = 2; c = pi * r`, Fortran's `PI = Pi * 2`, and
+integer annotations and conversions as integer division) and three are
+rightly silent. The other ten are missed on purpose: a leading zero behind
+a separator (`0_10`, `0'10`), a notation passed a selector or comparator
+(`xs.Max(f)`, `Collections.max(xs, cmp)`, `maximum(abs, xs)`,
+`d3.max(xs, f)`), the Zig width beside `n = 5`, GLSL's and HLSL's
+`float r = 7 / 2;` and the label `µ`.
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
@@ -629,7 +636,12 @@ Rust's `as` to a floating type is parsed and then discarded:
 `total as f64 / count as f64` renders as a plain fraction. That cast is noise
 in a formula, but it has to be *parsed* or the whole line fails. A cast to an
 integer type truncates, as a C `(int)` cast does: `x as i32 / 2` is
-`\operatorname{trunc}(\operatorname{trunc}(x)/2)`.
+`\operatorname{trunc}(\operatorname{trunc}(x)/2)`. That reading holds for a
+value inside the target type's range. Outside it Rust saturates a float
+(`-x as u32` is 0 for x = 2.0) and wraps an integer (`(i - 1) as usize` at
+i = 0 is 2^64 - 1), as C's `(unsigned)` cast is modular or undefined; the
+line cannot show the range, so an index such as `a[i as usize]` is drawn
+`a_{\operatorname{trunc}(i)}`, which is right for the indices it can hold.
 
 Without type information the emitter cannot tell scalar multiplication from a
 matrix product, so `a * b` renders as `a \cdot b` regardless. Where the types
