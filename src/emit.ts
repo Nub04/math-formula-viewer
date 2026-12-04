@@ -741,7 +741,7 @@ function isIntegerLiteral(text: string, dialect: Dialect): boolean {
 
 /**
  * True when the line shows a value to be an integer: an integer literal, a
- * conversion to an integer type, an integer division, or the sum,
+ * conversion or cast to an integer type, an integer division, or the sum,
  * difference, product or remainder of such values.
  */
 function isIntegerValue(node: Node, dialect: Dialect): boolean {
@@ -760,11 +760,17 @@ function isIntegerValue(node: Node, dialect: Dialect): boolean {
       if (node.op === TRUNCDIV_OP) return true;
       const spec = infixSpec(node.op, dialect);
       if (spec?.sem === 'div') return dialect.intQuotient === true && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
+      if (spec?.sem === 'cast') return isIntegerType(node.r, dialect);
       return (spec?.sem === 'add' || spec?.sem === 'sub' || spec?.sem === 'mul' || spec?.sem === 'irem' || spec?.sem === 'rem') && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
     }
     default:
       return false;
   }
+}
+
+/** True when the type of an infix cast (`x as i32`) is an integer type. */
+function isIntegerType(node: Node, dialect: Dialect): boolean {
+  return node.t === 'name' && castOf(node.v, dialect) === 'int';
 }
 
 /** True for the integer literal zero, possibly bracketed. */
@@ -849,6 +855,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       let spec = infixSpec(node.op, dialect);
       // The operands of an integer-only remainder are integers.
       if (spec?.sem === 'irem') node = { t: 'binary', op: node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
+      // `x as i32`: a cast to an integer type truncates; any other cast is transparent.
+      if (spec?.sem === 'cast' && isIntegerType(node.r, dialect)) return emitCast('int', emitNode(node.l, dialect));
       const left = emitNode(node.l, dialect);
       const right = emitNode(node.r, dialect);
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };

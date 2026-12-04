@@ -96,6 +96,11 @@ eq('rust minus a cast difference', render('rust', 'x - (a - b) as f64'), 'x - \\
 eq('rust (n - 1) as f64 * h', render('rust', '(n - 1) as f64 * h'), '\\left(n - 1\\right) \\cdot h');
 eq('rust cast sum over n', render('rust', '(x - y) as f64 / n'), '\\frac{x - y}{n}');
 eq('rust cast sum alone', render('rust', '(a + b) as f64'), 'a + b');
+// A cast to an integer type truncates: `x as i32 / 2` is an integer division.
+eq('rust as an integer type truncates', render('rust', 'x as i32'), '\\operatorname{trunc}\\left(x\\right)');
+line('rust integer cast halved', 'rust', 'let y = x as i32 / 2;', 'y = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
+line('rust index from a quotient', 'rust', 'let k = (t / dt) as usize;', 'k = \\operatorname{trunc}\\left(\\frac{t}{\\mathit{dt}}\\right)');
+line('rust float casts stay a fraction', 'rust', 'let y = total as f64 / count as f64;', 'y = \\frac{\\mathit{total}}{\\mathit{count}}');
 eq('rust reference is transparent', render('rust', '&v'), 'v');
 eq('rust mul_add', render('rust', 'a.mul_add(b, c)'), 'a \\cdot b + c');
 eq('rust ^ stays xor', render('rust', 'a ^ b'), 'a \\oplus b');

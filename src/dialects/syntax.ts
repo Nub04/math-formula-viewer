@@ -215,6 +215,7 @@ const rust: SyntaxSpec = {
   member: ['.', '::'],
   numSuffix: ['isize', 'usize', 'i128', 'u128', 'f32', 'f64', 'i16', 'i32', 'i64', 'u16', 'u32', 'u64', 'i8', 'u8'],
   floatTypes: ['f32', 'f64'],
+  intTypes: ['i8', 'i16', 'i32', 'i64', 'i128', 'isize', 'u8', 'u16', 'u32', 'u64', 'u128', 'usize'],
   declWords: ['let', 'mut', 'const', 'static', 'pub'],
   directiveLeads: ['#']
 };

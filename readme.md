@@ -296,9 +296,11 @@ variable; only a library's spelling (`M_PI_2`) is the fraction.
 in HP PPL, base first in Julia and Zig. `atan2(y, x)` takes its arguments in
 that order everywhere.
 
-Rust's `as` is parsed and then discarded: `total as f64 / count as f64` renders
-as a plain fraction. The cast is noise in a formula, but it has to be *parsed*
-or the whole line fails.
+Rust's `as` to a floating type is parsed and then discarded:
+`total as f64 / count as f64` renders as a plain fraction. That cast is noise
+in a formula, but it has to be *parsed* or the whole line fails. A cast to an
+integer type truncates, as a C `(int)` cast does: `x as i32 / 2` is
+`\operatorname{trunc}(\operatorname{trunc}(x)/2)`.
 
 Without type information the emitter cannot tell scalar multiplication from a
 matrix product, so `a * b` renders as `a \cdot b` regardless. Where the types
