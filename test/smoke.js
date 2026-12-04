@@ -293,10 +293,30 @@ async function main() {
   const consoleError = console.error;
   console.error = (...a) => consoleErrors.push(a.map(String).join(' '));
 
+  // Activation with the extension switched off and the inline preview on,
+  // with a C++ editor already open: nothing may be read or painted.
+  setConfig({ enable: false, inlinePreview: true, debounceMs: 0 });
+  const openAtStart = [];
+  vscodeStub.window.activeTextEditor = {
+    document: makeDoc('cpp', LINES),
+    selection: { active: new Position(EXPR_LINE, 12) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(LINES.length - 1, 0))],
+    setDecorations(_type, ranges) {
+      openAtStart.push(ranges);
+    },
+  };
   const ext = require(extPath);
   const ctx = { subscriptions: [] };
   ext.activate(ctx);
   check('activate() reads no dialect table', dialectReads.length === 0, dialectReads.join(', '));
+  await new Promise((r) => setTimeout(r, 100));
+  check(
+    'with enable=false, the editor open at activation reads no table and is not painted',
+    dialectReads.length === 0 && openAtStart.length === 0,
+    `reads ${dialectReads.join(', ')}; ${openAtStart.length} paints`
+  );
+  vscodeStub.window.activeTextEditor = undefined;
+  setConfig({});
 
   // One registration whose selector lists every language id: one adapter,
   // one RPC and one hover-registry entry in the workbench instead of one per id.
@@ -524,6 +544,29 @@ async function main() {
   setConfig({ enable: false });
   const disabled = await hoverAt(text.indexOf('sin'));
   check('enable=false suppresses the hover', disabled === undefined);
+  // A language whose table has not been read yet: neither a hover nor
+  // turning the inline preview on reads it while the extension is off.
+  const goLines = ['    y := math.Sqrt(a*a + b*b)'];
+  const goDoc = makeDoc('go', goLines);
+  const goHover = await provider.provideHover(goDoc, new Position(0, goLines[0].indexOf('Sqrt')), liveToken);
+  const goPaints = [];
+  setConfig({ enable: false, inlinePreview: false, debounceMs: 0 });
+  vscodeStub.window.activeTextEditor = {
+    document: goDoc,
+    selection: { active: new Position(0, 8) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(0, 0))],
+    setDecorations(_type, ranges) {
+      goPaints.push(ranges);
+    },
+  };
+  await registered.commands['mathViewer.toggleInlinePreview']();
+  await new Promise((r) => setTimeout(r, 100));
+  check(
+    'enable=false reads no table for a hover or an inline pass',
+    goHover === undefined && goPaints.length === 0 && !dialectReads.includes('go.json'),
+    `hover ${!!goHover}; ${goPaints.length} paints; reads ${dialectReads.join(', ')}`
+  );
+  vscodeStub.window.activeTextEditor = undefined;
   setConfig({});
   // --- inline decoration path ----------------------------------------------
   const editorDecorations = [];
