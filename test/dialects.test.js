@@ -1883,6 +1883,12 @@ line('swift Double() over count', 'swift', 'let m = Double(total) / Double(xs.co
 console.log('torch.pow third argument');
 silent('python torch.pow with a third argument', 'python', 'r = torch.pow(a, b, c)');
 
+console.log('shader matrix quotient');
+// A shading language's matrix / divides component by component.
+silent('glsl mat4 quotient', 'glsl', 'mat4 m = a / b;');
+silent('hlsl float4x4 quotient', 'hlsl', 'float4x4 m = a / b;');
+line('glsl a float quotient stays', 'glsl', 'float m = a / b;', R`m = \frac{a}{b}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

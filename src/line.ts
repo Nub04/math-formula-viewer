@@ -174,7 +174,17 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
   // `matrix[N, N] C = B / A` is B A^{-1}), which a fraction would not say.
   const head = type.split('[')[0].split('<')[0];
   if (dialect.quotePostfix && MATRIX_TYPES.has(head) && values.some((v) => holdsSem(v, QUOTIENTS, dialect))) return true;
+  // A shading language's matrix quotient (`mat4 m = a / b;`) divides component by component.
+  if ((dialect.infix['*']?.sem === 'vmul' || dialect.infix['*']?.sem === 'had') && isShaderMatrixType(head) && values.some((v) => holdsSem(v, QUOTIENTS, dialect))) return true;
   return false;
+}
+
+/** A shading language's matrix type: `mat4`, `dmat3`, `mat2x3`, `float4x4`, `mat4x4f`. */
+function isShaderMatrixType(type: string): boolean {
+  if (type.startsWith('mat') || type.startsWith('dmat')) return true;
+  const digit = (c: string | undefined): boolean => c !== undefined && c >= '1' && c <= '4';
+  const t = type.endsWith('f') || type.endsWith('h') ? type.slice(0, -1) : type;
+  return t.length >= 3 && digit(t[t.length - 3]) && t[t.length - 2] === 'x' && digit(t[t.length - 1]);
 }
 
 const REMAINDERS: ReadonlySet<string> = new Set(['rem', 'irem', 'mod']);

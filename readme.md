@@ -140,7 +140,9 @@ the squared magnitude). A few syntax flags also drive a reading:
   glm's `*` and `/` act component-wise on vectors (`glm::vec3 c = a * b;`),
   as CUDA's do on its vector types (`float3 y = a * b;`). A glm matrix's
   `*` is the matrix product and is drawn (`glm::mat4 mvp = proj * view;`);
-  its `/` is not. A sum with a borrowed operand (Rust's `a + &b`, which
+  its `/` is not, nor is a shading language's matrix quotient
+  (`mat4 m = a / b;`, `float4x4 m = a / b;`), which divides component by
+  component. A sum with a borrowed operand (Rust's `a + &b`, which
   joins Strings) is not drawn either.
 - `intBits` (Julia 64, Rust and Fortran 32). The width of an unsuffixed
   integer literal, where integer arithmetic wraps. A power of integer
