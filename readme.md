@@ -91,8 +91,11 @@ the squared magnitude). A few syntax flags also drive a reading:
 - `intQuotient` (C family, Java, C#, Rust, Go, Kotlin, Scala, Zig, Fortran,
   Metal; not Swift, whose literals take their type from context, nor GLSL,
   HLSL and WGSL, whose specs do not state how integer division rounds). `/` between two values the line shows to be
-  integers (literals, conversions to an integer type) truncates:
-  `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`.
+  integers (literals, conversions to an integer type, and counts: `len(xs)`,
+  `strlen(s)`, `v.size()`, `xs.count`, `arr.length`) truncates:
+  `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`. `s.length()` over an
+  integer is not drawn: it is an int in Java and a float in C#'s
+  System.Numerics.
 - `unstatedQuotient` (GLSL, HLSL, WGSL). Integer division exists but its
   rounding is not stated, so `/` between two values the line shows to be
   integers is not drawn: `float r = 7 / 2;` is neither 3.5 nor a known 3.

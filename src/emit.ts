@@ -1138,13 +1138,17 @@ export function isIntegerValue(node: Node, dialect: Dialect): boolean {
     case 'name': {
       // Scala's parenless `x.toInt`, drawn as a conversion by emitName.
       const { path, last } = splitPath(node.v, dialect);
-      return path.length > 0 && castOf(last, dialect) === 'int' && !isNamespacePath(path, lastSeparator(node.v, dialect), dialect);
+      return path.length > 0 && (castOf(last, dialect) === 'int' || LENGTH_FIELDS.has(last)) && !isNamespacePath(path, lastSeparator(node.v, dialect), dialect);
     }
-    case 'call':
-      // `x.toInt()`: a conversion of its receiver.
-      return node.args.length === 0 && !node.named?.length && splitPath(node.name, dialect).path.length > 0 && castOf(splitPath(node.name, dialect).last, dialect) === 'int';
+    case 'call': {
+      // `x.toInt()`: a conversion of its receiver. `len(xs)`, `v.size()`: a count.
+      if (node.named?.length) return false;
+      const { path, last } = splitPath(node.name, dialect);
+      if (path.length === 0) return node.args.length === 1 && LENGTH_FUNCTIONS.has(last);
+      return node.args.length === 0 && (castOf(last, dialect) === 'int' || LENGTH_METHODS.has(last));
+    }
     case 'method':
-      return node.args.length === 0 && !node.named?.length && castOf(node.name, dialect) === 'int';
+      return node.args.length === 0 && !node.named?.length && (castOf(node.name, dialect) === 'int' || (node.paren === false ? LENGTH_FIELDS : LENGTH_METHODS).has(node.name));
     case 'group':
       return isIntegerValue(node.inner, dialect);
     case 'unary': {
@@ -1161,6 +1165,20 @@ export function isIntegerValue(node: Node, dialect: Dialect): boolean {
     default:
       return false;
   }
+}
+
+/** Free functions that count, and so return an integer: `len(xs)`, `strlen(s)`. */
+const LENGTH_FUNCTIONS: ReadonlySet<string> = new Set(['len', 'strlen', 'wcslen']);
+/** Methods of no arguments that count: `v.size()`, `xs.len()`, `xs.Count()`. */
+const LENGTH_METHODS: ReadonlySet<string> = new Set(['size', 'len', 'count', 'Count']);
+/** Fields that count: `xs.size`, `arr.length`, `xs.Length`. */
+const LENGTH_FIELDS: ReadonlySet<string> = new Set(['size', 'length', 'count', 'Length', 'Count']);
+
+/** True for a `length()` call, an int in Java and a float in C#'s System.Numerics. */
+function isLengthCall(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isLengthCall(node.inner, dialect);
+  if (node.t === 'method') return node.paren !== false && node.args.length === 0 && node.name.toLowerCase() === 'length';
+  return node.t === 'call' && node.args.length === 0 && splitPath(node.name, dialect).path.length > 0 && splitPath(node.name, dialect).last.toLowerCase() === 'length';
 }
 
 /** True for an integer value that holds a conversion to an integer type (`x as i32`, `Int(x) + 1`), not literals alone. */
@@ -1387,6 +1405,10 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.quotePostfix && (hasMatrixMark(node.r, dialect) || (hasMatrixMark(node.l, dialect) && !isScalarLiteral(node.r)))) spec = RDIV;
       // Two values the line shows to be integers: an integer division.
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
+      // `s.length()` over an integer: an integer division or not, by the receiver's type.
+      if (spec.sem === 'div' && dialect.intQuotient && ((isLengthCall(node.l, dialect) && isIntegerValue(node.r, dialect)) || (isLengthCall(node.r, dialect) && isIntegerValue(node.l, dialect)))) {
+        throw syntaxError('a length() whose type is not shown');
+      }
       // Without mixed arithmetic, one operand shown to be an integer makes both.
       if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
       // Fortran's implicit typing: `N / 2` and `N ** (-1)` may be integer arithmetic.

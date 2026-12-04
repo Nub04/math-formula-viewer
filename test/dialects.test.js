@@ -1438,6 +1438,21 @@ line('python scipy.special.beta is the function', 'python', 'y = scipy.special.b
 line('cpp std::beta is the function', 'cpp', 'double z = std::beta(a, b);', R`z = \mathrm{B}\left(a,\;b\right)`);
 line('wolfram Beta is the function', 'wolfram', 'y = Beta[a, b]', R`y = \mathrm{B}\left(a,\;b\right)`);
 
+console.log('a length is an integer');
+// A length or count is an integer: divided by an integer it truncates.
+line('go len over 2', 'go', 'h := len(xs)/2', R`h = \operatorname{trunc}\left(\frac{\operatorname{len}\left(\mathit{xs}\right)}{2}\right)`);
+line('cpp size() over 2', 'cpp', 'auto h = v.size()/2;', R`h = \operatorname{trunc}\left(\frac{\operatorname{size}\left(v\right)}{2}\right)`);
+line('kotlin size over 2', 'kotlin', 'val h = xs.size/2', R`h = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{size}}}{2}\right)`);
+line('swift count over 2', 'swift', 'let h = xs.count/2', R`h = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{count}}}{2}\right)`);
+line('scala length over 2', 'scala', 'val h = xs.length/2', R`h = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{length}}}{2}\right)`);
+line('java length over 2', 'java', 'double y = arr.length / 2;', R`y = \operatorname{trunc}\left(\frac{\mathit{arr}_{\mathit{length}}}{2}\right)`);
+line('csharp Length over 2', 'csharp', 'double y = xs.Length / 2;', R`y = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{Length}}}{2}\right)`);
+// `length()` is an int in Java and a float in C#'s System.Numerics.
+silent('java length() over 2', 'java', 'double h = s.length() / 2;');
+// Python and JavaScript divide exactly.
+line('python len over 2', 'python', 'h = len(xs)/2', R`h = \frac{\operatorname{len}\left(\mathit{xs}\right)}{2}`);
+line('go len over a float', 'go', 'h := float64(len(xs))/2.0', R`h = \frac{\operatorname{len}\left(\mathit{xs}\right)}{2.0}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
