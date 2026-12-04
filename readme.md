@@ -43,7 +43,8 @@ An operator's meaning is syntax too: `^` is XOR in C and a power in Lua, `%`
 truncates in C and floors in Python, and the table says which.
 
 What syntax cannot say is the Overrides column: places where a language's
-standard library gives a shared name a different meaning. Without them the
+standard library, or a library its code commonly calls (`d3.max`), gives a
+shared name a different meaning. Without them the
 shared reading would draw something wrong. The shared `log(a, b)` is the
 logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
 out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
@@ -305,16 +306,19 @@ does not give it:
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
 with 11 runs (heap after forced GC, median). Rows marked "stub" replace
 MathJax with a two-line stand-in, so they measure the engine alone; rows
-marked "MathJax" use the real `dist/render.js`. The activation row is from
+marked "MathJax" use the real `dist/render.js`. The sizes are of the current
+build; the heap and timing rows were measured before the follow-up review
+round, which grew the engine by 3.6 KB and the document chunk by 6.2 KB, and
+were not measured again. The activation row is from
 the stub processes (the MathJax processes measure 63 KB). All figures are
 Node's; the extension host runs Electron's V8.
 
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 10.5 KB, 4.3 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 73.7 KB, 25.6 KB gzipped |
-| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 28.9 KB, 10.7 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 23 JSON files, 22.0 KB, each read on its language's first use |
+| Engine `dist/engine.js` (lazy, first formula) | 74.0 KB, 25.6 KB gzipped |
+| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 28.9 KB, 10.6 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
+| Language syntax (lazy) | 23 JSON files, 22.6 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
 | Heap after activation | 69 KB |
 | Heap after one C++ hover, stub | 734 KB |
@@ -412,18 +416,18 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,173 source lines, which is
+Correctness is measured on a labelled corpus of 1,175 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice; the
-other 98 are regression lines for the traps below. `tools/run-corpus.js`
+other 100 are regression lines for the traps below. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 985 |
+| Drawn | 986 |
 | Correctly silent | 169 |
-| Missed (silent where a formula was meant) | 19 |
+| Missed (silent where a formula was meant) | 20 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -449,15 +453,16 @@ put a prefix operator before `**` in JavaScript and TypeScript
 (`-x ** 2`), a SyntaxError, now left undrawn; one puts the base in
 brackets, `(-x) ** 2`, and is drawn; and Python's `--x` is two signs and
 is drawn as such.
-The follow-up review round added 23 regression lines and changed no output
-of the other 1,150. Ten are drawn as meant (HP PPL's `-A^2` as the negated
+The follow-up review round added 25 regression lines and changed no output
+of the other 1,150. Eleven are drawn as meant (HP PPL's `-A^2` as the negated
 square, `PI := pi*2`, `pi = 2; c = pi * r`, Fortran's `PI = Pi * 2`, and
-integer annotations and conversions as integer division) and three are
-rightly silent. The other ten are missed on purpose: a leading zero behind
+integer annotations and conversions, Scala's parenless `x.toInt` among them,
+as integer division) and three are rightly silent. The other eleven are
+missed on purpose: a leading zero behind
 a separator (`0_10`, `0'10`), a notation passed a selector or comparator
 (`xs.Max(f)`, `Collections.max(xs, cmp)`, `maximum(abs, xs)`,
 `d3.max(xs, f)`), the Zig width beside `n = 5`, GLSL's and HLSL's
-`float r = 7 / 2;` and the label `µ`.
+`float r = 7 / 2;` and the label `µ`, assigned or updated.
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
@@ -544,8 +549,8 @@ Add one `SyntaxSpec` to `src/dialects/syntax.ts` and an `onLanguage:<id>`
 activation event for each of its language ids. No function names: if the
 language spells a function in a way the name rules do not reach, the fix
 belongs in `src/names.ts` or `src/vocab.ts`, where every language gets it. Add
-a `conventions` entry only when the language's standard library gives a shared
-name a different meaning, and add it to the Languages table. The
+a `conventions` entry only when the language's standard library, or a library
+its code commonly calls, gives a shared name a different meaning, and add it to the Languages table. The
 build writes its JSON and manifest entries, and fails if a spec does not
 survive a JSON round trip or if two entries claim the same language id.
 Template placeholders in the vocabulary:
