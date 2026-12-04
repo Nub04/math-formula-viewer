@@ -19,9 +19,11 @@
 //       use1  after one hover on a formula line in a C++ document
 //       use3  after hovers in Python and Rust documents as well
 //       useDoc  after a Markdown and a LaTeX hover as well
+//       useLean after a Lean hover as well (the first load of dist/terms.js)
 //       all   after a hover in a document of every activation language
 //   and whether dist/docs.js was loaded after the code hovers (it must
-//   not be) and after the document hovers.
+//   not be) and after the document hovers, and whether dist/terms.js was
+//   loaded before the Lean hover (it must not be) and after it.
 //
 // The hover runs the whole pipeline (dialect lookup, extract, parse, emit,
 // LaTeX cache) but MathJax is replaced by a two-line stub renderer, so the
@@ -95,13 +97,14 @@ const LINES = {
   'fortran_fixed-form': '      Y = SQRT(A**2 + B**2)',
   lua: 'local y = math.sqrt(a * a + b * b)',
   wgsl: 'let y = sqrt(a * a + b * b);',
+  lean4: 'theorem hyp (a b : ℝ) : √(a * a + b * b) ≥ 0 := by',
   latex: 'The norm is $\\sqrt{a^2 + b^2}$ here.',
   markdown: 'The norm is $\\sqrt{a^2 + b^2}$ here.'
 };
 function lineFor(languageId) {
   const text = Object.prototype.hasOwnProperty.call(LINES, languageId) ? LINES[languageId] : C_LINE;
   const at = text.toLowerCase().indexOf('sqrt');
-  return { text, column: at };
+  return { text, column: Math.max(0, at) };
 }
 
 if (process.argv[2] === '--child') {
@@ -141,6 +144,8 @@ function main() {
     if (fs.existsSync(engineFile)) fs.copyFileSync(engineFile, path.join(work, 'engine.js'));
     const docsFile = path.join(dist, 'docs.js');
     if (fs.existsSync(docsFile)) fs.copyFileSync(docsFile, path.join(work, 'docs.js'));
+    const termsFile = path.join(dist, 'terms.js');
+    if (fs.existsSync(termsFile)) fs.copyFileSync(termsFile, path.join(work, 'terms.js'));
     const dialectDir = path.join(dist, 'dialects');
     const dialectFiles = fs.existsSync(dialectDir) ? fs.readdirSync(dialectDir) : [];
     if (dialectFiles.length) fs.cpSync(dialectDir, path.join(work, 'dialects'), { recursive: true });
@@ -152,7 +157,7 @@ function main() {
     // The same files with the real renderer, for the idle-release figures.
     const real = path.join(work, 'real');
     fs.mkdirSync(real);
-    for (const f of ['extension.js', 'engine.js', 'warm.js', 'docs.js']) {
+    for (const f of ['extension.js', 'engine.js', 'warm.js', 'docs.js', 'terms.js']) {
       if (fs.existsSync(path.join(work, f))) fs.copyFileSync(path.join(work, f), path.join(real, f));
     }
     if (dialectFiles.length) fs.cpSync(dialectDir, path.join(real, 'dialects'), { recursive: true });
@@ -161,6 +166,7 @@ function main() {
     const bundle = fs.readFileSync(extFile);
     const engine = fs.existsSync(engineFile) ? fs.readFileSync(engineFile) : Buffer.alloc(0);
     const docsChunk = fs.existsSync(docsFile) ? fs.readFileSync(docsFile) : Buffer.alloc(0);
+    const termsChunk = fs.existsSync(termsFile) ? fs.readFileSync(termsFile) : Buffer.alloc(0);
     const dialectBytes = dialectFiles.reduce((n, f) => n + fs.statSync(path.join(dialectDir, f)).size, 0);
 
     const samples = [];
@@ -196,6 +202,8 @@ function main() {
 
     const first = samples[0];
     if (!first.cppRendered) fail('the C++ hover rendered nothing, so use1 would measure a no-op');
+    if (first.termsAfterOthers) fail('dist/terms.js was loaded before any Lean document was hovered');
+    if (!first.termsAfterLean) fail('the Lean hover did not load dist/terms.js');
 
     const stat = (key) => {
       const xs = samples.map((s) => s[key]).sort((a, b) => a - b);
@@ -216,6 +224,10 @@ function main() {
       docsGzipBytes: docsChunk.length ? zlib.gzipSync(docsChunk, { level: 9 }).length : 0,
       docsAfterCode: first.docsAfterCode,
       docsAfterDocs: first.docsAfterDocs,
+      termsBytes: termsChunk.length,
+      termsGzipBytes: termsChunk.length ? zlib.gzipSync(termsChunk, { level: 9 }).length : 0,
+      termsAfterOthers: first.termsAfterOthers,
+      termsAfterLean: first.termsAfterLean,
       dialectFiles: dialectFiles.length,
       dialectBytes,
       registrations: first.registrations,
@@ -226,6 +238,7 @@ function main() {
         use1: stat('use1'),
         use3: stat('use3'),
         useDoc: stat('useDoc'),
+        useLean: stat('useLean'),
         all: stat('all')
       },
       real: {
@@ -254,6 +267,7 @@ function main() {
     console.log(`  bundle dist/extension.js   ${result.bundleBytes} B (gzip ${result.bundleGzipBytes} B)`);
     if (result.engineBytes) console.log(`  dist/engine.js (first use) ${result.engineBytes} B (gzip ${result.engineGzipBytes} B)`);
     if (result.docsBytes) console.log(`  dist/docs.js (first document use) ${result.docsBytes} B (gzip ${result.docsGzipBytes} B)`);
+    if (result.termsBytes) console.log(`  dist/terms.js (first Lean use) ${result.termsBytes} B (gzip ${result.termsGzipBytes} B)`);
     console.log(
       `  dist/dialects/             ${result.dialectFiles ? `${result.dialectFiles} files, ${result.dialectBytes} B, read on first use` : 'none'}`
     );
@@ -263,7 +277,8 @@ function main() {
     console.log(`  heap after activate(), settled ${kb(result.heap.actSettled)}`);
     console.log(`  heap after one C++ hover   ${kb(result.heap.use1)}`);
     console.log(`  heap after C++, Python, Rust hovers ${kb(result.heap.use3)}  (dist/docs.js loaded: ${result.docsAfterCode})`);
-    console.log(`  ... then a Markdown and a LaTeX hover ${kb(result.heap.useDoc)}  (dist/docs.js loaded: ${result.docsAfterDocs})`);
+    console.log(`  ... then a Markdown and a LaTeX hover ${kb(result.heap.useDoc)}  (dist/docs.js loaded: ${result.docsAfterDocs}, dist/terms.js loaded: ${result.termsAfterOthers})`);
+    console.log(`  ... then a Lean hover          ${kb(result.heap.useLean)}  (dist/terms.js loaded: ${result.termsAfterLean})`);
     console.log(`  heap after a hover in every language ${kb(result.heap.all)}  (hovers rendered ${result.hovers})`);
     const ms = (s) => `${s.median.toFixed(1)} ms [${s.min.toFixed(1)}..${s.max.toFixed(1)}]`;
     const us = (s) => `${s.median.toFixed(2)} us [${s.min.toFixed(2)}..${s.max.toFixed(2)}]`;
@@ -427,11 +442,17 @@ function child({ dir, languages }) {
     gc(4);
     const useDoc = at();
     const docsAfterDocs = docsLoaded();
+    const termsLoaded = () => Object.keys(require.cache).some((f) => path.basename(f) === 'terms.js');
+    const termsAfterOthers = termsLoaded();
+    await hover('lean4');
+    gc(4);
+    const useLean = at();
+    const termsAfterLean = termsLoaded();
     for (const l of languages) await hover(l);
     gc(4);
     const all = at();
     console.log(
-      JSON.stringify({ act, actSettled, use1, use3, useDoc, docsAfterCode, docsAfterDocs, all, cppRendered, shown, attempted, registrations, keep: !!ext && !!ctx })
+      JSON.stringify({ act, actSettled, use1, use3, useDoc, docsAfterCode, docsAfterDocs, useLean, termsAfterOthers, termsAfterLean, all, cppRendered, shown, attempted, registrations, keep: !!ext && !!ctx })
     );
   })().catch((err) => {
     console.error(err);
