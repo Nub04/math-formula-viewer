@@ -1872,6 +1872,14 @@ line('julia a power of x²', 'julia', 'y = x²^3', R`y = \left({x}^{2}\right)^{3
 silent('julia a²b is one name', 'julia', 'z = a²b + 1');
 line('julia x² times y', 'julia', 'z = x² * y', R`z = {x}^{2} \cdot y`);
 
+console.log('count members over a real conversion');
+// A count member over a value converted to a real: a real division.
+line('java a cast sum over length', 'java', 'double y = (double) sum / xs.length;', R`y = \frac{\mathit{sum}}{\mathit{xs}_{\mathit{length}}}`);
+line('kotlin toDouble over size', 'kotlin', 'val avg = sum.toDouble() / xs.size', R`\mathit{avg} = \frac{\mathit{sum}}{\mathit{xs}_{\mathit{size}}}`);
+line('cpp static_cast over size()', 'cpp', 'double m = static_cast<double>(sum) / v.size();', R`m = \frac{\mathit{sum}}{\operatorname{size}\left(v\right)}`);
+line('c a cast over a field count', 'c', 'double m = (double)total / s.count;', R`m = \frac{\mathit{total}}{s_{\mathit{count}}}`);
+line('swift Double() over count', 'swift', 'let m = Double(total) / Double(xs.count)', R`m = \frac{\mathit{total}}{\mathit{xs}_{\mathit{count}}}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

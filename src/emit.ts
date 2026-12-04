@@ -1234,6 +1234,19 @@ function isScalarLiteral(node: Node): boolean {
 /** SciPy's constants spelled as Greek letters, which a field of that name would draw alike. */
 const SCIPY_GREEK_CONSTANTS: ReadonlySet<string> = new Set(['epsilon_0', 'mu_0']);
 
+/** A real literal or a value converted to a real: `1.0`, `(double) sum`, `sum.toDouble()`, `Double(total)`. */
+function isRealValue(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isRealValue(node.inner, dialect);
+  if (isRealLiteral(node) || isFloatSide(node, dialect)) return true;
+  if (node.t === 'method') return node.args.length === 0 && castOf(node.name, dialect) === 'float';
+  if (node.t === 'call') {
+    // `Double(total)`, or a conversion method on a qualified name: `sum.toDouble()`.
+    const { path, last } = splitPath(node.name, dialect);
+    return castOf(last, dialect) === 'float' && (node.args.length === 1 || (node.args.length === 0 && path.length > 0));
+  }
+  return false;
+}
+
 /** `&b`: a reference to a value. */
 function isBorrow(node: Node, dialect: Dialect): boolean {
   return node.t === 'unary' && node.op === '&' && dialect.prefix[node.op]?.sem === 'ref';
@@ -1644,7 +1657,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // `v.size() / 2`, `xs.sum / xs.size`: an integer division or not, by
       // the types of the member and of the other side, unless that side is
       // a real literal.
-      if (spec.sem === 'div' && truncatesIntegers(dialect) && ((isLengthCall(node.l, dialect) && !isRealLiteral(node.r)) || (isLengthCall(node.r, dialect) && !isRealLiteral(node.l)))) {
+      if (spec.sem === 'div' && truncatesIntegers(dialect) && ((isLengthCall(node.l, dialect) && !isRealValue(node.r, dialect)) || (isLengthCall(node.r, dialect) && !isRealValue(node.l, dialect)))) {
         throw syntaxError('a count whose type is not shown');
       }
       // Without mixed arithmetic, one operand shown to be an integer makes both.

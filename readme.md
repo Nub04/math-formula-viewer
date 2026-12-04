@@ -97,7 +97,8 @@ the squared magnitude). A few syntax flags also drive a reading:
   `len(xs)`, C's `strlen(s)`, Rust's `xs.len()`) truncates:
   `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`. A member named like a
   count (`v.size()`, `arr.length`, `xs.count`, `dt.count()`) in a
-  division is not drawn unless the other side is a real literal: it may
+  division is not drawn unless the other side is a real literal or a
+  value converted to a real (`(double) sum`, `sum.toDouble()`): it may
   be a field or a method of any type, and `xs.sum / xs.size` on integers
   truncates.
 - `unstatedQuotient` (GLSL, HLSL, WGSL). Integer division exists but its
