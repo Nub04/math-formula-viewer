@@ -10,12 +10,12 @@ Documents).
 
 | Language | VS Code language ids | Overrides |
 |---|---|---|
-| C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant |
+| C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant; `std::max(a, b, comp)` takes a comparator |
 | Python | `python` | |
 | Rust | `rust` | |
-| Java | `java` | |
-| C# | `csharp` | `double.Epsilon` is the smallest subnormal |
-| JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | `Infinity` is the constant |
+| Java | `java` | `Collections.max(xs, cmp)` takes a comparator |
+| C# | `csharp` | `double.Epsilon` is the smallest subnormal; LINQ's one-argument `Max`, `Min` and `Sum` take a selector |
+| JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | `Infinity` is the constant; d3's `max` and `min` take an accessor |
 | HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10 |
 | Go | `go` | `math.Mod` truncates |
 | Kotlin | `kotlin` | |
@@ -23,7 +23,7 @@ Documents).
 | Scala | `scala` | |
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
-| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements |
+| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first |
 | MATLAB, Octave | `matlab`, `octave` | `length` counts elements |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
@@ -48,15 +48,18 @@ shared reading would draw something wrong. The shared `log(a, b)` is the
 logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
 out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
 `MOD(-7, 2)` would get the wrong sign. The overrides live in a separate
-`conventions` map on the spec, so they can be counted and kept small: 22
-entries in 11 of the 23 specs, of which Fortran's four appear twice, once per
+`conventions` map on the spec, so they can be counted and kept small: 35
+entries in 12 of the 23 specs, of which Fortran's four appear twice, once per
 source form. They are not only about
 log base, argument order and modulo sign. `length` counting elements, R's
 `t` and `Mod`, Fortran's `SIGN` and `REAL`, and C's `saturate` are overrides
 as well. An override either names another entry of the shared vocabulary,
 or says `generic`, which means the name is drawn as a plain function call,
 or says that a bare name is the language's own constant (JavaScript's
-`Infinity`, C's `INFINITY`). One ties a name to a type: C's `I` is the
+`Infinity`, C's `INFINITY`), or says `refuse`: the call takes a function
+the line cannot show to be one (a selector, comparator or accessor, as in
+C#'s `xs.Max(f)` or Java's `Collections.max(xs, cmp)`), so it is not
+drawn. One ties a name to a type: C's `I` is the
 imaginary unit only in a statement declared `double complex` or
 `float complex`, because that type needs `complex.h`, which defines `I`.
 Elsewhere `I` may be a current. Another names a type's limit: C#'s

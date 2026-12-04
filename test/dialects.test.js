@@ -752,6 +752,25 @@ silent('javascript a sum passed a lambda', 'javascript', 'const y = math.sum(x =
 silent('julia maximum of a function over a collection', 'julia', 'y = maximum(x -> x^2, xs)');
 silent('java max with a comparator', 'java', 'int y = Collections.max(xs, (a, b) -> a - b);');
 silent('c# a method notation passed a lambda', 'csharp', 'var y = a.b.Max(x => x * 2);');
+// The same calls passed a named function or comparator instead of a lambda:
+// still a selector or comparator, never the max of a collection and a function.
+silent('c# Max passed a named selector', 'csharp', 'var y = xs.Max(f);');
+silent('c# Max passed a library function', 'csharp', 'var y = xs.Max(Math.Abs);');
+silent('c# Min passed a named selector', 'csharp', 'var y = xs.Min(f);');
+silent('c# Sum passed a named selector', 'csharp', 'var y = xs.Sum(f);');
+line('c# Math.Max is still the max', 'csharp', 'var y = Math.Max(a, b);', 'y = \\max\\left(a,\\;b\\right)');
+silent('java Collections.max passed a comparator', 'java', 'var y = Collections.max(xs, cmp);');
+silent('java Collections.min passed a comparator', 'java', 'var y = Collections.min(xs, cmp);');
+line('java Math.max is still the max', 'java', 'double y = Math.max(a, b);', 'y = \\max\\left(a,\\;b\\right)');
+silent('javascript d3.max passed an accessor', 'javascript', 'const y = d3.max(xs, f);');
+silent('javascript d3.max is not a max of d3 and xs', 'javascript', 'const y = d3.max(xs);');
+line('javascript Math.max is still the max', 'javascript', 'const y = Math.max(a, b);', 'y = \\max\\left(a,\\;b\\right)');
+silent('julia maximum passed a named function', 'julia', 'y = maximum(abs, xs)');
+silent('julia minimum passed a named function', 'julia', 'y = minimum(f, xs)');
+line('julia two-argument max is still the max', 'julia', 'y = max(a, b)', 'y = \\max\\left(a,\\;b\\right)');
+silent('cpp std::max with a comparator', 'cpp', 'auto y = std::max(a, b, cmp);');
+silent('cpp std::min with a comparator', 'cpp', 'auto y = std::min(a, b, cmp);');
+line('cpp std::max of two is still the max', 'cpp', 'auto y = std::max(a, b);', 'y = \\max\\left(a,\\;b\\right)');
 // Rust's `move` is a keyword: a closure that takes its captures, never a
 // variable beside a bitwise or logical OR.
 line('rust a move closure through an iterator', 'rust', 'let s: f64 = xs.iter().map(move |x| x * k).sum();', 's = \\textstyle\\sum \\operatorname{map}\\left(\\mathit{xs},\\;x \\mapsto x \\cdot k\\right)');

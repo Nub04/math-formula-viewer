@@ -105,7 +105,8 @@ const c: SyntaxSpec = {
   // intrinsic `__saturatef` still clamps. `I` is `complex.h`'s imaginary
   // unit in a statement declared `double complex`, which needs that header.
   // `INFINITY` is `math.h`'s.
-  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag', INFINITY: 'constant' }
+  // `std::max(a, b, comp)` takes a comparator third.
+  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag', INFINITY: 'constant', 'std::max/3': 'refuse', 'std::min/3': 'refuse' }
 };
 
 const java: SyntaxSpec = {
@@ -127,7 +128,9 @@ const java: SyntaxSpec = {
   intTypes: ['int', 'long', 'short', 'char', 'byte'],
   declWords: ['final', 'static', 'var', 'public', 'private', 'protected'],
   ternary: 'c',
-  directiveLeads: ['@']
+  directiveLeads: ['@'],
+  // `Collections.max(xs, cmp)` takes a comparator second.
+  conventions: { 'Collections.max/2': 'refuse', 'Collections.min/2': 'refuse' }
 };
 
 const csharp: SyntaxSpec = {
@@ -151,7 +154,8 @@ const csharp: SyntaxSpec = {
   ternary: 'c',
   directiveLeads: ['[', '#'],
   // `double.Epsilon` is the smallest subnormal, not the machine epsilon.
-  conventions: { Epsilon: 'subnormal' }
+  // LINQ's one-argument `xs.Max(f)` takes a selector.
+  conventions: { Epsilon: 'subnormal', '.Max/1': 'refuse', '.Min/1': 'refuse', '.Sum/1': 'refuse' }
 };
 
 const javascript: SyntaxSpec = {
@@ -184,8 +188,9 @@ const javascript: SyntaxSpec = {
   declWords: ['const', 'let', 'var', 'export', 'static', 'readonly', 'public', 'private', 'protected'],
   ternary: 'c',
   directiveLeads: ['@'],
-  // The global `Infinity` is the constant.
-  conventions: { Infinity: 'constant' }
+  // The global `Infinity` is the constant. d3's reducers take an accessor
+  // second, and `d3.max(xs)` is no method of a value d3.
+  conventions: { Infinity: 'constant', 'd3.max/1': 'refuse', 'd3.max/2': 'refuse', 'd3.min/1': 'refuse', 'd3.min/2': 'refuse' }
 };
 
 const rust: SyntaxSpec = {
@@ -698,7 +703,8 @@ const julia: SyntaxSpec = {
   declWords: ['const', 'local', 'global'],
   directiveLeads: ['@'],
   // Julia's log(b, x) takes the base first; length(x) counts elements.
-  conventions: { 'log/2': 'base-first', 'length/1': 'generic' }
+  // `maximum(f, xs)` is the largest f(x), not the max of f and xs.
+  conventions: { 'log/2': 'base-first', 'length/1': 'generic', 'maximum/2': 'refuse', 'minimum/2': 'refuse' }
 };
 
 /** MATLAB and Octave share a table: Octave's extras are spellings MATLAB never uses. */

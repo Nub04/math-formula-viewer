@@ -616,7 +616,21 @@ function stringsInGeneric(name: string, args: Node[], named: NamedArg[] | undefi
   if (passesString(args, named) && !isMathWord(name, dialect)) throw syntaxError('string');
 }
 
-function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): Emitted {
+/**
+ * Throw for a call the language's conventions mark `refuse`: one whose
+ * arguments include a function the line cannot show to be one (a selector,
+ * a comparator, an accessor), so no notation can draw it. Keys name the
+ * call as written, `Collections.max/2`, or with any receiver, `.Max/1`.
+ */
+function refusedCall(recvName: string, sep: string, last: string, arity: number, dialect: Dialect): void {
+  const conventions = dialect.conventions;
+  if (!conventions || !recvName) return;
+  for (const key of [`${recvName}${sep}${last}/${arity}`, `${sep}${last}/${arity}`]) {
+    if (Object.prototype.hasOwnProperty.call(conventions, key) && conventions[key] === 'refuse') throw syntaxError('a function passed to a notation');
+  }
+}
+
+function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect, written = args.length): Emitted {
   // A string first is the value itself (`float('inf')`, `Math.sqrt("4")`).
   if (args[0]?.t === 'str') throw syntaxError('string');
   name = constructorName(name);
@@ -629,6 +643,7 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   // qualifier is a one-letter variable.
   const surelyValue = valueReceiver && (dialect.dotIsValue === true || isValueQualifier(path));
   const recvName = path.join(sep);
+  refusedCall(recvName, sep, last, written, dialect);
 
   // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
   if (valueReceiver && args.length === 0 && !named?.length) {
@@ -1029,7 +1044,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
     case 'call':
       // A braced list of arguments is drawn only into a notation of any arity.
       if (node.spread && !spreadsInto(node.name, node.args.length, dialect)) throw syntaxError('braced list');
-      return emitCallNode(node.name, node.args, node.named, dialect);
+      return emitCallNode(node.name, node.args, node.named, dialect, node.spread ? 1 : node.args.length);
 
     default:
       return { tex: '\\square', prec: 100 };

@@ -21,6 +21,7 @@
  * exact name always beats a derived one (`erf` is never `er` + `f`).
  */
 
+import { syntaxError } from './lexer';
 import type { Dialect, FuncSpec } from './types';
 import { CONSTANT_ATOMS, FLOAT_FORMATS, FORMAT_MAX, MATH_WORDS, canonical, notation, templateAt, type Notation } from './vocab';
 
@@ -264,6 +265,7 @@ function direct(stem: string, arity: number, pos: Position, path: string[], dial
   // An override reads the language's own spelling, never a vendor intrinsic.
   const convention = intrinsic ? undefined : dialect?.conventions?.[`${stem}/${arity}`];
   if (convention === 'generic') return undefined;
+  if (convention === 'refuse') throw syntaxError('a function passed to a notation');
   if (convention === 'base-first' && canonical(stem) === 'log' && arity === 2) {
     return { spec: { latex: '\\log_{#1}\\left(#2\\right)' }, key: 'log' };
   }
