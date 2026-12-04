@@ -871,7 +871,7 @@ function isPlainApplication(node: Node, dialect: Dialect): boolean {
   // An unknown function reached through the crate's own module path
   // (`crate::isosig::f`, `self::util::f`) is program structure; a library
   // path (`std::expint(x)`, `scipy.special.f(x)`) stays drawn.
-  if (['crate', 'self', 'super'].includes(path[0])) return false;
+  if (lastSeparator(node.name, dialect) === '::' && ['crate', 'self', 'super'].includes(path[0])) return false;
   return path.every((seg) => /^[a-z][a-z0-9_]*$/.test(seg)) && /^[a-z]/.test(last) && squash(last) !== 'new';
 }
 

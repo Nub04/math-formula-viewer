@@ -173,12 +173,15 @@ approximation of intent, not a proof.
   parsed, never executed.
 - No network access.
 - No telemetry.
-- No regular expression is applied to source text. The tokenizer is a linear
-  scanner, which removes catastrophic backtracking as a class.
+- The tokenizer is a linear scanner. The regular expressions that remain see
+  one character or one identifier at a time, after the input limits below,
+  and none of them nests a quantifier.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
   node count, LaTeX length, and output size.
-- Identifiers reach LaTeX only through one function that drops anything outside
-  `[A-Za-z0-9_]`, so source text cannot inject a control sequence.
+- Identifiers reach LaTeX only through two functions that drop anything
+  outside `[A-Za-z0-9_]` (and `.` in an operator name), after a fixed table
+  turns Greek letters into their control sequences, so source text cannot
+  inject a control sequence.
 - MathJax runs with an explicit package allowlist. `html` is excluded, which is
   what supplies `\href`, `\class`, `\style`, and `\data`. Verified: a
   `\href{javascript:...}` in a comment produces inert output.

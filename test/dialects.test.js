@@ -385,7 +385,7 @@ line('cuda rnorm3df is the reciprocal norm', 'cuda-cpp', 'float r = rnorm3df(a, 
 line('c distance2 stays a call', 'c', 'double d = distance2(a, b);', 'd = \\operatorname{distance2}\\left(a,\\;b\\right)');
 // Fortran: NINT rounds, SIGN(a, b) copies a sign, REAL(z) depends on z.
 line('fortran nint rounds', 'FortranFreeForm', 'i = nint(x)', 'i = \\operatorname{round}\\left(x\\right)');
-line('fortran sign of two', 'FortranFreeForm', 's = sign(a, b)', 's = \\operatorname{sgn}\\left(b\\right)\\left|a\\right|');
+line('fortran sign of two', 'FortranFreeForm', 's = sign(a, b)', 's = \\operatorname{copysign}\\left(a,\\;b\\right)');
 line('fortran real stays a call', 'FortranFreeForm', 'a = real(z) + 1', 'a = \\operatorname{real}\\left(z\\right) + 1');
 line('c sign of two stays a call', 'c', 'double s = sign(a, b);', 's = \\operatorname{sign}\\left(a,\\;b\\right)');
 // Parentheses index only a one-letter array; a named function stays a call.

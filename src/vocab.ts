@@ -98,7 +98,8 @@ const N: Record<string, Notation> = {
   /** Rust's `a.abs_diff(b)`. */
   absdiff: { at: { 2: fn('\\left|#1-#<2>\\right|') } },
   sign: { at: { 1: op1('\\operatorname{sgn}') } },
-  copysign: { at: { 2: fn('\\operatorname{sgn}\\left(#2\\right)\\left|#1\\right|') } },
+  // Not sgn(b)|a|: that is 0 at b = 0, where copysign(a, 0.0) is |a|.
+  copysign: { at: { 2: fn('\\operatorname{copysign}\\left(#1,\\;#2\\right)') } },
   floor: { at: { 1: fn('\\left\\lfloor #1 \\right\\rfloor') } },
   ceil: { at: { 1: fn('\\left\\lceil #1 \\right\\rceil') } },
   round: { at: { 1: op1('\\operatorname{round}') } },
