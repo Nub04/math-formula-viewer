@@ -465,6 +465,36 @@ line('julia indexed pi is a variable', 'julia', 'res = pi[k] + 1', '\\mathit{res
 line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} = \\mathit{pi} + 1');
 line('python assigned inf is a variable', 'python', 'inf = inf * 2', '\\mathit{inf} = \\mathit{inf} \\cdot 2');
 
+// ------------------------------------------------- two names, two drawings
+console.log('two different names on one line are never drawn alike');
+// Names are drawn in their usual style. Where two different sources on one
+// statement would come out the same (`x0`, `x_0` and `x[0]` are all x
+// with 0 below), the names involved are spelled out as written instead.
+line('python digit suffix against underscore', 'python', 'res = x0 - x_0', '\\mathit{res} = \\mathit{x0} - \\mathit{x\\_0}');
+line('c element against digit suffix', 'c', 'x[0] = x0 + 1;', 'x_{0} = \\mathit{x0} + 1');
+line('matlab element against digit suffix', 'matlab', 'res = f0 - f(0);', '\\mathit{res} = \\mathit{f0} - f_{0}');
+line('python spelled Greek against the letter', 'python', 'res = alpha - α', '\\mathit{res} = \\mathit{alpha} - \\alpha');
+line('python field against underscore', 'python', 'res = v_max - v.max', '\\mathit{res} = \\mathit{v\\_max} - \\mathit{v.max}');
+line('python camel accent against underscore accent', 'python', 'res = x_hat - xHat', '\\mathit{res} = \\mathit{x\\_hat} - \\mathit{xHat}');
+line('python trailing underscore', 'python', 'res = x - x_', '\\mathit{res} = x - \\mathit{x\\_}');
+line('julia subscript digit', 'julia', 'res = x0 - x₀', '\\mathit{res} = \\mathit{x0} - {x}_0');
+line('python a variable pi beside the constant', 'python', 'res = pi - math.pi', '\\mathit{res} = \\mathit{pi} - \\pi');
+line('python two spellings of infinity', 'python', 'res = inf - INF', '\\mathit{res} = \\mathit{inf} - \\mathit{INF}');
+line('cuda a variable e beside an exponential', 'cuda-cpp', 'float e = __expf(-x);', 'e = \\exp\\left(-x\\right)');
+// A variable e or i beside the constant: the constant is spelled out.
+line('python a variable e beside the constant', 'python', 'res = e - math.e', '\\mathit{res} = e - \\exp\\left(1\\right)');
+line('python e raised by the constant', 'python', 'e = math.e ** x', 'e = \\exp\\left(x\\right)');
+line('python a variable i beside the imaginary unit', 'python', 'res = i - 2j', '\\mathit{res} = i - 2\\sqrt{-1}');
+line('cpp e assigned the constant e', 'cpp', 'auto e = std::numbers::e;', 'e = \\exp\\left(1\\right)');
+line('scala a conversion is not a name', 'scala', 'val res = a.toDouble / b', '\\mathit{res} = \\frac{a}{b}');
+line('swift a variable pi beside the implicit member', 'swift', 'let res = pi - .pi', '\\mathit{res} = \\mathit{pi} - \\pi');
+line('julia a variable e beside the constant', 'julia', 'res = e - ℯ', '\\mathit{res} = e - \\exp\\left(1\\right)');
+// The same name, or the same constant spelled two ways, is one thing.
+line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');
+line('python different names stay styled', 'python', 'y = x0 + x1', 'y = x_{0} + x_{1}');
+line('python a name against its inverse', 'python', 'res = A_inv - np.linalg.inv(A)', '\\mathit{res} = A_{\\mathit{inv}} - A^{-1}');
+line('python underscore against run-together', 'python', 'res = v_max - vmax', '\\mathit{res} = v_{\\mathit{max}} - \\mathit{vmax}');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

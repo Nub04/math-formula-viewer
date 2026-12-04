@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, isDrawableName, isMathematical, latexIdent, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, identTex, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -54,7 +54,7 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
   switch (node.t) {
     case 'name': {
       const { path } = splitPath(node.v, dialect);
-      if (path.length === 0) return { tex: latexIdent(node.v) };
+      if (path.length === 0) return { tex: identTex(node.v, dialect) };
       return { tex: emitNode(node, dialect).tex };
     }
     case 'index':
@@ -66,7 +66,9 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
         const base = labelLatex(node.name, dialect, limits);
         if (!base) return undefined;
         const sub = node.args.map((a) => emitNode(a, dialect).tex).join(',');
-        return { tex: `${/[_^]/.test(base.tex) ? `{${base.tex}}` : base.tex}_{${sub}}` };
+        const tex = `${/[_^]/.test(base.tex) ? `{${base.tex}}` : base.tex}_{${sub}}`;
+        noteDrawn(dialect, `x:v:${dialect.caseInsensitive ? node.name.toLowerCase() : node.name}[${sub}]`, tex);
+        return { tex };
       }
       if (dialect.juxtapose && node.args.every((a) => a.t === 'name')) {
         const head = calleeTex(node.name);
@@ -206,13 +208,76 @@ function targetName(target: string, dialect: Dialect, limits: Limits): string | 
   return node.t === 'name' && splitPath(node.v, dialect).path.length === 0 ? node.v : undefined;
 }
 
-/** The display LaTeX for one statement, or `undefined` when it is not drawn. Never throws. */
+/** The commands that change only a font or a bracket's size, not what is drawn. */
+const STYLE_COMMANDS: ReadonlySet<string> = new Set(['mathit', 'mathrm', 'mathsf', 'operatorname', 'text', 'left', 'right']);
+
+/**
+ * What a reader sees of a drawn name: its LaTeX without braces, spaces and
+ * font commands. `x_{0}`, `{x}_0` and `x_{\mathit{0}}` all read `x_0`.
+ */
+function glyphKey(tex: string): string {
+  let out = '';
+  let i = 0;
+  while (i < tex.length) {
+    const c = tex[i];
+    if (c === '\\') {
+      let j = i + 1;
+      while (j < tex.length && ((tex[j] >= 'a' && tex[j] <= 'z') || (tex[j] >= 'A' && tex[j] <= 'Z'))) j++;
+      if (j === i + 1) j++; // a one-character command: `\_`, `\,`
+      const command = tex.slice(i + 1, j);
+      if (!STYLE_COMMANDS.has(command)) out += `\\${command} `;
+      i = j;
+      continue;
+    }
+    if (c !== '{' && c !== '}' && c !== ' ') out += c;
+    i++;
+  }
+  return out;
+}
+
+/** The keys of every two different sources a statement drew alike, or `undefined`. */
+function clashes(drawn: Array<[string, string]>): Set<string> | undefined {
+  const byGlyph = new Map<string, string>();
+  let out: Set<string> | undefined;
+  for (const [key, tex] of drawn) {
+    const glyph = glyphKey(tex);
+    const first = byGlyph.get(glyph);
+    if (first === undefined) byGlyph.set(glyph, key);
+    else if (first !== key) (out ??= new Set()).add(first).add(key);
+  }
+  return out;
+}
+
+/**
+ * The display LaTeX for one statement, or `undefined` when it is not drawn.
+ * Never throws.
+ *
+ * Two different names on one statement must never be drawn alike: `x0`,
+ * `x_0` and `x[0]` are each x with 0 below, `alpha` and `α` are both α, and
+ * a variable `pi` beside `math.pi` would read as the constant twice. Every
+ * name, element and constant drawn is recorded; where two different sources
+ * look the same, the names involved are spelled out as written (`\mathit{x0}`,
+ * `\mathit{x\_0}`) and the statement is drawn again. If that does not tell
+ * them apart (a variable `e` beside the constant e), nothing is drawn.
+ */
 export function statementLatex(statement: Statement, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
   try {
-    return render(statement, dialectForStatement(statement, dialect, limits), limits);
+    return apart(dialectForStatement(statement, dialect, limits), (d) => render(statement, d, limits));
   } catch {
     return undefined;
   }
+}
+
+/** Draw with `draw`, telling apart any two different sources drawn alike (see {@link statementLatex}). */
+function apart(dialect: Dialect, draw: (d: Dialect) => string | undefined): string | undefined {
+  const drawn: Array<[string, string]> = [];
+  const first = draw({ ...dialect, drawn });
+  if (first === undefined) return undefined;
+  const literal = clashes(drawn);
+  if (!literal) return first;
+  const again: Array<[string, string]> = [];
+  const second = draw({ ...dialect, drawn: again, literal });
+  return second === undefined || clashes(again) ? undefined : second;
 }
 
 function render(statement: Statement, dialect: Dialect, limits: Limits): string | undefined {
@@ -229,7 +294,7 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       const fn = statement.fn!;
       const head = calleeTex(fn.name);
       if (!head) return undefined;
-      const params = fn.params.map((p) => latexIdent(p)).join(',\\;');
+      const params = fn.params.map((p) => identTex(p, dialect)).join(',\\;');
       return wrapDisplay(`${head}\\left(${params}\\right) = ${valueTex(tree, dialect)}`);
     }
     case 'update': {
@@ -321,7 +386,8 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
 export function expressionLatex(text: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
   try {
     const tree = Parser.parse(text, dialect, limits);
-    return isMathematical(tree, dialect, { kind: 'expr' }) ? wrapDisplay(emitNode(tree, dialect).tex) : undefined;
+    if (!isMathematical(tree, dialect, { kind: 'expr' })) return undefined;
+    return apart(dialect, (d) => wrapDisplay(emitNode(tree, d).tex));
   } catch {
     return undefined;
   }

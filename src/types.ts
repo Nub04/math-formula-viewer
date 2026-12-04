@@ -341,6 +341,14 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
    * whatever they spell (`pi = pi + 1`).
    */
   variables?: ReadonlySet<string>;
+  /**
+   * For one statement only: every name, element and constant drawn, as
+   * `[source key, LaTeX]`, so that two different sources drawn alike can be
+   * found (see `line.ts`).
+   */
+  drawn?: Array<[string, string]>;
+  /** For one statement only: the source keys to spell out as written. */
+  literal?: ReadonlySet<string>;
 }
 
 /** What kind of text a source offset falls in. */
@@ -376,6 +384,8 @@ export interface Emitted {
   open?: string;
   /** Set when `tex` is a fraction or a floor: see {@link OpSpec.delimited}. */
   delimited?: boolean;
+  /** Set when `tex` is the constant e spelled `\exp(1)`, so that a power of it is drawn `\exp(x)`. */
+  euler?: boolean;
 }
 
 /** The renderer's result for one formula. */

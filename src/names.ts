@@ -402,6 +402,16 @@ function constantGrammar(body: string, bare: boolean): string | undefined {
 }
 
 /**
+ * True when a constant's spelling can only be the library's (`math.pi`,
+ * `std::numbers::e`, `.pi`, `M_PI`, `CUDART_PI_F`), never a variable's.
+ */
+export function isLibrarySpelling(name: string, dialect?: Dialect): boolean {
+  if (name.startsWith('.')) return true;
+  const { path, last } = splitPath(name, dialect);
+  return path.length > 0 || CONSTANT_PREFIXES.some((prefix) => last.startsWith(prefix) && last.length > prefix.length);
+}
+
+/**
  * The LaTeX for an identifier that names a mathematical constant, or
  * undefined for an ordinary variable.
  *
@@ -419,7 +429,8 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   if (name === 'π') return '\\pi';
   if (name === 'ℯ') return 'e';
   if (name === '∞') return '\\infty';
-  const { path, last } = splitPath(name, dialect);
+  // Swift's implicit member `.pi` is qualified by the type it is read as.
+  const { path, last } = splitPath(name.startsWith('.') ? name.slice(1) : name, dialect);
   if (!last || !/^[A-Za-z0-9_]+$/.test(last)) return undefined;
   if (isValueQualifier(path)) return undefined; // `p.phi` is a field, not the golden ratio
   const qualified = path.length > 0 || name.startsWith('.');

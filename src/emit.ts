@@ -15,7 +15,7 @@
  */
 
 import { stripDigitSeparators, stripNumericSuffix } from './lexer';
-import { constantLatex, displayName, isMathNamespace, isMathWord, isValueQualifier, resolveName, splitPath, squash, type Resolved } from './names';
+import { constantLatex, displayName, isLibrarySpelling, isMathNamespace, isMathWord, isValueQualifier, resolveName, splitPath, squash, type Resolved } from './names';
 import { INFIX_NOTATION, P } from './ops';
 import type { Dialect, Emitted, FuncSpec, NamedArg, Node, OpSpec } from './types';
 
@@ -327,6 +327,57 @@ function lastSeparator(name: string, dialect: Dialect): string {
   return best;
 }
 
+// ------------------------------------------------- what a statement draws
+
+/** The key a name is recorded under: the name as the language identifies it. */
+const nameKey = (name: string, dialect: Dialect): string => `v:${dialect.caseInsensitive ? name.toLowerCase() : name}`;
+
+/** Record that `key` was drawn as `tex`, when the statement is keeping count. */
+export function noteDrawn(dialect: Dialect, key: string, tex: string): void {
+  dialect.drawn?.push([key, tex]);
+}
+
+/**
+ * A name spelled out as written, through the same filter as
+ * {@link latexIdent}: ASCII letters and digits kept, `_` and member
+ * separators escaped, every other character deleted. A name with a symbol
+ * letter (`α`, `x₀`) is already spelled out by {@link latexIdent}.
+ */
+export function literalIdent(name: string): string {
+  if (hasSymbol(name)) return latexIdent(name);
+  let out = '';
+  for (let i = 0; i < name.length; i++) {
+    const c = name[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) out += c;
+    else if (c === '_') out += '\\_';
+    else if (c === '.') out += '.';
+    else if (c === ':') out += '{:}';
+    else if (c === '%') out += '\\%';
+    else if (c === '$') out += '\\$';
+    else if (c === '-' && name[i + 1] === '>') {
+      out += '{\\to}';
+      i++;
+    }
+  }
+  if (!out) return '\\square';
+  return out.length === 1 ? out : `\\mathit{${out}}`;
+}
+
+/** The imaginary unit: `i`, or `\sqrt{-1}` where a variable named i is also drawn. */
+function imaginaryUnit(dialect: Dialect): Emitted {
+  if (dialect.literal?.has('k:i')) return { tex: '\\sqrt{-1}', prec: 100 };
+  noteDrawn(dialect, 'k:i', 'i');
+  return { tex: 'i', prec: 100 };
+}
+
+/** A plain identifier (a label, a parameter), recorded and spelled out when it must be. */
+export function identTex(name: string, dialect: Dialect): string {
+  const key = nameKey(name, dialect);
+  const tex = dialect.literal?.has(key) ? literalIdent(name) : latexIdent(name);
+  noteDrawn(dialect, key, tex);
+  return tex;
+}
+
 /**
  * Render a (possibly qualified) name that is not being called. A name the
  * statement assigns to, or `asVariable` (an indexed array), is never a
@@ -337,21 +388,49 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   // short, as another name. Nothing is drawn instead.
   if (!isDrawableName(name)) throw new Error('undrawable name');
   const variable = asVariable || dialect.variables?.has(name) === true;
-  if (!variable && dialect.imagNames?.includes(name)) return { tex: 'i', prec: 100 };
+  if (!variable && dialect.imagNames?.includes(name)) return imaginaryUnit(dialect);
   const constant = variable ? undefined : constantLatex(name, dialect);
-  if (constant) return { tex: constant, prec: constant.startsWith('-') ? P.PREFIX : constant.startsWith('\\frac') ? 100 : 100, delimited: constant.startsWith('\\frac') };
+  // A library's spelling is the constant itself, recorded by its value, so
+  // `np.pi` and `math.pi` are one thing; a bare `pi` may be a variable.
+  const key = constant && isLibrarySpelling(name, dialect) ? `k:${constant}` : nameKey(name, dialect);
+  if (constant && dialect.literal?.has(key)) {
+    // The constant e beside a variable of the same look is `\exp(1)`; any
+    // other bare spelling that may be a variable is spelled out as written.
+    if (constant === 'e') return { tex: '\\exp\\left(1\\right)', prec: 100, euler: true };
+    if (key.startsWith('v:')) {
+      const tex = literalIdent(name);
+      noteDrawn(dialect, key, tex);
+      return { tex, prec: 100 };
+    }
+  }
+  if (constant) {
+    noteDrawn(dialect, key, constant);
+    return { tex: constant, prec: constant.startsWith('-') ? P.PREFIX : 100, delimited: constant.startsWith('\\frac') };
+  }
   const { path, last } = splitPath(name, dialect);
-  if (path.length === 0) return { tex: latexIdent(name), prec: 100 };
-
-  // A parenless member that is a notation (`x.abs`, `xs.sum`, `a.T`) or a
-  // conversion (`a.toDouble`).
-  const recv = path.join(lastSeparator(name, dialect));
-  const recvSep = lastSeparator(name, dialect);
-  if (!isNamespacePath(path, recvSep, dialect)) {
+  const recvSep = path.length ? lastSeparator(name, dialect) : '';
+  const recv = path.join(recvSep);
+  if (path.length > 0 && !isNamespacePath(path, recvSep, dialect)) {
+    // A parenless member that is a conversion (`a.toDouble`) or a notation
+    // (`x.abs`, `xs.sum`, `a.T`) is an expression of its receiver, not a name.
     const conversion = castOf(last, dialect);
     if (conversion) return emitCast(conversion, emitName(recv, dialect));
     const prop = resolveName(last, 1, 'property', dialect);
-    if (prop) return emitCall(prop, [emitName(recv, dialect)]);
+    if (prop) return emitCall(prop, [emitName(recv, dialect)], dialect);
+  }
+  if (dialect.literal?.has(key)) {
+    const tex = literalIdent(name);
+    noteDrawn(dialect, key, tex);
+    return { tex, prec: 100 };
+  }
+  const out = emitNameAs(name, path, last, recv, recvSep, dialect);
+  noteDrawn(dialect, key, out.tex);
+  return out;
+}
+
+function emitNameAs(name: string, path: string[], last: string, recv: string, recvSep: string, dialect: Dialect): Emitted {
+  if (path.length === 0) return { tex: latexIdent(name), prec: 100 };
+  if (!isNamespacePath(path, recvSep, dialect)) {
     // Field access keeps its object: `blockIdx.x` is blockIdx with x below.
     const base = emitName(recv, dialect);
     const baseTex = base.prec < 100 ? paren(base.tex) : base.tex.includes('_') || base.tex.includes('^') ? `{${base.tex}}` : base.tex;
@@ -397,8 +476,14 @@ function dropTypeArgs(args: Node[], dialect: Dialect): Node[] {
 }
 
 /** Render a call from a resolved notation. */
-export function emitCall(resolved: Resolved | { spec: FuncSpec }, args: Emitted[]): Emitted {
-  const { latex } = resolved.spec;
+export function emitCall(resolved: Resolved | { spec: FuncSpec }, args: Emitted[], dialect?: Dialect): Emitted {
+  let { latex } = resolved.spec;
+  if (latex === '#(1)^{#2}' && args[0]?.euler && args.length === 2) return { tex: `\\exp\\left(${args[1].tex}\\right)`, prec: 100 };
+  // `e^{x}` draws the constant e. Beside a variable named e it is `\exp`.
+  if (dialect && latex.startsWith('e^{')) {
+    if (dialect.literal?.has('k:e')) latex = `\\exp\\left(#1\\right)${latex.slice(latex.indexOf('}') + 1)}`;
+    else noteDrawn(dialect, 'k:e', 'e');
+  }
   const last = trailingChild(latex)?.child;
   const raw = args.map((arg) => arg.tex);
   const guarded = args.map((arg, i) =>
@@ -469,11 +554,11 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     // either, the free reading is tried first.
     if (!surelyValue) {
       const free = resolveName(name, vargs.length, 'free', dialect);
-      if (free) return emitCall(free, vargs.map((a) => emitNode(a, dialect)));
+      if (free) return emitCall(free, vargs.map((a) => emitNode(a, dialect)), dialect);
     }
     if (valueReceiver) {
       const method = resolveName(last, vargs.length + 1, 'method', dialect);
-      if (method) return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))]);
+      if (method) return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))], dialect);
     }
   }
 
@@ -508,7 +593,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
     const conversion = castOf(node.name, dialect);
     if (conversion) return emitCast(conversion, recv);
     const prop = resolveName(node.name, 1, 'property', dialect);
-    if (prop) return emitCall(prop, [recv]);
+    if (prop) return emitCall(prop, [recv], dialect);
     const base = recv.prec < 100 ? paren(recv.tex) : recv.tex.includes('_') || recv.tex.includes('^') ? `{${recv.tex}}` : recv.tex;
     return { tex: `${base}_{${latexIdent(node.name)}}`, prec: 100 };
   }
@@ -519,7 +604,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   const vargs = vocabularyArgs(node.args, node.named);
   if (vargs) {
     const method = resolveName(node.name, vargs.length + 1, 'method', dialect);
-    if (method) return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))]);
+    if (method) return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))], dialect);
   }
   const named = (node.named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
   return emitGeneric(calleeTex(node.name) || '\\operatorname{f}', [recv, ...node.args.map((a) => emitNode(a, dialect))], named);
@@ -661,6 +746,11 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
   switch (node.t) {
     case 'num': {
       const tex = latexNumber(node.v, dialect);
+      if (tex === 'i' || tex.endsWith('\\,i')) {
+        const unit = imaginaryUnit(dialect).tex;
+        if (tex === 'i') return { tex: unit, prec: 100 };
+        if (unit !== 'i') return { tex: `${tex.slice(0, -3)}${unit}`, prec: 99 };
+      }
       return { tex, prec: tex.includes('\\times') || tex.includes('\\,') ? 99 : 100 };
     }
 
@@ -678,7 +768,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       const target = node.target.t === 'name' ? emitName(node.target.v, dialect, true) : emitNode(node.target, dialect);
       const subscript = node.args.map((arg) => emitNode(arg, dialect).tex).join(',');
       const base = target.prec < 100 ? paren(target.tex) : (target.open ?? target.tex);
-      return { tex: `${base.includes('_') || base.includes('^') ? `{${base}}` : base}_{${subscript}}`, prec: 100 };
+      const tex = `${base.includes('_') || base.includes('^') ? `{${base}}` : base}_{${subscript}}`;
+      if (node.target.t === 'name') noteDrawn(dialect, `x:${nameKey(node.target.v, dialect)}[${subscript}]`, tex);
+      return { tex, prec: 100 };
     }
 
     case 'postfix': {
@@ -704,6 +796,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
 
     case 'unary': {
       const spec: OpSpec | undefined = dialect.prefix[node.op];
+      // Swift's implicit member `.pi` is the library's spelling, never a variable.
+      if (spec?.sem === 'implicit' && node.arg.t === 'name') return emitName(`.${node.arg.v}`, dialect);
       const arg = emitNode(node.arg, dialect);
       if (!spec) return { tex: `${node.op}${atomOrParen(arg)}`, prec: 0 };
       if (passThrough(spec.latex) === 1 || isTransparent(spec.latex)) return arg;
@@ -738,6 +832,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'bor' && isZeroLiteral(node.r)) return emitCast('int', left);
       if (spec.sem === 'bor' && isZeroLiteral(node.l)) return emitCast('int', right);
 
+      // `\exp(1)` raised to a power is the exponential of that power.
+      if (spec.sem === 'pow' && left.euler) return { tex: `\\exp\\left(${right.tex}\\right)`, prec: 100 };
       const passed = passThrough(spec.latex);
       if (passed === 1) return left;
       if (passed === 2) return right;
