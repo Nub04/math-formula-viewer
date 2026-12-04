@@ -657,6 +657,8 @@ const TRUNCDIV: OpSpec = { prec: 30, assoc: 'left', sem: 'truncdiv', latex: INFI
 export const TRUNCDIV_OP = '\u2063/';
 
 const BITWISE: ReadonlySet<string> = new Set(['bor', 'band', 'xor', 'shl', 'shr', 'ushr']);
+/** Wrapping arithmetic, drawn modulo 2^n. */
+const WRAPPING: ReadonlySet<string> = new Set(['wadd', 'wsub', 'wmul']);
 
 /** True when a divisor is visibly a matrix: an adjoint or transpose, a left division. */
 function hasMatrixMark(node: Node, dialect: Dialect): boolean {
@@ -884,6 +886,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'bor' && isZeroLiteral(node.r)) return emitCast('int', left);
       if (spec.sem === 'bor' && isZeroLiteral(node.l)) return emitCast('int', right);
 
+      // The width n of a wrapping operation is not a variable n beside it.
+      if (WRAPPING.has(spec.sem)) noteDrawn(dialect, 'k:n', 'n');
       // `\exp(1)` raised to a power is the exponential of that power.
       if (spec.sem === 'pow' && left.euler) return { tex: `\\exp\\left(${right.tex}\\right)`, prec: 100 };
       const passed = passThrough(spec.latex);

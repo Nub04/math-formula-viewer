@@ -55,8 +55,8 @@ const op = (latex: string, rprec: number, delimited?: boolean): OpNotation =>
  * Infix meanings.
  *
  * Meanings deliberately absent: string concatenation, channel send, array
- * repetition, wrapping and saturating arithmetic. A language table maps
- * those spellings to `refuse`, and a line that uses one is not drawn.
+ * repetition, saturating arithmetic. A language table maps those spellings
+ * to `refuse`, and a line that uses one is not drawn.
  */
 export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   lor: op('#[1] \\lor #[2]', P.LOR),
@@ -96,6 +96,14 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   ldiv: op('#(1)^{-1} #[2]', P.MUL),
   floordiv: op('\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor', P.MUL, true),
   truncdiv: op('\\operatorname{trunc}\\left(\\frac{#1}{#2}\\right)', P.ATOM),
+  /**
+   * Wrapping arithmetic (Swift `&+`, Zig `+%`): the operation modulo 2^n,
+   * n the width of the type. Exact for an unsigned type; for a signed one
+   * the drawn value is the residue the two's complement result stands for.
+   */
+  wadd: op('\\left(#<1> + #<2>\\right) \\bmod 2^{n}', P.MOD),
+  wsub: op('\\left(#<1> - #<2>\\right) \\bmod 2^{n}', P.MOD),
+  wmul: op('\\left(#(1) \\cdot #(2)\\right) \\bmod 2^{n}', P.MOD),
   /** Floored or Euclidean modulo: the mathematical `mod`. */
   mod: op('#{1} \\bmod #{2}', P.MOD),
   /** Remainder truncated toward zero, which `\bmod` would misstate for a negative dividend. */

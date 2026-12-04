@@ -544,6 +544,17 @@ line('cuda a label pi stays a name', 'cuda-cpp', 'float pi = CUDART_PI_F * r;', 
 // drawn at all today: a call of nothing reads state.)
 eq('csharp Random.Shared is never an argument', lineFormulas('csharp', 'var rn = Random.Shared.NextDouble() * 2 - 1;', DEFAULT_LIMITS).join('').includes('Shared'), false);
 
+// ------------------------------------------------- wrapping arithmetic
+console.log('wrapping arithmetic');
+// Swift's `&+` and Zig's `+%` wrap on overflow: the operation modulo 2^n,
+// n the width of the type.
+line('swift wrapping add', 'swift', 'let res = a &+ b', '\\mathit{res} = \\left(a + b\\right) \\bmod 2^{n}');
+line('zig wrapping product inside a wrapping sum', 'zig', 'const w = a +% b *% c;', 'w = \\left(a + \\left(\\left(b \\cdot c\\right) \\bmod 2^{n}\\right)\\right) \\bmod 2^{n}');
+line('swift wrapping differences group to the left', 'swift', 'let r = x &- y &- z', 'r = \\left(\\left(\\left(x - y\\right) \\bmod 2^{n}\\right) - z\\right) \\bmod 2^{n}');
+line('swift a wrapping sum inside a sum', 'swift', 'let r = x + (a &+ b)', 'r = x + \\left(\\left(a + b\\right) \\bmod 2^{n}\\right)');
+// The width n is not a variable n on the same line.
+silent('swift a variable n beside the width', 'swift', 'let r = n &* 3');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one
