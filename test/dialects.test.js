@@ -173,6 +173,38 @@ line(
   '\\mathit{area} = \\pi \\cdot r^{2}'
 );
 
+// ---------------------------------------------------------------- ++ and --
+// An increment or decrement is not two signs: `--x` is x - 1 with a side
+// effect, never -(-x), and `x++ + 1` is not x + +(+1). Not drawn.
+console.log('increment and decrement');
+for (const [id, source] of [
+  ['c', 'y = --x;'],
+  ['c', 'y = ++x * 2;'],
+  ['c', 'y = x++ + 1;'],
+  ['cpp', 'double y = x-- * 2;'],
+  ['java', 'int y = --x;'],
+  ['csharp', 'var y = x-- * 2;'],
+  ['javascript', 'const y = ++x ** 2;'],
+  ['typescript', 'const y = --x;'],
+  ['go', 'y := --x'],
+  ['kotlin', 'val y = --x'],
+  ['swift', 'let y = --x'],
+  ['scala', 'val y = --x'],
+  ['dart', 'var y = --x;'],
+  ['glsl', 'float y = --x;'],
+  ['hlsl', 'float y = --x;'],
+  ['wgsl', 'let y = --x;'],
+  ['metal', 'float y = --x;']
+]) {
+  silent(`${id} ${source} is not drawn`, id, source);
+}
+// Two separate signs are still two signs.
+line('c - -x', 'c', 'y = - -x;', 'y = -\\left(-x\\right)');
+line('c a - -b', 'c', 'y = a - -b;', 'y = a - -b');
+// Where `--x` is two signs, it is drawn as two.
+line('python --x', 'python', 'y = --x', 'y = -\\left(-x\\right)');
+line('rust --x', 'rust', 'let y = --x;', 'y = -\\left(-x\\right)');
+
 // ---------------------------------------------------------------- HP PPL
 console.log('hpppl');
 eq('hpppl ^ is exponentiation', render('hpppl', 'X^2'), 'X^{2}');

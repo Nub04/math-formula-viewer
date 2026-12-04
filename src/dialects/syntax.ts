@@ -25,6 +25,9 @@ import type { OpEntry, SyntaxSpec } from '../types';
 
 type Ops = Record<string, OpEntry>;
 
+/** `++` and `--`, which change a variable: a line holding one is not drawn. */
+const INC_DEC: Ops = { '++': [70, 'refuse'], '--': [70, 'refuse'] };
+
 /** The C operator levels, which most brace languages share. */
 const C_INFIX: Ops = {
   '||': [10, 'lor'],
@@ -56,7 +59,9 @@ const C_PREFIX: Ops = {
   '-': [70, 'neg'],
   '+': [70, 'pos'],
   '!': [70, 'not'],
-  '~': [70, 'bnot']
+  '~': [70, 'bnot'],
+  // An increment or decrement, never two signs: `--x` is not -(-x).
+  ...INC_DEC
 };
 
 /** The C compound assignments. */
@@ -351,7 +356,7 @@ const go: SyntaxSpec = {
     '<-': [5, 'refuse']
   },
   // Unary `^` is the bitwise complement; `&^` lexes as `&` then `^`.
-  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '^': [70, 'bnot'], '&': [70, 'ref'], '*': [70, 'ref'], '<-': [70, 'refuse'] },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '^': [70, 'bnot'], '&': [70, 'ref'], '*': [70, 'ref'], '<-': [70, 'refuse'], ...INC_DEC },
   assign: ['=', ':='],
   compound: [...C_COMPOUND, '&^='],
   member: ['.'],
@@ -402,7 +407,7 @@ const kotlin: SyntaxSpec = {
     '%': [30, 'rem'],
     as: [40, 'cast']
   },
-  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'] },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], ...INC_DEC },
   postfix: { '!!': [90, 'assert'] },
   assign: ['='],
   compound: ['+=', '-=', '*=', '/=', '%='],
@@ -455,7 +460,7 @@ const swift: SyntaxSpec = {
     '>>': [40, 'shr']
   },
   // `.pi`: an implicit member, the member itself.
-  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'], '.': [80, 'implicit'] },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'], '.': [80, 'implicit'], ...INC_DEC },
   postfix: { '!': [90, 'assert'] },
   assign: ['='],
   compound: C_COMPOUND,
@@ -501,7 +506,7 @@ const scala: SyntaxSpec = {
     // it so, and it binds at the level of `*`, left to right.
     '**': [13, 'pow']
   },
-  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'] },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'], ...INC_DEC },
   assign: ['='],
   compound: ['+=', '-=', '*=', '/=', '%='],
   member: ['.'],
@@ -547,7 +552,7 @@ const dart: SyntaxSpec = {
     // Dart's `%` is Euclidean: never negative.
     '%': [30, 'mod']
   },
-  prefix: { '-': [70, 'neg'], '!': [70, 'not'], '~': [70, 'bnot'] },
+  prefix: { '-': [70, 'neg'], '!': [70, 'not'], '~': [70, 'bnot'], ...INC_DEC },
   postfix: { '!': [90, 'assert'] },
   assign: ['='],
   compound: [...C_COMPOUND, '~/=', '??='],

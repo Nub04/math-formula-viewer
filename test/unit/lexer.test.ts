@@ -90,8 +90,9 @@ test('the parser budgets hold on hostile input', () => {
   assert.throws(() => Parser.parse('a+'.repeat(300) + 'b', c, wide), { message: 'token budget exceeded' });
   // A prefix chain is bounded by the token budget rather than the depth cap,
   // and the longest one that fits still parses without exhausting the stack.
-  assert.doesNotThrow(() => Parser.parse('-'.repeat(399) + 'x', c, wide));
-  assert.throws(() => Parser.parse('-'.repeat(400) + 'x', c, wide), { message: 'token budget exceeded' });
+  // The signs are spaced: `--` is C's decrement.
+  assert.doesNotThrow(() => Parser.parse('- '.repeat(399) + 'x', c, wide));
+  assert.throws(() => Parser.parse('- '.repeat(400) + 'x', c, wide), { message: 'token budget exceeded' });
 });
 
 test('a letter outside ASCII is part of a name when it has case, and is found without a regex', () => {
