@@ -312,3 +312,21 @@ test('a multi-line string is only tracked when the replay starts at the top of t
   assert.equal(classifyRegion(long, long.length - 1, 5, python), 'code');
   assert.equal(classifyRegion(long, 1, 2, python), 'string');
 });
+
+test('a block comment that nests closes only at its own depth', () => {
+  const nest = { ...c, lineComment: [], blockComment: [['(*', '*)']] as [string, string][], nestedComments: true };
+  // An inner comment's close leaves the outer one open.
+  assert.deepEqual(scanLine('(* old (* inner *) y = x^2 + 1; *)', 25, nest, false), { region: 'comment', inBlock: 1 });
+  assert.deepEqual(splitLineComment('(* old (* inner *) y = x^2 + 1; *) z = a', nest, false).code, '  z = a');
+  assert.equal(splitLineComment('(* a (* b *) c', nest, false).endsInBlock, 1);
+  assert.equal(splitLineComment('(* a (* b', nest, false).endsInBlock, 2);
+  // The depth carries over lines, and only the last close ends it.
+  assert.deepEqual(splitLineComment('y = a *) z = b', nest, 2), { code: '', comment: 'y = a *) z = b', commentAt: 0, endsInBlock: 1 });
+  assert.deepEqual(splitLineComment('y = a *) z = b', nest, 1).code, ' z = b');
+  assert.deepEqual(scanLine('*) w', 4, nest, 1), { region: 'code', inBlock: false });
+  // Without the flag the first close ends the comment, as in C.
+  const flat = { ...nest, nestedComments: false };
+  assert.equal(splitLineComment('(* old (* inner *) y = x; *)', flat, false).code, '  y = x; *)');
+  assert.deepEqual(classifyRegion(['(* a', '(* b *)', 'y = 1', '*)', 'z = 2'], 2, 2, nest), 'comment');
+  assert.deepEqual(classifyRegion(['(* a', '(* b *)', 'y = 1', '*)', 'z = 2'], 4, 2, nest), 'code');
+});

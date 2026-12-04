@@ -280,6 +280,8 @@ export interface SyntaxSpec {
    * `"""`). The same spelling closes it.
    */
   blockStrings?: string[];
+  /** A block comment inside a block comment opens another level, closed by its own closer (Wolfram's `(* (* *) *)`). */
+  nestedComments?: boolean;
   /** Documentation comment markers. */
   docMarkers: string[];
   /** Infix operators by spelling. Word operators (`and`, `MOD`) are spelled as words. */

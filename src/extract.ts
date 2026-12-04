@@ -74,7 +74,8 @@ const scanLeadCache = new WeakMap<Dialect, ScanLeads>();
 function scanLeads(dialect: Dialect): ScanLeads {
   let leads = scanLeadCache.get(dialect);
   if (!leads) {
-    const close = dialect.blockComment.map(([, c]) => c[0] ?? '').join('');
+    // Where comments nest, an opener inside one matters as much as a closer.
+    const close = dialect.blockComment.map(([o, c]) => (c[0] ?? '') + (dialect.nestedComments ? o[0] ?? '' : '')).join('');
     const code =
       dialect.lineComment.map((m) => m[0] ?? '').join('') +
       dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
@@ -97,9 +98,29 @@ function scanLeads(dialect: Dialect): ScanLeads {
 
 /**
  * What is open where a line starts or ends: nothing (`false`), a block
- * comment (`true`), or a multi-line string, named by its delimiter.
+ * comment (`true`, or its depth where comments nest), or a multi-line
+ * string, named by its delimiter.
  */
-export type BlockState = boolean | string;
+export type BlockState = boolean | string | number;
+
+/** True when a state is inside a block comment, at any depth. */
+const inComment = (state: BlockState): boolean => state === true || typeof state === 'number';
+
+/**
+ * One step inside a block comment at `i`: the state after a closer (one
+ * level out where comments nest), after an opener where they nest (one
+ * level in), or unchanged, with the index past what was read.
+ */
+function commentStep(line: string, i: number, dialect: Dialect, state: BlockState): [number, BlockState] {
+  if (dialect.nestedComments) {
+    const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    if (open) return [i + open[0].length, (state as number) + 1];
+  }
+  const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
+  if (!close) return [i + 1, state];
+  const depth = typeof state === 'number' ? state - 1 : 0;
+  return [i + close[1].length, depth > 0 ? depth : false];
+}
 
 /** What the single-line scanner reports back to its caller. */
 export interface LineScan {
@@ -176,13 +197,7 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
         i++;
         continue;
       }
-      const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
-      if (close) {
-        inBlock = false;
-        i += close[1].length;
-        continue;
-      }
-      i++;
+      [i, inBlock] = commentStep(line, i, dialect, inBlock);
       continue;
     }
     if (quote >= 0) {
@@ -207,7 +222,7 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
     }
     const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
     if (open) {
-      inBlock = true;
+      inBlock = dialect.nestedComments ? 1 : true;
       i += open[0].length;
       continue;
     }
@@ -225,7 +240,7 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
     i++;
   }
   if (typeof inBlock === 'string') return { region: 'string', inBlock };
-  if (inBlock) return { region: 'comment', inBlock };
+  if (inComment(inBlock)) return { region: 'comment', inBlock };
   if (quote >= 0) return { region: 'string', inBlock };
   return { region: 'code', inBlock };
 }
@@ -269,7 +284,7 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
   let codeFrom = inBlock ? -1 : 0;
   let comment: string | undefined;
   let commentAt: number | undefined;
-  let bodyStart = inBlock === true ? 0 : -1;
+  let bodyStart = inComment(inBlock) ? 0 : -1;
   // Char code of the open string's delimiter, -1 when outside a string.
   let quote = -1;
   let i = 0;
@@ -297,19 +312,16 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
         i++;
         continue;
       }
-      const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
-      if (close) {
+      const at = i;
+      [i, inBlock] = commentStep(line, i, dialect, inBlock);
+      if (inBlock === false) {
         if (comment === undefined && bodyStart >= 0) {
-          comment = line.slice(bodyStart, i);
+          comment = line.slice(bodyStart, at);
           commentAt = bodyStart;
         }
-        inBlock = false;
         bodyStart = -1;
-        i += close[1].length;
         codeFrom = i;
-        continue;
       }
-      i++;
       continue;
     }
     if (quote >= 0) {
@@ -340,7 +352,7 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
     if (open) {
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
       codeFrom = -1;
-      inBlock = true;
+      inBlock = dialect.nestedComments ? 1 : true;
       i += open[0].length;
       bodyStart = i;
       continue;
@@ -361,7 +373,7 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
   }
 
   if (codeFrom >= 0) codeParts.push(line.slice(codeFrom));
-  if (inBlock === true && comment === undefined && bodyStart >= 0) {
+  if (inComment(inBlock) && comment === undefined && bodyStart >= 0) {
     comment = line.slice(bodyStart);
     commentAt = bodyStart;
   }
