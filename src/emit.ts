@@ -493,6 +493,39 @@ function castOf(name: string, dialect: Dialect): 'float' | 'int' | undefined {
   return undefined;
 }
 
+/**
+ * Throw for a conversion to a float of a quotient whose operands the line
+ * does not show to be floats, where integer division truncates: Go's
+ * `float64(n / 2)`, Kotlin's `(n / 2).toDouble()` and Java's
+ * `(double)(a / b)` divide first, perhaps as integers, then convert.
+ */
+function castOfQuotient(to: 'float' | 'int', arg: Node, dialect: Dialect): void {
+  if (to === 'float' && truncatesIntegers(dialect) && holdsBareQuotient(arg, dialect)) throw syntaxError('a conversion of a quotient that may be of integers');
+}
+
+/** True for a float literal, or a value converted to a float. */
+function isFloatSide(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isFloatSide(node.inner, dialect);
+  if (node.t === 'cast') return node.to === 'float';
+  return hasFloatOperand(node, dialect);
+}
+
+/** True when a value holds a division neither side of which is shown to be a float. */
+function holdsBareQuotient(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'group':
+      return holdsBareQuotient(node.inner, dialect);
+    case 'unary':
+      return holdsBareQuotient(node.arg, dialect);
+    case 'binary': {
+      if (infixSpec(node.op, dialect)?.sem === 'div' && !isFloatSide(node.l, dialect) && !isFloatSide(node.r, dialect)) return true;
+      return holdsBareQuotient(node.l, dialect) || holdsBareQuotient(node.r, dialect);
+    }
+    default:
+      return false;
+  }
+}
+
 function emitCast(to: 'float' | 'int', arg: Emitted): Emitted {
   return to === 'float' ? arg : { tex: `\\operatorname{trunc}\\left(${arg.tex}\\right)`, prec: 100 };
 }
@@ -890,7 +923,10 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   const recv = emitNode(node.recv, dialect);
   if (node.paren === false) {
     const conversion = castOf(node.name, dialect);
-    if (conversion) return emitCast(conversion, recv);
+    if (conversion) {
+      castOfQuotient(conversion, node.recv, dialect);
+      return emitCast(conversion, recv);
+    }
     const prop = resolveName(node.name, 1, 'property', dialect);
     if (prop) return emitCall(prop, [recv], dialect);
     const base = recv.prec < 100 ? paren(recv.tex) : recv.tex.includes('_') || recv.tex.includes('^') ? `{${recv.tex}}` : recv.tex;
@@ -900,7 +936,10 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   refusedCall('()', dialect.member[0] ?? '.', node.name, node.args.length, dialect);
   if (node.args.length === 0 && !node.named?.length) {
     const conversion = castOf(node.name, dialect);
-    if (conversion) return emitCast(conversion, recv);
+    if (conversion) {
+      castOfQuotient(conversion, node.recv, dialect);
+      return emitCast(conversion, recv);
+    }
   }
   const vargs = vocabularyArgs(node.args, node.named);
   if (vargs) {
@@ -1204,6 +1243,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
     case 'cast':
       // `float('inf')` reads a number out of text: not drawn.
       if (node.arg.t === 'str') throw syntaxError('string');
+      castOfQuotient(node.to, node.arg, dialect);
       return emitCast(node.to, emitNode(node.arg, dialect));
 
     case 'str':
@@ -1272,6 +1312,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec?.sem === 'cast' && node.r.t !== 'name') throw syntaxError('a cast to an expression');
       // `x as i32`: a cast to an integer type truncates; any other cast is transparent.
       if (spec?.sem === 'cast' && isIntegerType(node.r, dialect)) return emitCast('int', emitNode(node.l, dialect));
+      // `(a / b) as f64` divides first, perhaps as integers.
+      if (spec?.sem === 'cast' && node.r.t === 'name' && castOf(node.r.v, dialect) === 'float') castOfQuotient('float', node.l, dialect);
       if (spec?.sem === 'sim') return emitSampling(node.l, node.r, spec, dialect);
       if (spec?.sem === 'emod') {
         if (!isPositive(node.r, dialect)) throw syntaxError('a Euclidean remainder by a divisor not written as a positive number');

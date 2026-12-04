@@ -1359,6 +1359,24 @@ line('julia Inf is the constant', 'julia', 'y = Inf - x', R`y = \infty - x`);
 line('matlab inf is the constant', 'matlab', 'y = inf - x;', R`y = \infty - x`);
 line('r Inf is the constant', 'r', 'y <- Inf - x', R`y = \infty - x`);
 
+console.log('hp ppl, glsl remainder, converted quotients');
+// HP PPL's NTHROOT order is not confirmed: not drawn.
+silent('hpppl NTHROOT', 'hpppl', 'Y := NTHROOT(3, X);');
+silent('hpppl MOD beside a product', 'hpppl', 'Y := A*B MOD N;');
+// GLSL leaves % undefined for a negative operand.
+silent('glsl remainder of a negative literal', 'glsl', 'int r = -7 % 3;');
+silent('glsl remainder by a negative literal', 'glsl', 'int r = a % -3;');
+line('glsl remainder of a name', 'glsl', 'int r = a % 3;', R`r = \operatorname{rem}\left(a,\;3\right)`);
+line('hlsl remainder of a negative literal is defined', 'hlsl', 'int r = -7 % 3;', R`r = \operatorname{rem}\left(-7,\;3\right)`);
+// A conversion to a float of a quotient that may be of integers.
+silent('go float64 of a quotient', 'go', 'y := float64(n / 2)');
+silent('swift Double of a quotient', 'swift', 'let y = Double(n / 2)');
+silent('kotlin toDouble of a quotient', 'kotlin', 'val y = (n / 2).toDouble()');
+silent('java a cast of a quotient', 'java', 'double y = (double)(a / b);');
+silent('rust a quotient as f64', 'rust', 'let y = (a / b) as f64;');
+line('go a quotient of a converted value', 'go', 'y := float64(n) / 2', R`y = \frac{n}{2}`);
+line('java a cast operand divided', 'java', 'double y = (double) a / b;', R`y = \frac{a}{b}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

@@ -116,6 +116,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   line shows an unsigned type: a declaration (`let y: u32 = ...`) or the
   namespace (`u32::wrapping_add(a, b)`). On a signed type the result wraps
   to a negative value, which the residue does not show, so nothing is drawn.
+- A conversion to a float of a quotient whose operands the line does not show
+  to be floats is not drawn where integer division truncates: Go's
+  `float64(n / 2)`, Swift's `Double(n / 2)`, Kotlin's `(n / 2).toDouble()`,
+  Java's `(double)(a / b)` and Rust's `(a / b) as f64` divide first, perhaps
+  as integers. `float64(n) / 2` and `(double) a / b` are drawn.
 - `implicitIntegers` (fixed-form Fortran). A name beginning with I to N is
   an integer unless declared otherwise, so a division or a negative power of
   such names and integer literals (`Y = N / 2`, `K ** (-1)`) may be integer
