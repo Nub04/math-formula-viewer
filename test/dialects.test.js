@@ -1616,6 +1616,13 @@ silent('glsl SQR(x)', 'glsl', 'float y = SQR(x);');
 line('c a lower-case call is a function', 'c', 'y = sqrt(a + b);', R`y = \sqrt{a + b}`);
 line('fortran SQRT is the square root', 'FortranFreeForm', 'Y = SQRT(A + B)', R`Y = \sqrt{A + B}`);
 
+console.log('c pointers');
+// A pointer's dereference or address is not its value.
+silent('c a dereference', 'c', 'y = *p * 2;');
+silent('c pointer arithmetic', 'c', 'int *q = p + 1;');
+silent('cpp an address', 'cpp', 'auto q = &x;');
+line('rust a dereference of a reference is its value', 'rust', 'let y = *x * 2.0;', R`y = x \cdot 2.0`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

@@ -173,6 +173,8 @@ export class Parser {
    */
   private refuse(spec: OpSpec | undefined, tok: Token): void {
     if (spec?.sem === REFUSE || spec?.sem === 'bnot') throw syntaxError(`not mathematics: ${tok.text}`);
+    // A C pointer's `*p` and `&x` are not the values p and x.
+    if (spec?.sem === 'ref' && this.d.macroCalls) throw syntaxError(`a pointer: ${tok.text}`);
   }
 
   /** Parse an expression whose operators bind at least as tightly as `minPrec`. */

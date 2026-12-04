@@ -135,7 +135,8 @@ the squared magnitude). A few syntax flags also drive a reading:
   `::`; elsewhere, as in Fortran's `real :: x`, the names follow the `::`.
 - `macroCalls` (C family, GLSL, HLSL, Metal). An all-caps call
   (`SQUARE(a + b)`, `MAX(a, b)`) is a preprocessor macro whose body is not
-  on the line, so it is not drawn.
+  on the line, so it is not drawn. A pointer's `*p` and `&x` and a pointer
+  declaration (`int *q = p + 1;`) are not drawn either.
 - `parenlessCalls` (Scala). A parenless member may be a method call, so
   `xs.sum` and `x.abs` are the sum and the absolute value. Elsewhere
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while

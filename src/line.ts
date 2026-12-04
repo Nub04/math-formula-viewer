@@ -154,6 +154,8 @@ function holdsSem(node: Node, sems: ReadonlySet<string>, dialect: Dialect): bool
 function typeChangesOperators(statement: Statement, values: Node[], dialect: Dialect): boolean {
   const type = statement.typeText ?? statement.annotation;
   if (!type) return false;
+  // A pointer declared in C: `int *q = p + 1` is pointer arithmetic.
+  if (dialect.macroCalls && type.includes('*')) return true;
   const segments = type.split('::').flatMap((s) => s.split('.'));
   const last = segments[segments.length - 1];
   if (STRING_TYPES.has(last)) return true;
