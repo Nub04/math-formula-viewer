@@ -78,6 +78,11 @@ test('an argument never glues onto a control word of the body, nor the body onto
   assert.deepEqual(all('latex', '\\newcommand\\f[1]{#1x}\n$\\f\\alpha$'), ['\\alpha x']);
   // An empty argument leaves a seam between two pieces of the body.
   assert.deepEqual(all('latex', '\\newcommand\\f[1]{\\to#1x}\n$\\f{}$'), ['\\to x']);
+  // A nested expansion keeps its seam: `\\i h` is `\\sin h`, not `\\sinh`.
+  assert.deepEqual(all('latex', '\\newcommand\\i[1]{\\s#1}\n\\newcommand\\s{\\sin}\n$\\i h$'), ['\\sin h']);
+  assert.deepEqual(all('markdown', '$\\def\\s{\\sin}$ $\\def\\i#1{\\s#1}$ $\\i h$'), ['\\sin h']);
+  // Inside \\text the argument is joined to the words with no space added.
+  assert.deepEqual(all('latex', '\\newcommand\\w[1]{\\text{a#1b}}\n$\\w{c}$'), ['\\text{acb}']);
   // Two arguments side by side.
   assert.deepEqual(all('latex', '\\newcommand\\p[2]{#1#2}\n$\\p\\alpha b$'), ['\\alpha b']);
   // A glued name is never formed, so nothing reaches the renderer as \mmlToken.
