@@ -476,6 +476,11 @@ line('rust remainder of integers halved', 'rust', 'let r = 7 % 3 / 2;', 'r = \\o
 line('kotlin remainder of integers halved', 'kotlin', 'val r = 7 % 3 / 2', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
 line('scala remainder of integers halved', 'scala', 'val r = 7 % 3 / 2', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{rem}\\left(7,\\;3\\right)}{2}\\right)');
 line('java remainder of a float halved is a fraction', 'java', 'double r = 7.0 % 3 / 2;', 'r = \\frac{\\operatorname{rem}\\left(7.0,\\;3\\right)}{2}');
+// Zig's integer literals are comptime_int, and `/` between them divides
+// integers whatever the result is given to; a float literal keeps the fraction.
+line('zig integer literals divide by truncation', 'zig', 'const q = 7 / 2;', 'q = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('zig a float literal keeps the fraction', 'zig', 'const q: f64 = 7.0 / 2.0;', 'q = \\frac{7.0}{2.0}');
+line('zig names stay a fraction', 'zig', 'const q = a / b;', 'q = \\frac{a}{b}');
 line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h = \\frac{1.0}{2} \\cdot b');
 line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
 // A Swift literal takes its type from context: `let r: Double = 7 / 2` is 3.5.

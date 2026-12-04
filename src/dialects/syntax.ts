@@ -551,6 +551,10 @@ const ZIG_FLOAT = ['f16', 'f32', 'f64', 'f80', 'f128', 'comptime_float', '@float
 const zig: SyntaxSpec = {
   id: 'zig',
   languages: ['zig'],
+  // Integer literals are comptime_int and `/` resolves its operands' type
+  // among themselves: `7 / 2` is 3, even given to an f64. Signed operands
+  // must be comptime-known and positive, so it truncates where it compiles.
+  intQuotient: true,
   lineComment: ['//'],
   blockComment: [],
   stringDelims: ['"', "'"],
