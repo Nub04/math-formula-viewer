@@ -83,7 +83,9 @@ the squared magnitude). A few syntax flags also drive a reading:
 
 - `quotePostfix` (MATLAB, Octave, Julia, Stan). `/` is right division, so it
   is drawn `X B^{-1}` when the divisor is visibly a matrix expression, or
-  when the dividend is (`b' / A`) and the divisor is not a number.
+  when the dividend is (`b' / A`) and the divisor is not a number. A
+  quotient declared a matrix (Stan's `matrix[N, N] C = B / A;`) is not
+  drawn, as the operands may be matrices the line does not mark.
 - `indexParens` (MATLAB, Octave, Fortran). `x(i)` is an index when the name is
   one letter.
 - `ternary: 'python'`. A Python block header can carry a statement after its

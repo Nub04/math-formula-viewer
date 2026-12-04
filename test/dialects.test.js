@@ -1666,6 +1666,11 @@ silent('rust f64::from(a/b)', 'rust', 'let y = f64::from(a/b);');
 line('rust f64::from(n) is a conversion', 'rust', 'let y = f64::from(n) / 2.0;', R`y = \frac{n}{2.0}`);
 line('glsl float(a)/b is drawn', 'glsl', 'float y = float(a)/b;', R`y = \frac{a}{b}`);
 
+console.log('stan matrix quotient');
+// A quotient declared a matrix is a right division.
+silent('stan matrix C = B / A', 'stan', 'matrix[N,N] C = B / A;');
+line('stan real y = a / b', 'stan', 'real y = a / b;', R`y = \frac{a}{b}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

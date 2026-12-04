@@ -162,10 +162,17 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
   const library = segments.length > 1 || type.includes('<');
   if (library && values.some((v) => holdsSem(v, REMAINDERS, dialect))) return true;
   if (segments[0] === 'glm' && values.some((v) => holdsSem(v, PRODUCTS, dialect))) return true;
+  // A matrix declared from a quotient where `/` is right division (Stan's
+  // `matrix[N, N] C = B / A` is B A^{-1}), which a fraction would not say.
+  const head = type.split('[')[0].split('<')[0];
+  if (dialect.quotePostfix && MATRIX_TYPES.has(head) && values.some((v) => holdsSem(v, QUOTIENTS, dialect))) return true;
   return false;
 }
 
 const REMAINDERS: ReadonlySet<string> = new Set(['rem', 'irem', 'mod']);
+const QUOTIENTS: ReadonlySet<string> = new Set(['div']);
+/** Matrix types of the languages whose `/` is right division. */
+const MATRIX_TYPES: ReadonlySet<string> = new Set(['matrix', 'row_vector', 'cov_matrix', 'corr_matrix', 'cholesky_factor_cov', 'cholesky_factor_corr', 'Matrix']);
 
 /** Integer types of 8 or 16 bits, whose arithmetic wraps (C, Go, Rust) or saturates (MATLAB) within reach. */
 const SMALL_INT_TYPES: ReadonlySet<string> = new Set([
