@@ -1007,6 +1007,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       return emitMethodNode(node, dialect);
 
     case 'lambda': {
+      // A test (`p => p.age >= 18`, `x => !x.done`) is a predicate: the
+      // call it is passed to queries a collection, and is not a formula.
+      if (isTest(node.body, dialect)) throw syntaxError('predicate lambda');
       // The parameters are variables in the body, whatever they spell.
       const variables = new Set(dialect.variables ?? []);
       for (const p of node.params) variables.add(foldCase(p, dialect));
@@ -1065,6 +1068,16 @@ function hasRelationalChain(node: Node, dialect: Dialect): boolean {
     if (spec && lspec && RELATIONAL.has(spec.sem) && RELATIONAL.has(lspec.sem)) return true;
   }
   return children.some((c) => hasRelationalChain(c, dialect));
+}
+
+/** The meanings that make a value a truth value: a relation or a logical connective. */
+const TESTS: ReadonlySet<string> = new Set(['eq', 'ne', 'lt', 'gt', 'le', 'ge', 'lor', 'land', 'lxor']);
+
+/** True when an expression is a test: a relation, a connective or a negation at its root. */
+function isTest(node: Node, dialect: Dialect): boolean {
+  while (node.t === 'group') node = node.inner;
+  if (node.t === 'binary') return TESTS.has(infixSpec(node.op, dialect)?.sem ?? '');
+  return node.t === 'unary' && dialect.prefix[node.op]?.sem === 'not';
 }
 
 function childrenOf(node: Node): Node[] {

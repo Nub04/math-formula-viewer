@@ -633,7 +633,18 @@ silent('javascript a field of each element', 'javascript', 'const names = items.
 // `filter` names a mathematical object too, but passed a lambda it is the
 // collection's: drawn only for the mathematics in the body, receiver kept.
 silent('javascript a filter on a field', 'javascript', 'const done = items.filter(x => x.done);');
-line('javascript a filter keeps its receiver', 'javascript', 'const ev = xs.filter(x => x % 2 === 0);', '\\mathit{ev} = \\operatorname{xs.filter}\\left(x \\mapsto \\operatorname{rem}\\left(x,\\;2\\right) = 0\\right)');
+line('javascript a map keeps its receiver', 'javascript', 'const r = xs.map(x => x % 2);', 'r = \\operatorname{xs.map}\\left(x \\mapsto \\operatorname{rem}\\left(x,\\;2\\right)\\right)');
+// A lambda whose body is a test (a relation, a connective, a negation) is
+// a predicate: the call queries a collection (filter, find, some, where)
+// and is not a formula.
+silent('javascript a filter by a test', 'javascript', 'const ev = xs.filter(x => x % 2 === 0);');
+silent('javascript a filter by a field test', 'javascript', 'const adults = people.filter(p => p.age >= 18);');
+silent('javascript an index by an equality', 'javascript', 'const i = items.findIndex(x => x.id === target);');
+silent('javascript some by a negation', 'javascript', 'const b = items.some(x => !x.done);');
+silent('javascript every by a connective', 'javascript', 'const ok = xs.every(x => x > 0 && x < n);');
+silent('java a stream filter then count', 'java', 'long n = people.stream().filter(p -> p.age > 18).count();');
+silent('dart where then length', 'dart', 'var n = items.where((x) => x.price > 10).length;');
+silent('rust a filter in an iterator chain', 'rust', 'let n = xs.iter().filter(|x| x > k).count() * 2;');
 silent('javascript typed parameters', 'javascript', 'const ys = xs.map((x: number) => x * 2);');
 silent('javascript a lambda with a block body', 'javascript', 'const ys = xs.map((x) => { return x * 2; });');
 silent('dart a lambda of nothing', 'dart', 'setState(() => count++);');
