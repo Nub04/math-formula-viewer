@@ -128,12 +128,12 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 62.6 KB, 22.1 KB gzipped |
-| Language syntax (lazy) | 23 JSON files, 21.2 KB, each read on its language's first use |
+| Engine `dist/engine.js` (lazy, first formula) | 63.8 KB, 22.5 KB gzipped |
+| Language syntax (lazy) | 23 JSON files, 21.3 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
-| Heap after one C++ hover | 739 KB |
-| Heap after a hover in all 43 language ids | ~1445 KB, 1438 to 1454 KB from run to run |
+| Heap after one C++ hover | 744 KB |
+| Heap after a hover in all 43 language ids | ~1460 KB, 1456 to 1467 KB from run to run (one run in 22 reached 1594 KB) |
 | LaTeX to SVG, cold | ~100 ms, once per session |
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
@@ -144,12 +144,17 @@ most of the difference is the code of the check. The name check, the
 integer-division rules and the other fixes of the second review (see
 Correctness notes) added 5.4 KB to the engine and took the heap after one
 C++ hover from 710 KB to 739 KB on the same bench. They keep no cache or
-table, so the growth is the engine's larger code.
+table, so the growth is the engine's larger code. The third review's fixes
+added 1.2 KB to the engine, 739 KB to 744 KB after one C++ hover and about
+13 KB after a hover in every language, again with no cache. Removing the one
+syntax field they add, Swift's `contextQuotient`, took 3 to 14 KB off that
+last figure on the bench (its runs fall in two groups 11 KB apart); the rest
+is code.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
-76.5 KB, and the heap after one C++ hover grows from 739 KB to 1064 KB
-(after all 43 ids, from about 1440 KB to about 1582 KB), because every language's syntax
+78.0 KB, and the heap after one C++ hover grows from 744 KB to 1078 KB
+(after all 43 ids, from about 1460 KB to about 1605 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
 Correctness is measured on a labelled corpus of 1,143 source lines, which is
