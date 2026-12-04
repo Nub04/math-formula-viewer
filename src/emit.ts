@@ -630,7 +630,21 @@ function notationArgs(spec: FuncSpec, args: Node[], offset: number): void {
   args.forEach((a, i) => {
     if (a.t === 'str' && spec.textArg !== i + 1 + offset) throw syntaxError('string');
     if (a.t === 'lambda') throw syntaxError('lambda passed to a notation');
+    // A label is written as one: `norm(x, 2)`, `norm(A, 'fro')`,
+    // `norm(v, Inf)`. A name or an expression there may be anything:
+    // `norm(mu, sigma)` is SciPy's normal distribution, `cv2.norm(a, b)`
+    // the distance between a and b.
+    if (spec.textArg === i + 1 + offset && !isLabel(a)) throw syntaxError('a label that is not written as one');
   });
+}
+
+/** A string, a number, or an infinity: what a norm's kind is written as. */
+function isLabel(node: Node): boolean {
+  if (node.t === 'str' || node.t === 'num') return true;
+  if (node.t === 'unary') return node.arg.t === 'num';
+  if (node.t !== 'name') return false;
+  const last = node.v.slice(node.v.lastIndexOf('.') + 1).toLowerCase();
+  return last === 'inf' || last === 'infinity';
 }
 
 /**

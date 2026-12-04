@@ -1184,6 +1184,18 @@ line('python rng.beta is a sample', 'python', 'k = rng.beta(a, b)', 'k = \\opera
 line('python np.random.gamma is a sample', 'python', 'k = np.random.gamma(k)', 'k = \\operatorname{np.random.gamma}\\left(k\\right)');
 line('python scipy.special.beta is still the Beta function', 'python', 'k = scipy.special.beta(a, b)', 'k = \\mathrm{B}\\left(a,\\;b\\right)');
 
+console.log('norms and polar');
+// A norm's second argument is its kind only when written as one.
+silent('python scipy norm distribution pdf', 'python', 'y = norm(mu, sigma).pdf(x)');
+silent('python stats.norm cdf', 'python', 'y = stats.norm(mu, sigma).cdf(x)');
+silent('python cv2.norm of two arrays', 'python', 'y = cv2.norm(a, b)');
+silent('python a norm of a named kind', 'python', 'y = np.linalg.norm(x, p)');
+line('python a 2-norm', 'python', 'y = np.linalg.norm(x, 2)', 'y = \\left\\|x\\right\\|_{2}');
+line('julia an infinity norm', 'julia', 'y = norm(v, Inf)', 'y = \\left\\|v\\right\\|_{\\infty}');
+// cmath.polar returns the pair (|z|, arg z).
+silent('python cmath.polar', 'python', 'y = cmath.polar(z)');
+line('cpp std::polar builds r e^{i theta}', 'cpp', 'auto z = std::polar(r, theta);', 'z = r\\,e^{i \\theta}');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

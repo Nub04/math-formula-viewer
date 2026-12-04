@@ -294,7 +294,8 @@ const python: SyntaxSpec = {
   // A qualified max or min is NumPy's or PyTorch's reduction: `np.max(x)` is
   // the largest element, and the second argument of `np.min(x, 1)`,
   // `torch.max(x, 1)` or `a.max(0)` is an axis, never an operand.
-  conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse' }
+  // `cmath.polar(z)` returns the pair (|z|, arg z); it builds no number.
+  conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse' }
 };
 
 const hpppl: SyntaxSpec = {
