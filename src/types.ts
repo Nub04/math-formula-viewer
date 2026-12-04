@@ -165,6 +165,14 @@ export interface CastNode {
   arg: Node;
 }
 
+/** A lambda written as a call's argument: `(a, b) => a + b`, Rust's `|x| x * x`. */
+export interface LambdaNode {
+  t: 'lambda';
+  /** The parameter names, in order; at least one. */
+  params: string[];
+  body: Node;
+}
+
 /** A keyword argument, `name = value` or Swift's `label: value`. */
 export interface NamedArg {
   name: string;
@@ -183,7 +191,8 @@ export type Node =
   | CallNode
   | PostfixNode
   | CondNode
-  | CastNode;
+  | CastNode
+  | LambdaNode;
 
 /**
  * One operator of a language, as the parser and emitter use it.
@@ -312,6 +321,12 @@ export interface SyntaxSpec {
    * arguments (C++ `std::max({a, b, c})`), not an object or a block.
    */
   braceLists?: boolean;
+  /**
+   * How a lambda is written: parameters then `=>` (`x => x * 2`,
+   * `(a, b) => a + b`) or `->`, or between bars (`|x| x * x`). Read only as
+   * a call's argument, with plain parameter names.
+   */
+  lambda?: '=>' | '->' | '|';
   /** `name<T>(x)` is a generic call (`static_cast<double>(x)`, `vec3<f32>(...)`). */
   genericCalls?: boolean;
   /** `.` always selects from a value; namespaces are written `::` (C++, Rust). */

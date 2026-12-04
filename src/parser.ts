@@ -456,6 +456,49 @@ export class Parser {
   }
 
   /**
+   * A lambda at the cursor in the language's form, or undefined with nothing
+   * consumed: `x => body`, `(a, b) => body`, `x -> body` or `|a, b| body`.
+   * Parameters are plain names; a typed or patterned parameter, or none at
+   * all, is not read here and the argument then fails to parse.
+   */
+  private lambda(): Node | undefined {
+    const form = this.d.lambda;
+    if (!form) return undefined;
+    const params: string[] = [];
+    let j: number;
+    if (form !== '|' && this.peek().kind === 'ident' && this.at(form, 1)) {
+      params.push(this.peek().text);
+      j = 2;
+    } else {
+      const open = form === '|' ? '|' : '(';
+      const shut = form === '|' ? '|' : ')';
+      if (!this.at(open)) return undefined;
+      j = 1;
+      for (;;) {
+        const t = this.peek(j);
+        if (t.kind !== 'ident') return undefined;
+        params.push(t.text);
+        j++;
+        if (this.at(',', j)) {
+          j++;
+          continue;
+        }
+        if (!this.at(shut, j)) return undefined;
+        j++;
+        break;
+      }
+      if (form !== '|') {
+        if (!this.at(form, j)) return undefined;
+        j++;
+      }
+    }
+    this.i += j;
+    const body = this.expr(0);
+    this.budget();
+    return { t: 'lambda', params, body };
+  }
+
+  /**
    * A comma separated argument list, the opening bracket already consumed.
    * `name = value` and Swift's `label: value` are keyword arguments.
    */
@@ -467,7 +510,11 @@ export class Parser {
     }
     for (;;) {
       const tok = this.peek();
-      if (tok.kind === 'ident' && (this.at('=', 1) || (this.at(':', 1) && close === ')'))) {
+      const lambda = close === ')' ? this.lambda() : undefined;
+      if (lambda) {
+        if (named.length > 0) throw syntaxError('positional argument after a keyword argument');
+        args.push(lambda);
+      } else if (tok.kind === 'ident' && (this.at('=', 1) || (this.at(':', 1) && close === ')'))) {
         this.next();
         this.next();
         named.push({ name: tok.text, value: this.expr(0) });

@@ -88,6 +88,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   is an initializer list of its arguments, drawn only into a notation of any
   arity: `std::max({a, b, c})` is `\max(a, b, c)`. Elsewhere a brace is a
   block or an object, and the line is not drawn.
+- `lambda` (`=>` in JavaScript, TypeScript, C#, Scala and Dart; `->` in Java
+  and Julia; `|x|` in Rust). A lambda with plain parameter names, written as a
+  call's argument, is drawn `x \mapsto body`, its parameters read as variables
+  (`e` is not Euler's number there). A call passed one counts as mathematics
+  only by the lambda's body, so `items.filter(x => x.done)` is not drawn.
 
 ### How a name is read
 

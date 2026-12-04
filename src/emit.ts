@@ -618,8 +618,10 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   if (valueReceiver) {
     // A lower-case qualifier that may be a module or an object keeps it:
     // `\operatorname{np.foo}(x)` is right in either reading.
-    // A known mathematical word (`np.std`, `torch.relu`) is a module's function.
-    const head = isMathWord(last, dialect) ? calleeTex(last) : calleeTex(`${recvName.replace(/[^A-Za-z0-9_.]/g, '')}.${last}`);
+    // A known mathematical word (`np.std`, `torch.relu`) is a module's
+    // function, unless it is passed a lambda (`xs.filter(x => x > 0)`).
+    const moduleWord = isMathWord(last, dialect) && !args.some((a) => a.t === 'lambda');
+    const head = moduleWord ? calleeTex(last) : calleeTex(`${recvName.replace(/[^A-Za-z0-9_.]/g, '')}.${last}`);
     return emitGeneric(head || calleeTex(last), emittedArgs, emittedNamed);
   }
   const head = calleeTex(last);
@@ -938,6 +940,16 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
     case 'method':
       return emitMethodNode(node, dialect);
 
+    case 'lambda': {
+      // The parameters are variables in the body, whatever they spell.
+      const variables = new Set(dialect.variables ?? []);
+      for (const p of node.params) variables.add(foldCase(p, dialect));
+      const scoped: Dialect = { ...dialect, variables };
+      const params = node.params.map((p) => identTex(p, scoped));
+      const head = params.length === 1 ? params[0] : paren(params.join(',\\;'));
+      return { tex: `${head} \\mapsto ${emitNode(node.body, scoped).tex}`, prec: 1 };
+    }
+
     case 'call':
       // A braced list of arguments is drawn only into a notation of any arity.
       if (node.spread && !spreadsInto(node.name, node.args.length, dialect)) throw syntaxError('braced list');
@@ -1007,6 +1019,8 @@ function childrenOf(node: Node): Node[] {
       return [node.target, ...node.args];
     case 'cond':
       return [node.test, node.then, node.otherwise];
+    case 'lambda':
+      return [node.body];
     default:
       return [];
   }
@@ -1051,6 +1065,9 @@ function hasMathematics(node: Node, dialect: Dialect): boolean {
     case 'name':
       return constantLatex(node.v, dialect) !== undefined || isNotationMember(node.v, dialect);
     case 'call':
+      // Passed a lambda, a call counts by the mathematics of its arguments
+      // alone: `xs.filter(x => x.done)` is the collection's filter.
+      if (node.args.some((a) => a.t === 'lambda')) return node.args.some((a) => hasMathematics(a, dialect));
       return isKnownCall(node.name, callArity(node.args, node.named, dialect), dialect) || node.args.some((a) => hasMathematics(a, dialect));
     case 'method': {
       const hit = resolveName(node.name, callArity(node.args, node.named, dialect) + 1, node.paren === false ? 'property' : 'method', dialect);
@@ -1063,6 +1080,8 @@ function hasMathematics(node: Node, dialect: Dialect): boolean {
     }
     case 'group':
       return hasMathematics(node.inner, dialect);
+    case 'lambda':
+      return hasMathematics(node.body, dialect);
     case 'index':
       return hasMathematics(node.target, dialect) || node.args.some((a) => hasMathematics(a, dialect));
     default:
@@ -1127,6 +1146,8 @@ function callsNullary(node: Node, dialect: Dialect): boolean {
  */
 function isPlainApplication(node: Node, dialect: Dialect): boolean {
   if (node.t !== 'call' || node.args.length === 0 || !node.name) return false;
+  // A lambda argument counts only by the mathematics in its body.
+  if (node.args.some((a) => a.t === 'lambda')) return false;
   if (castOf(node.name, dialect)) return false;
   const { path, last } = splitPath(node.name, dialect);
   if (path.length === 0) return !last.startsWith('@');
@@ -1143,7 +1164,8 @@ function isPlainApplication(node: Node, dialect: Dialect): boolean {
  *
  * Drawn: anything with a real operator, a notation of the shared
  * vocabulary, a named constant or an imaginary literal; and, as an
- * assignment's whole value, a plain function application.
+ * assignment's whole value, a plain function application (not one that is
+ * passed a lambda, which counts only by the mathematics in its body).
  *
  * Not drawn: names, numbers and plain subscripts on their own, a statement
  * that is a bare call to an unknown function (an API call, `print(...)`),

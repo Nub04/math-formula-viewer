@@ -615,6 +615,28 @@ line('rust sum over an iterator', 'rust', 'let s = xs.iter().sum::<f64>();', 's 
 line('rust sum over an owning iterator', 'rust', 'let s: f64 = xs.into_iter().sum();', 's = \\textstyle\\sum \\mathit{xs}');
 silent('rust an iterator alone is not a formula', 'rust', 'let it = xs.iter();');
 
+// ------------------------------------------------- lambdas
+console.log('a lambda passed to a call');
+// A lambda written as a call's argument is the function it defines,
+// params \mapsto body. Its parameters are variables: `e` is not Euler's number.
+line('javascript arrow function over an array', 'javascript', 'const p = exps.map((e) => e / sum);', 'p = \\operatorname{exps.map}\\left(e \\mapsto \\frac{e}{\\mathit{sum}}\\right)');
+line('typescript map then reduce', 'typescript', 'const y = x.map((xi, i) => xi * w[i]).reduce((a, b) => a + b, 0) + bias;', 'y = \\operatorname{reduce}\\left(\\operatorname{map}\\left(x,\\;\\left(\\xi,\\;i\\right) \\mapsto \\xi \\cdot w_{i}\\right),\\;\\left(a,\\;b\\right) \\mapsto a + b,\\;0\\right) + \\mathit{bias}');
+line('javascript a parameter e beside the exponential', 'javascript', 'const r = xs.map((e) => Math.exp(e));', 'r = \\operatorname{xs.map}\\left(e \\mapsto \\exp\\left(e\\right)\\right)');
+line('scala sum of a map', 'scala', 'val sm = xs.map(x => math.exp(x - m)).sum', '\\mathit{sm} = \\textstyle\\sum \\operatorname{xs.map}\\left(x \\mapsto e^{x - m}\\right)');
+line('rust closure through an iterator', 'rust', 'let s: f64 = xs.iter().map(|x| x * x).sum();', 's = \\textstyle\\sum \\operatorname{map}\\left(\\mathit{xs},\\;x \\mapsto x \\cdot x\\right)');
+line('rust turbofish on a sum', 'rust', 'let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0);', '\\mathit{var} = \\frac{\\textstyle\\sum \\operatorname{map}\\left(\\mathit{xs},\\;x \\mapsto \\left(x - \\mathit{mean}\\right)^{2}\\right)}{n - 1.0}');
+// A lambda that is not a formula, or a form not read, is not drawn.
+silent('javascript a field of each element', 'javascript', 'const names = items.map((x) => x.name);');
+// `filter` names a mathematical object too, but passed a lambda it is the
+// collection's: drawn only for the mathematics in the body, receiver kept.
+silent('javascript a filter on a field', 'javascript', 'const done = items.filter(x => x.done);');
+line('javascript a filter keeps its receiver', 'javascript', 'const ev = xs.filter(x => x % 2 === 0);', '\\mathit{ev} = \\operatorname{xs.filter}\\left(x \\mapsto \\operatorname{rem}\\left(x,\\;2\\right) = 0\\right)');
+silent('javascript typed parameters', 'javascript', 'const ys = xs.map((x: number) => x * 2);');
+silent('javascript a lambda with a block body', 'javascript', 'const ys = xs.map((x) => { return x * 2; });');
+silent('dart a lambda of nothing', 'dart', 'setState(() => count++);');
+silent('rust a closure with a pattern', 'rust', 'let s: f64 = xs.iter().map(|&x| x * x).sum();');
+silent('python lambda is not read', 'python', 'ys = map(lambda x: x * 2, xs)');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one

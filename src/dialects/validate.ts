@@ -39,6 +39,7 @@ const MAX_CHARS = 256;
  *      character class, so no other character may appear)
  *   b  true or false
  *   t  'c' or 'python'
+ *   a  '=>', '->' or '|'
  */
 const RULES: Record<keyof SyntaxSpec, string> = {
   id: 'W',
@@ -67,6 +68,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   dottedOps: 'b',
   infixWords: 'b',
   ternary: 't',
+  lambda: 'a',
   floatTypes: 'l',
   intTypes: 'l',
   declWords: 'l',
@@ -129,6 +131,7 @@ function follows(rule: string, v: unknown): boolean {
     case 'e': return typeof v === 'string' && v.length <= 8 && [...v].every(isAsciiLetter);
     case 'b': return typeof v === 'boolean';
     case 't': return v === 'c' || v === 'python';
+    case 'a': return v === '=>' || v === '->' || v === '|';
     default: return false;
   }
 }

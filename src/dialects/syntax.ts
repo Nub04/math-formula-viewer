@@ -106,6 +106,7 @@ const c: SyntaxSpec = {
 const java: SyntaxSpec = {
   id: 'java',
   genericCalls: true,
+  lambda: '->',
   languages: ['java'],
   intQuotient: true,
   ...C_COMMENTS,
@@ -127,6 +128,7 @@ const java: SyntaxSpec = {
 const csharp: SyntaxSpec = {
   id: 'csharp',
   genericCalls: true,
+  lambda: '=>',
   languages: ['csharp'],
   intQuotient: true,
   ...C_COMMENTS,
@@ -150,6 +152,7 @@ const csharp: SyntaxSpec = {
 const javascript: SyntaxSpec = {
   id: 'javascript',
   genericCalls: true,
+  lambda: '=>',
   languages: ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'],
   ...C_COMMENTS,
   stringDelims: ['"', "'", '`'],
@@ -181,6 +184,7 @@ const javascript: SyntaxSpec = {
 const rust: SyntaxSpec = {
   id: 'rust',
   dotIsValue: true,
+  lambda: '|',
   languages: ['rust'],
   intQuotient: true,
   ...C_COMMENTS,
@@ -462,6 +466,7 @@ const swift: SyntaxSpec = {
 
 const scala: SyntaxSpec = {
   id: 'scala',
+  lambda: '=>',
   languages: ['scala'],
   intQuotient: true,
   ...C_COMMENTS,
@@ -508,6 +513,7 @@ const scala: SyntaxSpec = {
 const dart: SyntaxSpec = {
   id: 'dart',
   genericCalls: true,
+  lambda: '=>',
   languages: ['dart'],
   ...C_COMMENTS,
   stringDelims: ['"', "'"],
@@ -611,6 +617,7 @@ const zig: SyntaxSpec = {
 
 const julia: SyntaxSpec = {
   id: 'julia',
+  lambda: '->',
   languages: ['julia'],
   lineComment: ['#'],
   blockComment: [['#=', '=#']],
