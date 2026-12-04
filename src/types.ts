@@ -336,6 +336,11 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
   postfix: Record<string, OpSpec>;
   /** Every operator spelling the lexer must recognise, longest first. */
   operators: string[];
+  /**
+   * For one statement only: names it assigns to, which are variables there
+   * whatever they spell (`pi = pi + 1`).
+   */
+  variables?: ReadonlySet<string>;
 }
 
 /** What kind of text a source offset falls in. */

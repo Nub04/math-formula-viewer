@@ -327,13 +327,18 @@ function lastSeparator(name: string, dialect: Dialect): string {
   return best;
 }
 
-/** Render a (possibly qualified) name that is not being called. */
-function emitName(name: string, dialect: Dialect): Emitted {
+/**
+ * Render a (possibly qualified) name that is not being called. A name the
+ * statement assigns to, or `asVariable` (an indexed array), is never a
+ * constant.
+ */
+function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   // A name with a letter that has no glyph here (`café`) would be drawn cut
   // short, as another name. Nothing is drawn instead.
   if (!isDrawableName(name)) throw new Error('undrawable name');
-  if (dialect.imagNames?.includes(name)) return { tex: 'i', prec: 100 };
-  const constant = constantLatex(name, dialect);
+  const variable = asVariable || dialect.variables?.has(name) === true;
+  if (!variable && dialect.imagNames?.includes(name)) return { tex: 'i', prec: 100 };
+  const constant = variable ? undefined : constantLatex(name, dialect);
   if (constant) return { tex: constant, prec: constant.startsWith('-') ? P.PREFIX : constant.startsWith('\\frac') ? 100 : 100, delimited: constant.startsWith('\\frac') };
   const { path, last } = splitPath(name, dialect);
   if (path.length === 0) return { tex: latexIdent(name), prec: 100 };
@@ -669,7 +674,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       return emitCast(node.to, emitNode(node.arg, dialect));
 
     case 'index': {
-      const target = emitNode(node.target, dialect);
+      // An indexed name is an array: `pi[k]` is not the constant.
+      const target = node.target.t === 'name' ? emitName(node.target.v, dialect, true) : emitNode(node.target, dialect);
       const subscript = node.args.map((arg) => emitNode(arg, dialect).tex).join(',');
       const base = target.prec < 100 ? paren(target.tex) : (target.open ?? target.tex);
       return { tex: `${base.includes('_') || base.includes('^') ? `{${base}}` : base}_{${subscript}}`, prec: 100 };

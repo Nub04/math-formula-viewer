@@ -371,7 +371,7 @@ function operand(part: string): string | undefined {
  *   FRAC X Y           FRAC_PI_2, FRAC_1_SQRT_2, FRAC_2_SQRT_PI
  *   SQRT1 2            M_SQRT1_2: the square root of one half
  */
-function constantGrammar(body: string): string | undefined {
+function constantGrammar(body: string, bare: boolean): string | undefined {
   const parts = body.split('_').filter((p) => p.length > 0).map((p) => p.toUpperCase());
   if (parts.length === 0) return undefined;
   const joined = parts.join('');
@@ -391,7 +391,9 @@ function constantGrammar(body: string): string | undefined {
     return den ? `\\frac{1}{${den}}` : undefined;
   }
   if (parts.length === 2 && parts[0] === 'SQRT1' && parts[1] === '2') return '\\frac{1}{\\sqrt{2}}';
-  if (parts.length === 2) {
+  // `PI_2` over a number reads as a fraction only in a library's spelling
+  // (`M_PI_2`, `math.PI_2`): a bare `PI_2` or `E_1` is a variable.
+  if (parts.length === 2 && !bare) {
     const [a, b] = parts;
     if (/^[0-9]+$/.test(b) && atom(a)) return `\\frac{${atom(a)}}{${b}}`;
     if (/^[0-9]+$/.test(a) && atom(b)) return `\\frac{${a}}{${atom(b)}}`;
@@ -442,11 +444,11 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   const upper = isUpper(body);
   const lower = isLower(body);
   const pascal = !upper && !lower && /^[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)*$/.test(body);
-  const plain = ['pi', 'inf', 'nan'].includes(squash(body));
+  const plain = ['pi', 'inf', 'nan', 'infinity'].includes(squash(body));
   if (!upper && !lower && !(pascal && (qualified || plain))) return undefined;
   if (!upper && squash(body) === 'epsilon') return undefined;
 
-  const tex = constantGrammar(body);
+  const tex = constantGrammar(body, !qualified && !decorated);
   if (!tex) return undefined;
   if (qualified || decorated) return tex;
   // Bare: only the unmistakable ones, and decorated grammar forms such as

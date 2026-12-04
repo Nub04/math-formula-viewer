@@ -452,6 +452,19 @@ line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h 
 line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
 line('javascript 7 / 2 is a fraction', 'javascript', 'const q = 7 / 2;', 'q = \\frac{7}{2}');
 
+// A bare name shaped like a constant formula is a variable: `PI_2` and
+// `E_1` are not pi over two and e over one. Library spellings still are.
+line('c bare PI_2 is a variable', 'c', 'double res = PI_2 + 1;', '\\mathit{res} = \\mathit{PI}_{2} + 1');
+line('c bare INF_0 is a variable', 'c', 'double res = INF_0 + 1;', '\\mathit{res} = \\mathit{INF}_{0} + 1');
+line('c M_PI_2 is pi over two', 'c', 'double res = M_PI_2 + 1;', '\\mathit{res} = \\frac{\\pi}{2} + 1');
+line('rust FRAC_PI_2 is pi over two, E_1 a variable', 'rust', 'let res = FRAC_PI_2 + E_1;', '\\mathit{res} = \\frac{\\pi}{2} + E_{1}');
+// JavaScript's global Infinity is the constant.
+line('javascript Infinity', 'javascript', 'const res = x / Infinity;', '\\mathit{res} = \\frac{x}{\\infty}');
+// A name the line assigns to or indexes is a variable, whatever it spells.
+line('julia indexed pi is a variable', 'julia', 'res = pi[k] + 1', '\\mathit{res} = \\mathit{pi}_{k} + 1');
+line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} = \\mathit{pi} + 1');
+line('python assigned inf is a variable', 'python', 'inf = inf * 2', '\\mathit{inf} = \\mathit{inf} \\cdot 2');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

@@ -170,22 +170,46 @@ function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple:
  * tie to a type word (`'I:complex': 'imag'`, C's `complex.h` macro) is the
  * imaginary unit in a statement declared with that type, and nowhere else.
  */
-function dialectForStatement(statement: Statement, dialect: Dialect): Dialect {
+function dialectForStatement(statement: Statement, dialect: Dialect, limits: Limits): Dialect {
   const words = statement.typeWords;
   const conventions = dialect.conventions;
-  if (!words || !conventions) return dialect;
   const imag: string[] = [];
-  for (const key of Object.keys(conventions)) {
-    const colon = key.indexOf(':');
-    if (colon > 0 && conventions[key] === 'imag' && words.includes(key.slice(colon + 1))) imag.push(key.slice(0, colon));
+  if (words && conventions) {
+    for (const key of Object.keys(conventions)) {
+      const colon = key.indexOf(':');
+      if (colon > 0 && conventions[key] === 'imag' && words.includes(key.slice(colon + 1))) imag.push(key.slice(0, colon));
+    }
   }
-  return imag.length ? { ...dialect, imagNames: [...(dialect.imagNames ?? []), ...imag] } : dialect;
+  const variables = new Set<string>();
+  for (const target of statement.targets ?? []) {
+    const name = targetName(target, dialect, limits);
+    if (name) variables.add(name);
+  }
+  if (!imag.length && !variables.size) return dialect;
+  const out: Dialect = { ...dialect };
+  if (imag.length) out.imagNames = [...(dialect.imagNames ?? []), ...imag.filter((n) => !variables.has(n))];
+  if (variables.size) out.variables = variables;
+  return out;
+}
+
+/** The plain name a target assigns to (`x`, `w` of `w[j]`, `y` of `y(k)`), if any. */
+function targetName(target: string, dialect: Dialect, limits: Limits): string | undefined {
+  let node: Node;
+  try {
+    node = Parser.parse(target, dialect, limits);
+  } catch {
+    return undefined;
+  }
+  while (node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref') node = node.arg;
+  if (node.t === 'index' && node.target.t === 'name') node = node.target;
+  if (node.t === 'call' && dialect.indexParens) return splitPath(node.name, dialect).path.length ? undefined : node.name;
+  return node.t === 'name' && splitPath(node.v, dialect).path.length === 0 ? node.v : undefined;
 }
 
 /** The display LaTeX for one statement, or `undefined` when it is not drawn. Never throws. */
 export function statementLatex(statement: Statement, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
   try {
-    return render(statement, dialectForStatement(statement, dialect), limits);
+    return render(statement, dialectForStatement(statement, dialect, limits), limits);
   } catch {
     return undefined;
   }
