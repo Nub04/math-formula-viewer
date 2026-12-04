@@ -1889,6 +1889,12 @@ silent('glsl mat4 quotient', 'glsl', 'mat4 m = a / b;');
 silent('hlsl float4x4 quotient', 'hlsl', 'float4x4 m = a / b;');
 line('glsl a float quotient stays', 'glsl', 'float m = a / b;', R`m = \frac{a}{b}`);
 
+console.log('js number formatting');
+// Number formatting gives a string, not a value to draw.
+silent('javascript Math.E.toFixed', 'javascript', 'const s = Math.E.toFixed(2);');
+silent('javascript x.toFixed', 'javascript', 'const s = x.toFixed(2);');
+silent('typescript toPrecision', 'typescript', 'const s = y.toPrecision(3);');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
