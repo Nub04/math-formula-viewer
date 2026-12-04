@@ -1,7 +1,7 @@
 /**
  * Math in Markdown and LaTeX documents, through the activation module: the
- * hover, the inline preview, and the Markdown settings that change what a
- * document renders.
+ * hover, the inline preview, LaTeX Workshop's hover, and the Markdown
+ * settings that change what a document renders.
  */
 
 import { test } from 'node:test';
@@ -71,6 +71,27 @@ test('LaTeX: hover and inline preview, display math only inline', async () => {
   await settle();
   // Display math only, and the label is not drawn.
   assert.deepEqual(inlineTex(editor), [' b^2 ', '\\begin{equation} c  \\end{equation}']);
+  vscode.window.activeTextEditor = undefined;
+  changeSettings({});
+});
+
+test('LaTeX: no hover while LaTeX Workshop shows its own, but the inline preview still draws', async () => {
+  const lines = ['Text $a$ here.', '\\[ b^2 \\]', '\\begin{equation} c \\label{x} \\end{equation}'];
+  const editor = makeEditor(lines, 'latex');
+  vscode.window.activeTextEditor = editor;
+  const preview = { inlinePreview: true, inlineScope: 'visibleRange', debounceMs: 0 };
+  changeSettings({ ...preview, 'hover.preview.enabled': true });
+  changeSettings({ ...preview, 'hover.preview.enabled': true }, 'latex-workshop.hover.preview.enabled');
+  assert.equal(await hoverTex(editor.document, 1, 4), undefined);
+  await settle();
+  // Display math only, and the label is not drawn.
+  assert.deepEqual(inlineTex(editor), [' b^2 ', '\\begin{equation} c  \\end{equation}']);
+
+  // With LaTeX Workshop's hover off (or LaTeX Workshop not installed), ours shows.
+  changeSettings({ ...preview, 'hover.preview.enabled': false }, 'latex-workshop.hover.preview.enabled');
+  assert.equal(await hoverTex(editor.document, 0, 6), 'a');
+  changeSettings(preview, 'latex-workshop.hover.preview.enabled');
+  assert.equal(await hoverTex(editor.document, 1, 4), ' b^2 ');
   vscode.window.activeTextEditor = undefined;
   changeSettings({});
 });

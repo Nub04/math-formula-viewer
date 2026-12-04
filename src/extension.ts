@@ -121,6 +121,13 @@ interface DocConfig {
   markdownMath: boolean;
   /** `markdown.math.macros`, as the preview uses them. */
   macros: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * `latex-workshop.hover.preview.enabled`. LaTeX Workshop already shows a
+   * formula hover in `.tex` files, so this one stays out while it does. The
+   * setting reads `undefined` when LaTeX Workshop is not installed, and
+   * then this hover shows.
+   */
+  latexWorkshopHover: boolean;
 }
 
 /** {@link DocConfig}, read on first use after any change to it. */
@@ -139,7 +146,8 @@ function docConfig(): DocConfig {
     const macros = markdown.get<unknown>('math.macros');
     cachedDocConfig = {
       markdownMath: markdown.get<boolean>('math.enabled', true) !== false,
-      macros: macros && typeof macros === 'object' ? (macros as Record<string, unknown>) : undefined
+      macros: macros && typeof macros === 'object' ? (macros as Record<string, unknown>) : undefined,
+      latexWorkshopHover: vscode.workspace.getConfiguration('latex-workshop').get<boolean>('hover.preview.enabled') === true
     };
   }
   return cachedDocConfig;
@@ -728,6 +736,10 @@ function isTransientRenderFailure(err: unknown): boolean {
 /** Hover provider: the primary way formulas are surfaced. */
 const hoverProvider: vscode.HoverProvider = {
   async provideHover(document, position, token): Promise<vscode.Hover | undefined> {
+    // LaTeX Workshop's own hover already shows the formula; a second image
+    // in the same hover box would only repeat it. The inline preview, which
+    // LaTeX Workshop does not have, is unaffected.
+    if (document.languageId === 'latex' && docConfig().latexWorkshopHover) return undefined;
     const latex = computeLatex(document, position);
     if (!latex || token.isCancellationRequested) return undefined;
 
@@ -1004,7 +1016,9 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('mathViewer')) onSettingsChanged();
-      if (e.affectsConfiguration('markdown.math')) onDocSettingsChanged();
+      if (e.affectsConfiguration('markdown.math') || e.affectsConfiguration('latex-workshop.hover.preview.enabled')) {
+        onDocSettingsChanged();
+      }
     }),
     vscode.window.onDidChangeActiveColorTheme(() => {
       // The glyph colour is baked into every cached SVG.
