@@ -155,10 +155,13 @@ character loop; no regular expression touches the document.
   `$...$` (not after or before a word character, so `$5 and $6` is text),
   `$$...$$` inline and as a block, and ```` ```math ```` fences. `\[...\]`
   and `\(...\)` are not math in the preview, so they are not math here.
-  Code spans, fenced and indented code and HTML comments are skipped. In a
-  notebook Markdown cell a bare `\begin{...}` block after a blank line is
-  math as well, as in the notebook renderer. `markdown.math.enabled` and
-  `markdown.math.macros` are honoured.
+  Code spans, fenced and indented code, HTML comments and tags, autolinks,
+  bare URLs and link destinations (`[text](url)`) are skipped. Right after
+  an opening HTML tag such as `<span>` no `$...$` opens, as in the plugin,
+  until the next line, tag, code span or link. In a notebook Markdown cell a
+  bare `\begin{...}` block after a blank line is math as well, as in the
+  notebook renderer. `markdown.math.enabled` and `markdown.math.macros` are
+  honoured.
 - LaTeX: `$`, `$$`, `\(...\)`, `\[...\]` and the `equation`, `align`,
   `gather`, `multline`, `flalign`, `alignat` and `eqnarray` environments
   (starred too), and `math` and `displaymath`. `%` comments, `verbatim`-like
@@ -176,19 +179,45 @@ character loop; no regular expression touches the document.
   extension when a notebook opens.
 
 A document's macros never reach MathJax. `\newcommand`, `\renewcommand`,
-`\DeclareRobustCommand`, `\DeclareMathOperator` and `\def` with `#1`..`#9`
-parameters are read by the scanner and expanded there; in LaTeX a definition
-inside math is local to that formula, in Markdown it carries to later
-formulas, as KaTeX's `globalGroup` does in the preview. Whatever is not
-modelled makes its name unrenderable: `\let`, `\edef`, `\xdef`,
-`\futurelet`, environments, delimited `\def` parameters, and
-`\providecommand` of a name the document has not defined (a built-in of
-that name would win in LaTeX, and which names are built in is not known
-without MathJax). After expansion a formula that still holds a definer,
-`\begingroup`, `\endgroup`, `\global`, `\require`, `\mmlToken`, `\ref` or
-`\eqref` renders nothing; `\label{...}` is dropped. The renderer refuses
-definitions and unknown control sequences on its own as well and resets
-what a formula can change after every render (see Security posture).
+`\DeclareRobustCommand`, `\DeclareMathOperator`, and `\def` and `\gdef` with
+`#1`..`#9` parameters are read by the scanner and expanded there, as TeX
+reads them: an argument never runs into a control word of the body (`\to#1`
+with `p` is `\to p`, not `\top`). Scope follows TeX. In LaTeX a definition
+ends with its group: braces, an environment other than `document`,
+`\begingroup`, or the formula it is in; `\gdef`, `\xdef` and `\global` reach
+past every group. In Markdown a definition carries to later formulas, as
+KaTeX's `globalGroup` does in the preview, unless it is inside braces in its
+formula.
+
+Whatever is not certain makes its name unrenderable:
+
+- a definition that is not modelled: `\let`, `\edef`, `\xdef`, `\futurelet`,
+  delimited `\def` parameters, and every other definer, known by its shape
+  (`\RenewDocumentCommand`, `\DeclarePairedDelimiter`, `\newrobustcmd`,
+  `\NewCommandCopy`, `\mathchardef`, ...). A redefined environment renders
+  nothing, nor its command form (`\pmatrix`);
+- `\providecommand` of a name the document has not defined (a built-in of
+  that name would win in LaTeX, and which names are built in is not known
+  without MathJax);
+- a definition whose running is not known: in braces right after a command,
+  which may be an argument run anywhere (`\AtBeginDocument{...}`), from the
+  closing brace on; under a conditional (`\ifx ... \fi`); through
+  `\csname`; inside a stored macro body, which runs where the macro is used;
+  and, in Markdown, after other math in its formula, since KaTeX stops at the
+  first error.
+
+`\iffalse ... \fi` is skipped, as TeX skips it. After `\usepackage{physics}`,
+`\div` renders nothing, and so do `\sin`, `\log` and the other functions
+physics gives a `[power]` argument when a `[` follows them; a unit test
+derives both lists from MathJax's own physics package. A definition body is
+read to its closing brace however long it is: one over 1,000 characters is
+not kept, and an unclosed one takes the rest of the file, as in TeX.
+
+After expansion a formula that still holds a definer, `\begingroup`,
+`\endgroup`, `\global`, `\require`, `\mmlToken`, `\ref` or `\eqref` renders
+nothing; `\label{...}` is dropped. The renderer refuses definitions and
+unknown control sequences on its own as well and resets what a formula can
+change after every render (see Security posture).
 
 What renders nothing, because the region cannot be read with certainty: an
 unclosed region, a region that crosses a blank line, unbalanced braces, an
@@ -198,7 +227,8 @@ unknown). An unclosed `$$` block in Markdown runs to the end of the
 document, as in the preview, so nothing after it renders.
 
 Bounds: a document over 1,000,000 characters renders nothing; a region is
-at most 3,000 characters and 80 lines; at most 200 definitions are kept,
+at most 3,000 characters and 80 lines; LaTeX groups nest at most 100 deep
+(deeper, nothing renders); at most 200 definitions are kept,
 2,000 names tracked and 1,000 characters per body (past the first two
 limits, nothing renders); `markdown.math.macros` takes at most 200 entries;
 expansion stops at 500 macros per formula, 1,000 per call and 4,000
@@ -213,14 +243,33 @@ needs no other key.
 
 `test/fuzz-docs.js` runs in `npm test`: input families built against a
 linear scan (backtick runs of many lengths in one paragraph, unclosed
-openers on every line, escaped dollars, unclosed `\verb` and `\url`,
-expansion in every formula) at n and 4n characters, where the time must
-grow about linearly; seeded random documents of TeX and Markdown pieces,
-whose formulas must be bounded and free of state-changing commands, and
-whatever the real renderer draws of them inert; and code formulas, which
-must render byte for byte the same after every fuzzed document formula. A
-`--long` run (3,000 random documents, 800,000-character families) passed
-with the slowest scan of a family at 32 ms.
+openers on every line, escaped dollars, unclosed `\verb`, `\url`, link
+destinations, tags, quoted attributes and autolinks, unclosed definition
+bodies and defaults, conditionals and groups on every line, expansion in
+every formula) at n and 4n characters, where the time must grow about
+linearly; seeded random documents of TeX and Markdown pieces, whose
+formulas must be bounded and free of state-changing commands, and whatever
+the real renderer draws of them inert; and code formulas, which must render
+byte for byte the same after every fuzzed document formula. A `--long` run
+(3,000 random documents, 800,000-character families, `formulasIn` and
+`formulaAt` timed together) passed with the slowest family at 29 ms (fence
+openers); an unclosed `\def\a{` repeated takes 1.4 ms.
+
+Known gaps, where a formula can still be drawn with a meaning the document
+does not give it:
+
+- Files the document reads are not read: macros from `\input`, `\include`,
+  a class or a package of the author's own, or the main file of a
+  multi-file project while a chapter is open. A name defined only there is
+  unknown and renders nothing, but a built-in it redefines is drawn with its
+  built-in meaning. Of public packages only `physics` is modelled.
+- `markdown.math.macros` is read for the window, not per folder: in a
+  multi-root workspace whose folders set it differently, every folder gets
+  the window's value.
+- In Markdown, math in an image's alt text (`![$x$](a.png)`) is drawn on
+  hover; the preview does not draw it.
+- The notebook inline preview was checked against a stand-in for the VS
+  Code API (`test/unit/fake-vscode.ts`), not in a running VS Code.
 
 ## Measured
 
@@ -235,7 +284,7 @@ Node's; the extension host runs Electron's V8.
 |---|---|
 | Activation bundle `dist/extension.js` | 10.5 KB, 4.3 KB gzipped (language manifest and providers only) |
 | Engine `dist/engine.js` (lazy, first formula) | 70.4 KB, 24.5 KB gzipped |
-| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 15.0 KB, 5.5 KB gzipped; never loaded by code hovers |
+| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 22.7 KB, 8.0 KB gzipped; never loaded by code hovers |
 | Language syntax (lazy) | 23 JSON files, 22.0 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
 | Heap after activation | 69 KB |
@@ -246,8 +295,8 @@ Node's; the extension host runs Electron's V8.
 | First hover, cold (engine, C table, MathJax, render) | ~69 ms |
 | First new hover after an idle release | ~17 ms, or ~66 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
-| Markdown only: heap after the first formula, MathJax | 5.51 MB; 3.27 MB after idle release |
-| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~66 ms |
+| Markdown only: heap after the first formula, MathJax | 5.55 MB; 3.30 MB after idle release |
+| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~65 ms |
 
 What document math costs a session that never opens one: 1,060 bytes of
 activation bundle (371 gzipped) and 3.9 KB of heap after activation, for
@@ -601,9 +650,12 @@ approximation of intent, not a proof.
   checks that code formulas render byte for byte the same after thousands
   of fuzzed document formulas.
 - Generated SVG is sanitized. Script, `foreignObject`, `iframe`, and `image`
-  elements are removed, event handler attributes are stripped, and `href` is
-  narrowed to same-document fragments so MathJax's glyph cache still resolves
-  while nothing can reach outside the file. Verified: no dangling references and
+  elements are removed, event handler attributes and every `style` attribute
+  are stripped (MathJax's drawing uses none; CSS can spell `url(` with
+  escapes), any `url(...)` that is not a same-document fragment becomes
+  `none`, and `href` is narrowed to same-document fragments so MathJax's
+  glyph cache still resolves while nothing can reach outside the file. The
+  inert check after it refuses any of these that survive. Verified: no dangling references and
   no external URLs beyond the two XML namespace declarations.
 - `MarkdownString.isTrusted` is left false, so no `command:` link can be
   embedded in a hover.
