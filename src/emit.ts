@@ -744,7 +744,7 @@ function isIntegerLiteral(text: string, dialect: Dialect): boolean {
  * conversion or cast to an integer type, an integer division, or the sum,
  * difference, product or remainder of such values.
  */
-function isIntegerValue(node: Node, dialect: Dialect): boolean {
+export function isIntegerValue(node: Node, dialect: Dialect): boolean {
   switch (node.t) {
     case 'num':
       return isIntegerLiteral(node.v, dialect);

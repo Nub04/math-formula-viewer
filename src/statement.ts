@@ -30,6 +30,8 @@ export interface Statement {
   declaredInt?: boolean;
   /** The type's own words written before the target (`double complex z = ...` gives `double`, `complex`; `std::complex<double>` gives none). */
   typeWords?: string[];
+  /** True for a declaration that writes no type (`let r = ...`): the target takes the value's own type. */
+  inferred?: boolean;
   /** For `define`: the function name and its parameter names. */
   fn?: { name: string; params: string[] };
 }
@@ -358,9 +360,13 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   }
   // Annotation: `x: f64`, `val r: Double`. The name comes before the colon.
   const colon = topLevel(toks, lhsFrom, lhsTo, (t) => t.text === ':');
+  let typed = colon.length > 0;
   if (colon.length) lhsTo = colon[0];
   // Go's `var x float64`: the name comes first.
-  if (declared && dialect.typeAfterName && toks[lhsFrom].kind === 'ident') lhsTo = lhsFrom + 1;
+  if (declared && dialect.typeAfterName && toks[lhsFrom].kind === 'ident') {
+    if (lhsTo > lhsFrom + 1) typed = true;
+    lhsTo = lhsFrom + 1;
+  }
   if (lhsFrom >= lhsTo) return undefined;
 
   // Tuple targets: `a, b = ...`, `(q, r) = ...`, `[q, r] = ...`.
@@ -426,5 +432,6 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   const statement: Statement = { kind: 'assign', text, targets };
   if (declaredInt) statement.declaredInt = true;
   if (typeWords?.length) statement.typeWords = typeWords;
+  if (declared && !typed && !typeWords && targets.length === 1) statement.inferred = true;
   return [statement];
 }

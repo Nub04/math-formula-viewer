@@ -78,6 +78,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   HLSL and WGSL, whose specs do not state how integer division rounds). `/` between two values the line shows to be
   integers (literals, conversions to an integer type) truncates:
   `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`.
+- `contextQuotient` (Swift). A literal takes its type from context, so only a
+  declaration that writes no type and holds integers alone divides them as
+  integers: `let r = 7 / 2` is `\operatorname{trunc}(7/2)`, while
+  `let r: Double = 7 / 2` and `let r = 7 / 2 * x` stay fractions.
 
 ### How a name is read
 

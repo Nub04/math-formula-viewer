@@ -480,6 +480,14 @@ line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h 
 line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
 // A Swift literal takes its type from context: `let r: Double = 7 / 2` is 3.5.
 line('swift 7 / 2 is a fraction', 'swift', 'let r: Double = 7 / 2', 'r = \\frac{7}{2}');
+// With nothing to give them a type, Swift's integer literals are Int: an
+// unannotated `let r = 7 / 2` is 3. A name beside them, an annotation or a
+// plain assignment to a variable of unknown type keeps the fraction.
+line('swift unannotated let of literals truncates', 'swift', 'let r = 7 / 2', 'r = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('swift unannotated var of literals truncates', 'swift', 'var r = (7 + 1) / 3', 'r = \\operatorname{trunc}\\left(\\frac{7 + 1}{3}\\right)');
+line('swift literals beside a name stay a fraction', 'swift', 'let r = 7 / 2 * x', 'r = \\frac{7}{2} \\cdot x');
+line('swift a float literal keeps the fraction', 'swift', 'let r = 7 / 2 + 0.5', 'r = \\frac{7}{2} + 0.5');
+line('swift assignment of literals stays a fraction', 'swift', 'r = 7 / 2', 'r = \\frac{7}{2}');
 line('javascript 7 / 2 is a fraction', 'javascript', 'const q = 7 / 2;', 'q = \\frac{7}{2}');
 
 // A bare name shaped like a constant formula is a variable: `PI_2` and

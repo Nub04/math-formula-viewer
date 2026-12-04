@@ -321,6 +321,12 @@ export interface SyntaxSpec {
    */
   intQuotient?: boolean;
   /**
+   * Integer division truncates, but an integer literal takes its type from
+   * context (Swift): only a declaration that writes no type and whose value
+   * is integers alone (`let r = 7 / 2`, 3) shows its divisions to be integer.
+   */
+  contextQuotient?: boolean;
+  /**
    * Library conventions this language's standard functions follow where they
    * differ from the shared reading: `"log/2": "base-first"`, `"mod/2": "rem"`.
    * Not syntax, so kept and counted apart from it.

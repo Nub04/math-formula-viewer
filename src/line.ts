@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, foldCase, identTex, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, foldCase, identTex, isIntegerValue, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -173,6 +173,8 @@ function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple:
  * imaginary unit in a statement declared with that word beside a floating
  * type (`double complex`, `float complex`), and nowhere else: not in C++'s
  * `std::complex<double>` or a deduced `complex`, where no such macro exists.
+ * Where a literal takes its type from context, a declaration that writes no
+ * type and holds integers alone divides them as integers.
  */
 function dialectForStatement(statement: Statement, dialect: Dialect, limits: Limits): Dialect {
   const words = statement.typeWords;
@@ -189,11 +191,22 @@ function dialectForStatement(statement: Statement, dialect: Dialect, limits: Lim
     const name = targetName(target, dialect, limits);
     if (name) variables.add(foldCase(name, dialect));
   }
-  if (!imag.length && !variables.size) return dialect;
+  const intQuotient = !dialect.intQuotient && dialect.contextQuotient === true && statement.inferred === true && integersAlone(statement.text, dialect, limits);
+  if (!imag.length && !variables.size && !intQuotient) return dialect;
   const out: Dialect = { ...dialect };
+  if (intQuotient) out.intQuotient = true;
   if (imag.length) out.imagNames = [...(dialect.imagNames ?? []), ...imag.filter((n) => !variables.has(foldCase(n, dialect)))];
   if (variables.size) out.variables = variables;
   return out;
+}
+
+/** True when a value is made of integers alone (`7 / 2 % 3`), read as a language whose integer division truncates. */
+function integersAlone(text: string, dialect: Dialect, limits: Limits): boolean {
+  try {
+    return isIntegerValue(Parser.parse(text, dialect, limits), { ...dialect, intQuotient: true });
+  } catch {
+    return false;
+  }
 }
 
 /** The plain name a target assigns to (`x`, `w` of `w[j]`, `y` of `y(k)`), if any. */

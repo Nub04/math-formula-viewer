@@ -408,6 +408,9 @@ const swift: SyntaxSpec = {
   id: 'swift',
   genericCalls: true,
   languages: ['swift'],
+  // A literal takes its type from context: `let r: Double = 7 / 2` is 3.5,
+  // an unannotated `let r = 7 / 2` is the Int 3.
+  contextQuotient: true,
   ...C_COMMENTS,
   stringDelims: ['"'],
   docMarkers: ['///', '/**'],
