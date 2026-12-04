@@ -234,6 +234,21 @@ function skipSpaces(s: string, i: number, newlines: boolean): number {
   return i;
 }
 
+/**
+ * Skip the spaces TeX drops between tokens here: spaces and tabs, and at
+ * most one line end (two make a paragraph break, which is a token).
+ */
+function skipTokenSpaces(s: string, i: number): number {
+  i = skipSpaces(s, i, false);
+  if (s.charCodeAt(i) === 10 && !blankLineAt(s, i + 1)) i = skipSpaces(s, i + 1, false);
+  return i;
+}
+
+/** End of the control sequence whose backslash is at `i`: a word, or one character. */
+function controlEnd(s: string, i: number): number {
+  return isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+}
+
 /** Remove `%` comments (to end of line) from LaTeX text; `\%` is kept. */
 function stripComments(s: string): string {
   if (s.indexOf('%') < 0) return s;
@@ -351,10 +366,12 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
   }
 
   if (word === 'def' || word === 'gdef') {
+    i = skipTokenSpaces(s, i);
     if (s.charCodeAt(i) !== 92) return -1;
-    const end = isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+    const end = controlEnd(s, i);
     const name = s.slice(i, end);
-    i = end;
+    // Spaces after a control word are not tokens; after a control symbol they are.
+    i = isLetter(s.charCodeAt(i + 1)) ? skipTokenSpaces(s, end) : end;
     // Parameter text: only #1#2...#k is understood.
     let nargs = 0;
     while (s.charCodeAt(i) === 35 && s.charCodeAt(i + 1) === 49 + nargs) {
@@ -377,8 +394,9 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
 
   // \let, \edef, \xdef, \futurelet, environments: not modelled. Mark the
   // name, when there is one, so a formula that uses it renders nothing.
+  i = skipTokenSpaces(s, i);
   if (s.charCodeAt(i) === 92) {
-    const end = isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
+    const end = controlEnd(s, i);
     table.set(s.slice(i, end), null);
     return end;
   }

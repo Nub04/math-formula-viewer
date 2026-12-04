@@ -101,6 +101,18 @@ test('latex: \\let, \\edef and unknown definers make their name unrenderable', (
   assert.deepEqual(all('latex', '$\\let\\foo\\bar x$ $\\edef\\foo{abc} x$ $y$'), ['y']);
 });
 
+test('spaces after \\def, \\let and a control-word name are skipped, as TeX does', () => {
+  assert.deepEqual(all('latex', '\\def \\epsilon {\\varepsilon}\n\n$\\epsilon$'), ['\\varepsilon']);
+  assert.deepEqual(all('latex', '\\def\\pair #1#2{(#1, #2)}\n$\\pair ab$'), ['(a, b)']);
+  assert.deepEqual(all('latex', '\\gdef\n\\epsilon{\\varepsilon}\n$\\epsilon$'), ['\\varepsilon']);
+  assert.deepEqual(all('markdown', '$\\def \\tt #1{\\to#1}$ $\\tt p$'), ['\\to p']);
+  // \let is not modelled: its name renders nothing, with or without spaces or `=`.
+  assert.deepEqual(all('latex', '\\let \\vec\\mathbf\n\n$\\vec v$ $w$'), ['w']);
+  assert.deepEqual(all('latex', '\\let\\vec = \\mathbf\n$\\vec v$ $w$'), ['w']);
+  // A space after a parameter is a delimiter: not modelled, so the name renders nothing.
+  assert.deepEqual(all('latex', '\\def\\x#1 {#1}\n$\\x a$ $w$'), ['w']);
+});
+
 test('latex: \\providecommand of a name the document has not defined is unrenderable', () => {
   // A built-in of that name would win in LaTeX, and which names are built in
   // is not known here.
