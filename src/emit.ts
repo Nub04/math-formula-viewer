@@ -330,7 +330,10 @@ function lastSeparator(name: string, dialect: Dialect): string {
 // ------------------------------------------------- what a statement draws
 
 /** The key a name is recorded under: the name as the language identifies it. */
-const nameKey = (name: string, dialect: Dialect): string => `v:${dialect.caseInsensitive ? name.toLowerCase() : name}`;
+/** A name as the language compares names: folded to lower case where case is ignored (`PI` is `pi` in Fortran). */
+export const foldCase = (name: string, dialect: Dialect): string => (dialect.caseInsensitive ? name.toLowerCase() : name);
+
+const nameKey = (name: string, dialect: Dialect): string => `v:${foldCase(name, dialect)}`;
 
 /** Record that `key` was drawn as `tex`, when the statement is keeping count. */
 export function noteDrawn(dialect: Dialect, key: string, tex: string): void {
@@ -387,7 +390,7 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   // A name with a letter that has no glyph here (`café`) would be drawn cut
   // short, as another name. Nothing is drawn instead.
   if (!isDrawableName(name)) throw new Error('undrawable name');
-  const variable = asVariable || dialect.variables?.has(name) === true;
+  const variable = asVariable || dialect.variables?.has(foldCase(name, dialect)) === true;
   if (!variable && dialect.imagNames?.includes(name)) return imaginaryUnit(dialect);
   const constant = variable ? undefined : constantLatex(name, dialect);
   // A library's spelling is the constant itself, recorded by its value, so

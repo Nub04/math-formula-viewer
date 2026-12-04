@@ -342,7 +342,8 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
   /** Every operator spelling the lexer must recognise, longest first. */
   operators: string[];
   /**
-   * For one statement only: names it assigns to, which are variables there
+   * For one statement only: names it assigns to (case folded where the
+   * language ignores case), which are variables there
    * whatever they spell (`pi = pi + 1`).
    */
   variables?: ReadonlySet<string>;

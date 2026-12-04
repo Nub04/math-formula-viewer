@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, identTex, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, foldCase, identTex, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -187,11 +187,11 @@ function dialectForStatement(statement: Statement, dialect: Dialect, limits: Lim
   const variables = new Set<string>();
   for (const target of statement.targets ?? []) {
     const name = targetName(target, dialect, limits);
-    if (name) variables.add(name);
+    if (name) variables.add(foldCase(name, dialect));
   }
   if (!imag.length && !variables.size) return dialect;
   const out: Dialect = { ...dialect };
-  if (imag.length) out.imagNames = [...(dialect.imagNames ?? []), ...imag.filter((n) => !variables.has(n))];
+  if (imag.length) out.imagNames = [...(dialect.imagNames ?? []), ...imag.filter((n) => !variables.has(foldCase(n, dialect)))];
   if (variables.size) out.variables = variables;
   return out;
 }

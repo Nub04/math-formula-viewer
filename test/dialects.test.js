@@ -483,6 +483,9 @@ line('javascript Infinity', 'javascript', 'const res = x / Infinity;', '\\mathit
 // A name the line assigns to or indexes is a variable, whatever it spells.
 line('julia indexed pi is a variable', 'julia', 'res = pi[k] + 1', '\\mathit{res} = \\mathit{pi}_{k} + 1');
 line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} = \\mathit{pi} + 1');
+// Fortran names ignore case: `PI` and `pi` are one variable.
+line('fortran assigned PI is the variable pi', 'FortranFreeForm', 'PI = pi + 1', '\\mathit{PI} = \\mathit{pi} + 1');
+line('fortran assigned pi is the variable PI', 'FortranFreeForm', 'pi = PI * 2', '\\mathit{pi} = \\mathit{PI} \\cdot 2');
 line('python assigned inf is a variable', 'python', 'inf = inf * 2', '\\mathit{inf} = \\mathit{inf} \\cdot 2');
 
 // Traps that caught one of the earlier prototypes, held here for good.
