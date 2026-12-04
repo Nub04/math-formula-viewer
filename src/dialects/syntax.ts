@@ -318,6 +318,8 @@ const python: SyntaxSpec = {
   // A bare `inf` or `nan` is numpy's (`from numpy import inf`) or a
   // variable: Python itself spells them `math.inf` and `float('inf')`.
   unclearNames: ['inf', 'INF', 'nan', 'NAN'],
+  // SymPy's imaginary unit.
+  imagNames: ['sp.I', 'sympy.I'],
   arrayTransposes: true,
   // SciPy's `constants.e` is the elementary charge.
   conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse', 'constants.e': 'name', 'scipy.constants.e': 'name' }
@@ -1267,7 +1269,7 @@ const sage: SyntaxSpec = {
   callTargets: true,
   // `I` and `i` are Sage's imaginary unit and `e` Euler's number, unless the
   // lines in view assign them.
-  imagNames: ['I', 'i'],
+  imagNames: ['I', 'i', ...(python.imagNames ?? [])],
   // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
   conventions: { ...python.conventions, e: 'constant', oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };

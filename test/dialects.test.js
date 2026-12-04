@@ -1774,6 +1774,9 @@ console.log('count quotients and sympy I');
 silent('scala sum over size', 'scala', 'val mean = xs.sum / xs.size');
 silent('cpp total over size()', 'cpp', 'double m = total / v.size();');
 line('cpp a real literal over size()', 'cpp', 'double m = 1.0 / v.size();', R`m = \frac{1.0}{\operatorname{size}\left(v\right)}`);
+// SymPy's I is the imaginary unit.
+line('python sp.I', 'python', 'z = sp.exp(sp.I * x)', R`z = \mathrm{e}^{\mathrm{i} \cdot x}`);
+line('python sympy.I', 'python', 'z = sympy.I * x', R`z = \mathrm{i} \cdot x`);
 
 console.log('');
 if (failures.length) {
