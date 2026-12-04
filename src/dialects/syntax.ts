@@ -90,7 +90,10 @@ const c: SyntaxSpec = {
   intTypes: C_INT,
   declWords: DECL_C,
   ternary: 'c',
-  directiveLeads: ['#']
+  directiveLeads: ['#'],
+  // `saturate` is HLSL's and Metal's; here it is a user function. CUDA's
+  // intrinsic `__saturatef` still clamps.
+  conventions: { 'saturate/1': 'generic' }
 };
 
 const java: SyntaxSpec = {

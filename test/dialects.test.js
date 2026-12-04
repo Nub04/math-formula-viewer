@@ -408,6 +408,14 @@ line('cpp library special function', 'cpp', 'double j = std::cyl_bessel_j(nu, x)
 silent('rust crate path', 'rust', 'let back = crate::isosig::to_isosig(&mine);');
 silent('rust counter step', 'rust', 'rep.props_checked += 1;');
 
+// ------------------------------------------------- traps a second review confirmed
+console.log('traps a second review confirmed');
+// `saturate` is HLSL's; in C, C++ and CUDA it is a user function. CUDA's
+// own intrinsic `__saturatef` still clamps.
+line('cuda saturate is a user function', 'cuda-cpp', 'float sat = saturate(x);', '\\mathit{sat} = \\operatorname{saturate}\\left(x\\right)');
+line('cuda __saturatef clamps', 'cuda-cpp', 'float s = __saturatef(x);', 's = \\operatorname{clamp}\\left(x,\\;0,\\;1\\right)');
+line('hlsl saturate clamps', 'hlsl', 'float res = saturate(d);', '\\mathit{res} = \\operatorname{clamp}\\left(d,\\;0,\\;1\\right)');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

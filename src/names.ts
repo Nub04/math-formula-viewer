@@ -94,6 +94,11 @@ interface Candidate {
   stem: string;
   /** A dimension suffix (`norm3d`, `max3`) that fixes the arity. */
   dim?: number;
+  /**
+   * A vendor intrinsic (`__saturatef`): its meaning is the vendor's, so a
+   * language's `generic` override of the plain spelling does not reach it.
+   */
+  intrinsic?: boolean;
 }
 
 /**
@@ -109,10 +114,11 @@ interface Candidate {
 function candidates(last: string): Candidate[] {
   let name = last.startsWith('@') ? last.slice(1) : last;
   const out: Candidate[] = [];
+  let intrinsic = false;
   const push = (stem: string): void => {
     if (stem.length === 0) return;
     const s = squash(stem);
-    if (!out.some((c) => c.stem === s)) out.push({ stem: s });
+    if (!out.some((c) => c.stem === s)) out.push(intrinsic ? { stem: s, intrinsic } : { stem: s });
     // A dimension suffix: `norm3d`, `rnorm4d`, `max3`. Only where the
     // suffix is known to count arguments: glm's `distance2` is squared.
     const m = /^(.*[a-z])([2-9])d?$/.exec(s);
@@ -129,6 +135,7 @@ function candidates(last: string): Candidate[] {
   if (name.startsWith('__') && name.length > 2) {
     // CUDA intrinsics: `__fsqrt_rn`, `__fmaf_rn`, `__expf`, `__dsqrt_rn`.
     let inner = name.slice(2);
+    intrinsic = true;
     const rounding = /_r[nzud]$/.exec(inner);
     if (rounding) inner = inner.slice(0, -3);
     push(inner);
@@ -253,8 +260,9 @@ const MODIFIERS: Modifier[] = [
 ];
 
 /** Look one stem up directly, honouring the language's conventions. */
-function direct(stem: string, arity: number, pos: Position, path: string[], dialect: Dialect | undefined): Resolved | undefined {
-  const convention = dialect?.conventions?.[`${stem}/${arity}`];
+function direct(stem: string, arity: number, pos: Position, path: string[], dialect: Dialect | undefined, intrinsic = false): Resolved | undefined {
+  // An override reads the language's own spelling, never a vendor intrinsic.
+  const convention = intrinsic ? undefined : dialect?.conventions?.[`${stem}/${arity}`];
   if (convention === 'generic') return undefined;
   if (convention === 'base-first' && canonical(stem) === 'log' && arity === 2) {
     return { spec: { latex: '\\log_{#1}\\left(#2\\right)' }, key: 'log' };
@@ -304,7 +312,7 @@ export function resolveName(name: string, arity: number, pos: Position, dialect?
       if (hit) return hit;
       continue;
     }
-    const hit = direct(cand.stem, arity, pos, path, dialect) ?? modified(cand.stem, arity, pos, path, dialect);
+    const hit = direct(cand.stem, arity, pos, path, dialect, cand.intrinsic) ?? modified(cand.stem, arity, pos, path, dialect);
     if (hit) return hit;
   }
   return undefined;
