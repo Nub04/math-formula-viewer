@@ -1085,6 +1085,9 @@ const lean: SyntaxSpec = {
       'Finset.Icc/2': ['Icc', 'U', 'U'], 'Finset.Ico/2': ['Ico', 'U', 'U']
     },
     fieldNamespaces: ['Real', 'Complex'],
+    wrapping: [
+      'Fin', 'ZMod', 'BitVec', 'UInt8', 'UInt16', 'UInt32', 'UInt64', 'USize', 'Int8', 'Int16', 'Int32', 'Int64', 'ISize'
+    ],
     declarations: ['theorem', 'lemma', 'def', 'example', 'abbrev'],
     modifiers: ['private', 'protected', 'noncomputable', 'nonrec', 'scoped', 'local', 'unsafe', 'partial'],
     reserved: [

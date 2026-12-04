@@ -1264,6 +1264,15 @@ line('hlsl a real into an int truncates', 'hlsl', 'int k = x * 0.5;', R`k = \ope
 line('c a rounded value into a long is whole', 'c', 'long k = lround(x * 100.0);', R`k = \operatorname{round}\left(x \cdot 100.0\right)`);
 line('c names into an int are taken as integers', 'c', 'int n = a + b;', R`n = a + b`);
 
+console.log('lean wrapping types');
+// Arithmetic in a Lean type that wraps (Fin n, UInt8, ZMod n) is not drawn.
+silent('lean Fin addition wraps', 'lean4', 'theorem b1 (a : Fin 5) : a + 1 > a := by sorry');
+silent('lean UInt8 addition wraps', 'lean4', 'theorem b2 (a : UInt8) : a + 1 > a := by sorry');
+silent('lean USize product wraps', 'lean4', 'theorem b6 (a b : USize) : a * b = b * a := by sorry');
+silent('lean ZMod product wraps', 'lean4', 'theorem b3 (a : ZMod 5) : a * 2 = a + a := by sorry');
+line('lean a Fin comparison has no arithmetic', 'lean4', 'theorem b7 (a b : Fin 5) : a < b := by sorry', R`a < b`);
+line('lean natural addition is drawn', 'lean4', 'theorem b4 (a : ℕ) : a + 1 > a := by sorry', R`a + 1 > a`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

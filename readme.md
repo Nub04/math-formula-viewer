@@ -284,7 +284,10 @@ anything else, a `-`, `/` or `%` leaves the statement undrawn: ℤ division
 and remainder, a type the reader does not know (`ℝ≥0`, `Fin n`, a variable
 `E`), a cast `↑n` whose target unification decides, the argument of an
 unqualified `exp`, and a sum that truncates inside a larger tree. An
-exponent is typed on its own, so `x ^ (1 / 2)` is drawn with `⌊1/2⌋`.
+exponent is typed on its own, so `x ^ (1 / 2)` is drawn with `⌊1/2⌋`. A value of a type
+whose arithmetic wraps (`Fin n`, `ZMod n`, `BitVec n`, `UInt8` to `UInt64`,
+`USize`, `Int8` to `Int64`, `ISize`) leaves any arithmetic on it undrawn,
+`+` and `*` included: `a + 1 > a` is false for `a : Fin 5` at 4.
 
 Also left undrawn: field notation (`h.le`, `s.sum f`), projections (`p.1`),
 `f(x)` without a space (not an application in Lean), `n!` (one name),

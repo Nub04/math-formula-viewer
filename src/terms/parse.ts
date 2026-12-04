@@ -80,7 +80,7 @@ export function compileGrammar(g: TermGrammar): Grammar {
     if (slash <= 0 || !(Number(k.slice(slash + 1)) >= 1)) bad(`function ${k}`);
     if (!Array.isArray(v) || v.length !== 3 || !FUNCTION_MEANINGS.has(v[0]) || !CLASSES.has(v[1]) || !CLASSES.has(v[2])) bad(`function ${k}`);
   }
-  for (const list of [g.fieldNamespaces, g.declarations, g.modifiers, g.reserved]) if (!Array.isArray(list)) bad('word list');
+  for (const list of [g.fieldNamespaces, g.wrapping, g.declarations, g.modifiers, g.reserved]) if (!Array.isArray(list)) bad('word list');
 
   const binders = new Map<string, string>(Object.entries(g.binders));
   const spellings = new Set<string>(PUNCT);

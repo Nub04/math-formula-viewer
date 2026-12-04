@@ -44,6 +44,8 @@ export interface FnType {
 /** What a name in scope is known to be. */
 export interface VarInfo {
   c: NumClass;
+  /** A value of a type whose arithmetic wraps: no arithmetic on it is drawn. */
+  wraps?: boolean;
   fn?: FnType;
 }
 
@@ -57,6 +59,13 @@ export type Resolution =
 const ARITH = new Set(['add', 'sub', 'mul', 'div', 'mod']);
 const RELATION = new Set(['eq', 'ne', 'lt', 'gt', 'le', 'ge', 'dvd']);
 const LOGIC = new Set(['and', 'or', 'imp', 'iff']);
+
+/** True when a type's spelling names a type whose arithmetic wraps: `Fin 5`, `UInt8`. */
+export function wrapsType(g: Grammar, spelling: string | undefined): boolean {
+  if (spelling === undefined) return false;
+  const head = spelling.trim().split(' ')[0];
+  return g.raw.wrapping.includes(head);
+}
 
 const rank = (c: NumClass): number => (c === 'N' ? 1 : c === 'Z' ? 2 : c === 'F' ? 3 : 0);
 
@@ -78,9 +87,9 @@ export class Checker {
     return undefined;
   }
 
-  private withVars<T>(vars: Array<[string, NumClass]>, fn: () => T): T {
+  private withVars<T>(vars: Array<[string, NumClass, boolean?]>, fn: () => T): T {
     const scope = new Map<string, VarInfo>();
-    for (const [v, c] of vars) scope.set(v, { c });
+    for (const [v, c, wraps] of vars) scope.set(v, wraps ? { c, wraps } : { c });
     this.scopes.push(scope);
     try {
       return fn();
@@ -128,7 +137,9 @@ export class Checker {
   private tree(root: Term, ctx: Ctx): NumClass {
     const ops: Array<Extract<Term, { t: 'bin' } | { t: 'pre' }>> = [];
     const leaves: Array<NumClass | 'num' | 'dec'> = [];
+    const wrapped: string[] = [];
     const walk = (n: Term): void => {
+      if (n.t === 'name' && this.lookup(n.v)?.wraps) wrapped.push(n.v);
       if (n.t === 'bin' && (ARITH.has(n.op) || (RELATION.has(n.op) && n === root))) {
         ops.push(n);
         walk(n.l);
@@ -149,6 +160,7 @@ export class Checker {
       }
     };
     walk(root);
+    if (wrapped.length > 0 && ops.some((op) => op.t === 'pre' || ARITH.has(op.op))) throw new Error(`arithmetic in a wrapping type (${wrapped[0]})`);
     const c = decide(leaves, ctx);
     for (const op of ops) {
       op.cls = c;
@@ -204,7 +216,7 @@ export class Checker {
       case 'app':
         return this.app(t);
       case 'fun':
-        this.withVars([[t.x.v, typeOf(this.g, t.x.ty)?.[0] ?? 'U']], () => this.check(t.body, FREE));
+        this.withVars([[t.x.v, typeOf(this.g, t.x.ty)?.[0] ?? 'U', wrapsType(this.g, t.x.ty)]], () => this.check(t.body, FREE));
         return 'U';
       default:
         return this.check(t, FREE);

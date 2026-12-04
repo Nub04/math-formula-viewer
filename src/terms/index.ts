@@ -15,7 +15,7 @@
  */
 
 import type { Dialect, Limits, NumClass } from '../types';
-import { Checker, NONE, type Ctx, type FnType, type VarInfo } from './check';
+import { Checker, NONE, wrapsType, type Ctx, type FnType, type VarInfo } from './check';
 import { Drawer, type TermDeps } from './draw';
 import { type Grammar, compileGrammar, isIdentChar, parseTerm, typeOf } from './parse';
 
@@ -275,6 +275,7 @@ function groupsOf(text: string): Group[] {
 
 /** What a binder type says about its names: a number class, or a function between known classes. */
 function infoOf(type: string, g: Grammar): VarInfo {
+  if (wrapsType(g, type)) return { c: 'U', wraps: true };
   const direct = typeOf(g, type);
   if (direct) return { c: direct[0] };
   const pieces = type.split(' → ').map((s) => s.trim());

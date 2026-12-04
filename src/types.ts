@@ -541,6 +541,12 @@ export interface TermGrammar {
   functions: Record<string, [string, NumClass, NumClass]>;
   /** Namespaces whose functions take the shared vocabulary's reading, on and into the field. */
   fieldNamespaces: string[];
+  /**
+   * Types whose arithmetic wraps (`Fin n`, `UInt8`, `ZMod n`), by their first
+   * word: `a + 1 > a` is false for `a : Fin 5` at 4, so no arithmetic on a
+   * value of one is drawn.
+   */
+  wrapping: string[];
   /** Words that open a declaration whose statement is drawn. */
   declarations: string[];
   /** Words that may come before a declaration word. */
