@@ -745,6 +745,8 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
     const base = recv.prec < 100 ? paren(recv.tex) : recv.tex.includes('_') || recv.tex.includes('^') ? `{${recv.tex}}` : recv.tex;
     return { tex: `${base}_{${latexIdent(node.name)}}`, prec: 100 };
   }
+  // A method the language refuses on any receiver (`.max/1` in Python).
+  refusedCall('()', dialect.member[0] ?? '.', node.name, node.args.length, dialect);
   if (node.args.length === 0 && !node.named?.length) {
     const conversion = castOf(node.name, dialect);
     if (conversion) return emitCast(conversion, recv);

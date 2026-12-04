@@ -1164,6 +1164,19 @@ line('modelica qualified epsilon_0 is the name epsilon_0', 'modelica', 'C = Mode
 line('python scipy epsilon_0 is no fraction', 'python', 'C = constants.epsilon_0 * A / d', 'C = \\frac{\\mathit{constants}_{\\epsilon_{0}} \\cdot A}{d}');
 line('c M_PI_2 is still pi over 2', 'c', 'x = M_PI_2 * r;', 'x = \\frac{\\pi}{2} \\cdot r');
 
+console.log('reductions with a receiver or an axis');
+// NumPy's and PyTorch's max and min reduce along an axis: the module is no
+// operand and the second argument is no value.
+silent('python np.max of one array', 'python', 'y = np.max(x)');
+silent('python np.max with an axis keyword', 'python', 'y = np.max(x, axis=0)');
+silent('python np.min with a positional axis', 'python', 'y = np.min(x, 1)');
+silent('python torch.max with a dim', 'python', 'y = torch.max(x, 1)');
+silent('python a.max with an axis', 'python', 'y = a.max(0)');
+silent('python max of an expression with an axis', 'python', 'y = (a + b).max(0)');
+line('python builtin max is still max', 'python', 'y = max(a, b)', 'y = \\max\\left(a,\\;b\\right)');
+line('python np.maximum is the elementwise max', 'python', 'y = np.maximum(a, b)', 'y = \\max\\left(a,\\;b\\right)');
+silent('sage np.max of one array', 'sage', 'y = np.max(x)');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
