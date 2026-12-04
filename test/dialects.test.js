@@ -1658,6 +1658,14 @@ console.log('hlsl negative remainder');
 // HLSL defines % only where both sides have one sign.
 silent('hlsl -7 % 3', 'hlsl', 'float y = -7 % 3;');
 
+console.log('float conversions of quotients, residuals');
+// A float conversion of a quotient that may be of integers is not drawn.
+silent('glsl float(a/b)', 'glsl', 'float y = float(a/b);');
+silent('hlsl (float)(a/b)', 'hlsl', 'float y = (float)(a/b);');
+silent('rust f64::from(a/b)', 'rust', 'let y = f64::from(a/b);');
+line('rust f64::from(n) is a conversion', 'rust', 'let y = f64::from(n) / 2.0;', R`y = \frac{n}{2.0}`);
+line('glsl float(a)/b is drawn', 'glsl', 'float y = float(a)/b;', R`y = \frac{a}{b}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

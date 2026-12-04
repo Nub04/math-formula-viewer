@@ -549,7 +549,10 @@ function castOf(name: string, dialect: Dialect): 'float' | 'int' | undefined {
  * `(double)(a / b)` divide first, perhaps as integers, then convert.
  */
 function castOfQuotient(to: 'float' | 'int', arg: Node, dialect: Dialect): void {
-  if (to === 'float' && truncatesIntegers(dialect) && holdsBareQuotient(arg, dialect)) throw syntaxError('a conversion of a quotient that may be of integers');
+  // Where integer division truncates, or rounds as the language does not say (GLSL, HLSL, WGSL).
+  if (to === 'float' && (truncatesIntegers(dialect) || dialect.unstatedQuotient === true) && holdsBareQuotient(arg, dialect)) {
+    throw syntaxError('a conversion of a quotient that may be of integers');
+  }
 }
 
 /** True for a float literal, or a value converted to a float. */
@@ -888,6 +891,13 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   distributionCall(path, last, dialect);
   if (SAMPLING_WORDS.has(last.toLowerCase()) && typed.some((a) => isDistributionCall(a, dialect))) throw syntaxError('a distribution passed to a sampler');
   symbolicSolve(path, last, args.length, dialect);
+
+  // Rust's `f64::from(n)`: a conversion to the type.
+  if (path.length === 1 && last === 'from' && typed.length === 1 && !named?.length && castOf(path[0], dialect)) {
+    const to = castOf(path[0], dialect)!;
+    castOfQuotient(to, typed[0], dialect);
+    return emitCast(to, emitNode(typed[0], dialect));
+  }
 
   // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
   if (valueReceiver && args.length === 0 && !named?.length) {

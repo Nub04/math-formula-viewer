@@ -161,8 +161,10 @@ the squared magnitude). A few syntax flags also drive a reading:
 - A conversion to a float of a quotient whose operands the line does not show
   to be floats is not drawn where integer division truncates: Go's
   `float64(n / 2)`, Swift's `Double(n / 2)`, Kotlin's `(n / 2).toDouble()`,
-  Java's `(double)(a / b)` and Rust's `(a / b) as f64` divide first, perhaps
-  as integers. `float64(n) / 2` and `(double) a / b` are drawn.
+  Java's `(double)(a / b)`, Rust's `(a / b) as f64` and `f64::from(a / b)`,
+  and GLSL's `float(a / b)` and HLSL's `(float)(a / b)`, whose integer
+  division rounds as the spec does not say, divide first, perhaps as
+  integers. `float64(n) / 2` and `(double) a / b` are drawn.
 - `implicitIntegers` (fixed-form Fortran). A name beginning with I to N is
   an integer unless declared otherwise, so a division or a negative power of
   such names and integer literals (`Y = N / 2`, `K ** (-1)`) may be integer
