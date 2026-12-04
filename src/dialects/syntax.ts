@@ -297,6 +297,9 @@ const python: SyntaxSpec = {
   ternary: 'python',
   directiveLeads: ['@'],
   newlineEnds: true,
+  // SciPy's physical constants (`from scipy import constants`): `constants.h`
+  // is Planck's constant h, not a member h of a value.
+  namespaceRoots: ['scipy.constants', 'constants'],
   // A qualified max or min is NumPy's or PyTorch's reduction: `np.max(x)` is
   // the largest element, and the second argument of `np.min(x, 1)`,
   // `torch.max(x, 1)` or `a.max(0)` is an axis, never an operand.

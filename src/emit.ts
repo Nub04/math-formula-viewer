@@ -339,11 +339,18 @@ function isNamespacePath(path: string[], sep: string, dialect: Dialect): boolean
   if (sep === '::') return true;
   // A built-in type's static member: `double.Epsilon`, `f64.MAX`.
   if (path.length === 1 && castOf(path[0], dialect)) return true;
-  if (dialect.namespaceRoots?.includes(path[0] ?? '')) return true;
+  // A root may be a dotted path (`scipy.constants`): its segments lead the path.
+  if (dialect.namespaceRoots?.some((root) => isLeadingPath(root, path))) return true;
   if (dialect.dotIsValue) return false;
   // One letter is a variable whatever its case: `K.T`, `A.T`, `p.x`.
   if (path.length === 1 && path[0].length === 1) return false;
   return /^[A-Z]/.test(path[0] ?? '');
+}
+
+/** True when the `.`-separated segments of `root` are the first segments of `path`. */
+function isLeadingPath(root: string, path: string[]): boolean {
+  const parts = root.split('.');
+  return parts.length <= path.length && parts.every((p, i) => p === path[i]);
 }
 
 /** The separator a qualified name was written with, at its last split. */

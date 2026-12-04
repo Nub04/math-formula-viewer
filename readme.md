@@ -11,7 +11,7 @@ Documents).
 | Language | VS Code language ids | Overrides |
 |---|---|---|
 | C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant; `std::max(a, b, comp)` takes a comparator |
-| Python | `python` | |
+| Python | `python` | SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀ |
 | Rust | `rust` | |
 | Java | `java` | `Collections.max(xs, cmp)` takes a comparator |
 | C# | `csharp` | `double.Epsilon` is the smallest subnormal; LINQ's one-argument `Max`, `Min` and `Sum` take a selector |

@@ -423,8 +423,9 @@ export interface SyntaxSpec {
   /** A string ending a declaration or an equation describes it (Modelica). */
   descriptionStrings?: boolean;
   /**
-   * Where `.` selects from a value (`dotIsValue`), the first segments that
-   * name a library instead (`Modelica.Math.sin`, `Modelica.Constants.pi`).
+   * First segments that name a library, not a value, so a member under them
+   * is drawn alone (`Modelica.Constants.pi`, SciPy's `constants.epsilon_0`).
+   * A root may be a dotted path (`scipy.constants`).
    */
   namespaceRoots?: string[];
   /**

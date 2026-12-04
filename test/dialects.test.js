@@ -1162,7 +1162,7 @@ console.log('qualified constants');
 // A library fraction such as M_PI_2 is spelled in upper case; a lower-case
 // qualified name with a digit is a name (`constants.epsilon_0` is ε₀).
 line('modelica qualified epsilon_0 is the name epsilon_0', 'modelica', 'C = Modelica.Constants.epsilon_0*A/d;', 'C = \\frac{\\epsilon_{0} \\cdot A}{d}');
-line('python scipy epsilon_0 is no fraction', 'python', 'C = constants.epsilon_0 * A / d', 'C = \\frac{\\mathit{constants}_{\\epsilon_{0}} \\cdot A}{d}');
+line('python scipy epsilon_0 is no fraction', 'python', 'C = constants.epsilon_0 * A / d', 'C = \\frac{\\epsilon_{0} \\cdot A}{d}');
 line('c M_PI_2 is still pi over 2', 'c', 'x = M_PI_2 * r;', 'x = \\frac{\\pi}{2} \\cdot r');
 
 console.log('reductions with a receiver or an axis');
@@ -1416,6 +1416,13 @@ eq('glsl a scalar declared on the line scales a vector', lineFormulas('glsl', 'f
 silent('wgsl a product of names declared vec3f', 'wgsl', 'let a: vec3f = v; let y = a * a;');
 // Neither operand certainly scalar: still undrawn.
 silent('glsl an update of array elements', 'glsl', 'c += w[i] * v[i];');
+
+console.log('scipy constants');
+// SciPy's physical constants are the constants, not members of a value.
+line('python constants.epsilon_0', 'python', 'eps = constants.epsilon_0 * A / d', R`\mathit{eps} = \frac{\epsilon_{0} \cdot A}{d}`);
+line('python scipy.constants.epsilon_0', 'python', 'eps = scipy.constants.epsilon_0 * A / d', R`\mathit{eps} = \frac{\epsilon_{0} \cdot A}{d}`);
+line('python constants.h', 'python', 'E = constants.h * f', R`E = h \cdot f`);
+line('python an object field keeps its object', 'python', 'y = obj.epsilon_0 * 2', R`y = \mathit{obj}_{\epsilon_{0}} \cdot 2`);
 
 console.log('');
 if (failures.length) {
