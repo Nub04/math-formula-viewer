@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, foldCase, identTex, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -338,12 +338,17 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       let values = parseValues(statement.text, dialect, limits, targets.length > 1);
       if (!values) return undefined;
       if (values.length > 1 && values.length !== targets.length) return undefined;
-      // Several targets from one value: only a function the vocabulary does
-      // not know can be read as returning them all (`q, r = divmod(a, b)`).
-      // A notation draws one value, and `lg, sign = ln|Γ(x)|` would be false.
+      // Several targets from one value: a call that returns them all
+      // (`q, r = divmod(a, b)`), drawn by its name. A notation draws one
+      // value, and `lg, sign = ln|Γ(x)|` would be false, so Go's
+      // `math.Lgamma(x)` is drawn `\operatorname{Lgamma}(x)`.
+      let named: string | undefined;
       if (targets.length > 1 && values.length === 1) {
-        const v = values[0];
-        if (v.t !== 'call' || resolveName(v.name, v.args.length, 'free', dialect)) return undefined;
+        if (values[0].t !== 'call') return undefined;
+        if (resolveName(values[0].name, values[0].args.length, 'free', dialect)) {
+          named = namedCallTex(values[0], dialect);
+          if (!named) return undefined;
+        }
       }
       if (statement.declaredInt) {
         const rewritten = values.map((v) => integerDivision(v, dialect));
@@ -363,7 +368,7 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       if (!computedIndex && !values.some((v) => isMathematical(v, dialect, { kind: 'assign' }))) return undefined;
       if (computedIndex && values.some((v) => !isMathematical(v, dialect, { kind: 'assign' }) && v.t !== 'name' && v.t !== 'num' && v.t !== 'index')) return undefined;
       const labelTex = labels.length === 1 ? labels[0]!.tex : paren(labels.map((l) => l!.tex).join(',\\;'));
-      const body = values.length === 1 ? valueTex(values[0], dialect) : paren(values.map((v) => emitNode(v, dialect).tex).join(',\\;'));
+      const body = named ?? (values.length === 1 ? valueTex(values[0], dialect) : paren(values.map((v) => emitNode(v, dialect).tex).join(',\\;')));
       return wrapDisplay(`${labelTex} = ${body}`);
     }
     default:

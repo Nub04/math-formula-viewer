@@ -657,6 +657,14 @@ silent('python an unterminated string', 'python', "y = np.linalg.norm(M, 'fro)")
 silent('javascript a template string', 'javascript', 'const y = norm(M, `${k}`);');
 line('matlab a quote after a value is still the adjoint', 'matlab', "y = A' * x;", 'y = A^{\\mathsf{H}} \\cdot x');
 
+// ------------------------------------------------- several targets
+console.log('one call given to several targets');
+// A notation draws one value, so a call that hands back several is drawn by
+// its name: Go's Lgamma returns ln|Γ(x)| and the sign of Γ(x).
+line('go Lgamma into two names', 'go', 'lg, sign := math.Lgamma(x)', '\\left(\\mathit{lg},\\;\\mathit{sign}\\right) = \\operatorname{Lgamma}\\left(x\\right)');
+line('python divmod into two names', 'python', 'q, r = divmod(a, b)', '\\left(q,\\;r\\right) = \\operatorname{divmod}\\left(a,\\;b\\right)');
+silent('python a sum into two names', 'python', 'a, b = sqrt(x) + 1');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one

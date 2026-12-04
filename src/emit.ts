@@ -569,6 +569,24 @@ function constructorName(name: string): string {
   return name.endsWith('::new') ? name.slice(0, -5) : name;
 }
 
+/**
+ * A call drawn by its name alone, `\operatorname{name}(args)`, whatever the
+ * vocabulary knows of it: for a call that hands back several values, which
+ * no notation draws. A namespace (`math.`) is dropped; `undefined` for a call
+ * on a value, or one passed a string, a lambda or a braced list.
+ */
+export function namedCallTex(node: Node, dialect: Dialect): string | undefined {
+  if (node.t !== 'call' || !node.name || node.spread || node.named?.length) return undefined;
+  if (node.args.some((a) => a.t === 'str' || a.t === 'lambda')) return undefined;
+  const { path, last } = splitPath(constructorName(node.name), dialect);
+  // Only a function of a namespace (`math.Lgamma`, `std::frexp`), never a method on a value.
+  const namespace = isNamespacePath(path, lastSeparator(node.name, dialect), dialect) || (!dialect.dotIsValue && isMathNamespace(path));
+  if (path.length && !namespace) return undefined;
+  const head = calleeTex(last);
+  if (!head || castOf(last, dialect)) return undefined;
+  return emitGeneric(head, dropTypeArgs(node.args, dialect).map((a) => emitNode(a, dialect)), []).tex;
+}
+
 /** True when a call passes a string literal. */
 function passesString(args: Node[], named: NamedArg[] | undefined): boolean {
   return args.some((a) => a.t === 'str') || (named ?? []).some((kw) => kw.value.t === 'str');
