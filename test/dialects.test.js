@@ -1698,6 +1698,13 @@ silent('csharp a Length property', 'csharp', 'double h = seg.Length / 2;');
 silent('cpp a duration count()', 'cpp', 'double s = dt.count() / 1000;');
 line('rust len() is a usize', 'rust', 'let h = xs.len() / 2;', R`h = \operatorname{trunc}\left(\frac{\operatorname{len}\left(\mathit{xs}\right)}{2}\right)`);
 
+console.log('scipy elementary charge');
+// SciPy's constants.e is the elementary charge, not Euler's number.
+line('python constants.e', 'python', 'q = constants.e * V', R`q = e \cdot V`);
+line('python scipy.constants.e', 'python', 'q = scipy.constants.e * V', R`q = e \cdot V`);
+line('python math.e is still Euler', 'python', 'y = math.e ** x', R`y = \mathrm{e}^{x}`);
+line('python constants.pi is pi', 'python', 'y = 2 * constants.pi * r', R`y = 2 \cdot \pi \cdot r`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

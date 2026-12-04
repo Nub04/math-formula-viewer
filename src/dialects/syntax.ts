@@ -318,7 +318,8 @@ const python: SyntaxSpec = {
   // A bare `inf` or `nan` is numpy's (`from numpy import inf`) or a
   // variable: Python itself spells them `math.inf` and `float('inf')`.
   unclearNames: ['inf', 'INF', 'nan', 'NAN'],
-  conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse' }
+  // SciPy's `constants.e` is the elementary charge.
+  conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse', 'constants.e': 'name', 'scipy.constants.e': 'name' }
 };
 
 const hpppl: SyntaxSpec = {

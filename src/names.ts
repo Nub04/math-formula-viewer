@@ -475,6 +475,9 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   if (dialect?.exactNames) {
     return Object.prototype.hasOwnProperty.call(dialect.conventions ?? {}, name) && dialect.conventions![name] === 'constant' ? atom(name.toUpperCase()) : undefined;
   }
+  // A spelling the language's library gives another meaning (SciPy's
+  // `constants.e`, the elementary charge): a name.
+  if (dialect?.conventions?.[name] === 'name') return undefined;
   if (name === 'π') return '\\pi';
   if (name === 'ℯ') return '\\mathrm{e}';
   if (name === '∞') return '\\infty';
