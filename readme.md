@@ -152,18 +152,18 @@ Lazy JSON against compiling every language into the engine
 (after all 43 ids, from about 1440 KB to about 1582 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,129 source lines, which is
+Correctness is measured on a labelled corpus of 1,143 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice; the
-other 54 are regression lines for the traps below. `tools/run-corpus.js`
+other 68 are regression lines for the traps below. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 944 |
-| Correctly silent | 163 |
-| Missed (silent where a formula was meant) | 22 |
+| Drawn | 956 |
+| Correctly silent | 164 |
+| Missed (silent where a formula was meant) | 23 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -174,6 +174,10 @@ drawn as `clamp(x, 0, 1)`; and JavaScript's `(x / y) | 0`, which truncates
 to an integer, drawn as a bitwise OR. The first review's objection to
 `(lo + hi) >>> 1` drawn as `\ggg 1` is met too: the shift is drawn as itself,
 and the two corpus lines that wrote `>>>` as `\ggg` now write the shift.
+The third review found C's `I` read as the imaginary unit in C++ and CUDA
+(`std::complex<double> V = I * Z;`), where no such macro exists; it is now a
+name there. The added missed line is C's `010 / 3`, octal 8 over 3, which is
+left undrawn (see Correctness notes).
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
