@@ -1571,6 +1571,15 @@ console.log('bitwise complement');
 // The bitwise complement is not drawn.
 for (const [lang, src] of [['python', 'y = ~a'], ['c', 'int y = ~a;'], ['julia', 'y = ~a'], ['java', 'int y = ~a;'], ['swift', 'let y = ~a'], ['go', 'y := ^a'], ['go', 'mask := ^x & (x - 1)']]) silent(`${lang} ${src}`, lang, src);
 
+console.log('integer type limits');
+// An integer type's limit is not drawn as a bare name: it overflows past itself.
+silent('java Integer.MAX_VALUE + 1', 'java', 'int y = Integer.MAX_VALUE + 1;');
+silent('kotlin Int.MAX_VALUE + 1', 'kotlin', 'val y = Int.MAX_VALUE + 1');
+silent('swift Int.max + 1', 'swift', 'let y = Int.max + 1');
+silent('csharp int.MaxValue + 1', 'csharp', 'int y = int.MaxValue + 1;');
+silent('java Math.abs(Integer.MIN_VALUE)', 'java', 'int y = Math.abs(Integer.MIN_VALUE);');
+line('java a float limit is still drawn', 'java', 'double y = Double.MAX_VALUE / 2;', R`y = \frac{\left(2-2^{-52}\right) \cdot 2^{1023}}{2}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

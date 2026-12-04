@@ -112,6 +112,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   exactly.
 - The bitwise complement (`~a`, Go's `^a` and `a &^ b`) is not drawn:
   `\sim a` reads as "distributed as" and `\lnot a` as the logical negation.
+- An integer type's member whose value is not known (`Integer.MAX_VALUE`,
+  Kotlin's `Int.MAX_VALUE`, Swift's `Int.max`, C#'s `int.MaxValue`) is not
+  drawn as a bare name: it would lose its type, and `+ 1` past it wraps, as
+  `Math.abs(Integer.MIN_VALUE)` does. A floating type's limits are drawn.
 - A declared type can change what an operator means, and then nothing is
   drawn: a string type's `+` concatenates (`std::string y = a + b;`,
   `String y = a + b;`, `const y: string = a + b;`), a library type's `%`

@@ -490,6 +490,9 @@ function emitNameAs(name: string, path: string[], last: string, recv: string, re
     const baseTex = base.prec < 100 ? paren(base.tex) : base.tex.includes('_') || base.tex.includes('^') ? `{${base.tex}}` : base.tex;
     return { tex: `${baseTex}_{${latexIdent(last)}}`, prec: 100 };
   }
+  // An integer type's member whose value is not known (`Integer.MAX_VALUE`,
+  // `Int.max`): the bare member would lose the type, and `+ 1` past it wraps.
+  if (path.length === 1 && (castOf(path[0], dialect) === 'int' || INTEGER_CLASSES.has(path[0]))) throw syntaxError('an integer type member whose value is not known');
   // A static member of a class or a namespace: the member alone.
   return { tex: latexIdent(last), prec: 100 };
 }
@@ -506,6 +509,9 @@ function propertyOf(name: string, dialect: Dialect): ReturnType<typeof resolveNa
   if (!dialect.parenlessCalls && PARENLESS_OPERATORS.has(name.toLowerCase())) return undefined;
   return resolveName(name, 1, 'property', dialect);
 }
+
+/** Integer types spelled as classes: Java's `Integer`, Swift's and Kotlin's `Int`, .NET's `Int32`. */
+const INTEGER_CLASSES: ReadonlySet<string> = new Set(['Integer', 'Long', 'Short', 'Byte', 'Int', 'UInt', 'Int8', 'Int16', 'Int32', 'Int64', 'UInt8', 'UInt16', 'UInt32', 'UInt64', 'BigInteger']);
 
 /** The conversion a name performs, if it is one of the language's numeric types. */
 function castOf(name: string, dialect: Dialect): 'float' | 'int' | undefined {
