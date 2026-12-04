@@ -296,6 +296,7 @@ const python: SyntaxSpec = {
   chainsComparisons: true,
   ternary: 'python',
   directiveLeads: ['@'],
+  newlineEnds: true,
   // A qualified max or min is NumPy's or PyTorch's reduction: `np.max(x)` is
   // the largest element, and the second argument of `np.min(x, 1)`,
   // `torch.max(x, 1)` or `a.max(0)` is an axis, never an operand.

@@ -1383,6 +1383,23 @@ line("stan b' / A is a right division", 'stan', "vector[N] y = b' / A;", R`y = b
 line("matlab b' / A is a right division", 'matlab', "y = b' / A;", R`y = b^{\mathsf{H}} \, A^{-1}`);
 line("matlab x' / 2 is a scaling", 'matlab', "y = x' / 2;", R`y = \frac{x^{\mathsf{H}}}{2}`);
 
+console.log('a header, label or doc comment above');
+// A trailing `:` opens a block or ends a label: the next line is a statement.
+line('python after a header', 'python', 'if x > 0:\n    y = np.sqrt(x)', R`y = \sqrt{x}`);
+line('python after a class header', 'python', 'class A:\n    g = 9.81 * 2', R`g = 9.81 \cdot 2`);
+line('sage after a for header', 'sage', 'for i in range(n):\n    y = x^2 + 1', R`y = x^{2} + 1`);
+line('c after a case label', 'c', 'case 1:\n    y = a * b;', R`y = a \cdot b`);
+line('c after default', 'c', 'default:\n  y = a * b;', R`y = a \cdot b`);
+line('cpp after an access label', 'cpp', 'public:\n    static constexpr double g = 9.81 * 2;', R`g = 9.81 \cdot 2`);
+line('javascript after a case label', 'javascript', 'case 1:\n  y = a * b;', R`y = a \cdot b`);
+line('go after a case label', 'go', 'case 1:\n\ty = a * b', R`y = a \cdot b`);
+line('swift after a case label', 'swift', 'case 1:\n  y = a * b', R`y = a \cdot b`);
+line('c after a closed doc comment', 'c', '/**\n * doc\n */\ndouble y = a * b;', R`y = a \cdot b`);
+line('python a starred target', 'python', 'y = a * b + 1', R`y = a \cdot b + 1`);
+// Still a continuation: C's ternary left open, and an open bracket.
+silent('c ternary left open above', 'c', 'double y = c ? a :\n    b;');
+silent('python open bracket above', 'python', 'y = f(a,\n    b)');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

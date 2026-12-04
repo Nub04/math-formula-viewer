@@ -572,3 +572,41 @@ test('a SageMath file opened as Python is read as SageMath, and Python files are
   assert.equal(await at('work/curve.py'), 'y = x \\oplus \\left(2 + 1\\right)');
   assert.equal(await at(undefined), 'y = x \\oplus \\left(2 + 1\\right)');
 });
+
+test('a statement beside a block header, a label, a doc comment or a decorator is drawn, by hover and inline', async () => {
+  setSettings({});
+  const y = 'y = a \\cdot b + 1';
+  // A trailing `:` opens a block or ends a label; it continues nothing.
+  assert.equal(await hoverIn('python', ['if x > 0:', '    y = a * b + 1'], 1, 8), y);
+  assert.equal(await hoverIn('python', ['class A:', '    g = 9.81 * 2'], 1, 8), 'g = 9.81 \\cdot 2');
+  assert.equal(await hoverIn('c', ['case 1:', '    y = a * b + 1;'], 1, 8), y);
+  assert.equal(await hoverIn('c', ['default:', '    y = a * b + 1;'], 1, 8), y);
+  assert.equal(await hoverIn('cpp', ['public:', '    static constexpr double g = 9.81 * 2;'], 1, 30), 'g = 9.81 \\cdot 2');
+  assert.equal(await hoverIn('javascript', ['case 1:', '  y = a * b + 1;'], 1, 6), y);
+  // The lines of a block comment are not code: ` */` above, ` * doc` below.
+  assert.equal(await hoverIn('c', ['/**', ' * doc', ' */', 'double y = a * b + 1;'], 3, 12), y);
+  assert.equal(await hoverIn('java', ['double y = a * b + 1;', '/**', ' * doc', ' */'], 0, 12), y);
+  assert.equal(await hoverIn('javascript', ['const y = a * b + 1;', '  /*', '   * doc', '   */'], 0, 12), y);
+  // A Python decorator, even two blank lines down, and a starred target begin statements.
+  assert.equal(await hoverIn('python', ['y = a * b + 1', '@decorator', 'def f():'], 0, 6), y);
+  assert.equal(await hoverIn('python', ['y = a * b + 1', '', '', '@decorator'], 0, 6), y);
+  assert.equal(await hoverIn('python', ['y = a * b + 1', '*rest, last = xs'], 0, 6), y);
+  // A header or a label below is no continuation either.
+  assert.equal(await hoverIn('python', ['y = a * b + 1', 'if x > 0:'], 0, 6), y);
+
+  // The inline pass agrees.
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['/**', ' * doc', ' */', 'double y = a * b + 1;', '/*', ' * doc', ' */', 'switch (k) {', 'case 1:', '    z = a * b + 1;', '}']);
+  editor.document.languageId = 'c';
+  vscode.window.activeTextEditor = editor;
+  fire('visible', { textEditor: editor });
+  await settle();
+  assert.equal(editor.decorations.at(-1)?.length, 2);
+  const py = makeEditor(['if x > 0:', '    y = a * b + 1', '', '', '@decorator', 'def f():', '    return 0']);
+  py.document.languageId = 'python';
+  vscode.window.activeTextEditor = py;
+  fire('visible', { textEditor: py });
+  await settle();
+  assert.equal(py.decorations.at(-1)?.length, 1);
+  setSettings({});
+});

@@ -675,7 +675,9 @@ function isJoining(text: string, dialect: Dialect): boolean {
  */
 export function startsContinued(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
   const text = code.trim();
-  if (!text) return false;
+  if (!text || dialect.newlineEnds) return false;
+  // A decorator, annotation or directive begins a line of its own.
+  if (dialect.directiveLeads?.some((lead) => text.startsWith(lead))) return false;
   if (dialect.id === 'fortran' && text[0] === '&') return true;
   const toks = tokensOf(text, dialect, limits);
   const first = toks?.[0];
@@ -711,7 +713,9 @@ export function endsOpen(code: string, dialect: Dialect, limits: Limits = DEFAUL
   if (depth > 0) return true;
   const last = toks[toks.length - 1];
   if (last.kind === 'punct' && last.text === ',') return true;
-  if ((last.kind === 'op' || last.kind === 'ident') && isJoining(last.text, dialect) && !dialect.postfix[last.text]) return true;
+  // A trailing `:` opens a block (`if x > 0:`) or ends a label (`case 1:`,
+  // `public:`); C's ternary left open is caught below, by its missing `;`.
+  if ((last.kind === 'op' || last.kind === 'ident') && last.text !== ':' && isJoining(last.text, dialect) && !dialect.postfix[last.text]) return true;
   if (dialect.terminated && !(last.kind === 'punct' && last.text === ';')) {
     const statements = lineStatements(text, dialect, limits);
     const kind = statements[statements.length - 1]?.kind;
@@ -725,15 +729,15 @@ export function endsOpen(code: string, dialect: Dialect, limits: Limits = DEFAUL
  * continuation (Fortran fixed form: a mark in column 6), or it is left open.
  * Used on the lines next to a formula, which may be in no known block state.
  */
-export function continuesAbove(line: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
+export function continuesAbove(line: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, state: BlockState = false): boolean {
   if (dialect.fixedForm) return line.length > 5 && line[5] !== ' ' && line[5] !== '0' && line[5] !== '\t' && !'cC*!dD'.includes(line[0] ?? ' ');
-  const code = codeOf(line, dialect);
+  const code = codeOf(line, dialect, state);
   return code !== undefined && startsContinued(code, dialect, limits);
 }
 
-/** {@link endsOpen} on a raw line. */
-export function opensBelow(line: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): boolean {
-  const code = codeOf(line, dialect);
+/** {@link endsOpen} on a raw line that begins in block-comment state `state`. */
+export function opensBelow(line: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, state: BlockState = false): boolean {
+  const code = codeOf(line, dialect, state);
   return code !== undefined && endsOpen(code, dialect, limits);
 }
 

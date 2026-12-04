@@ -839,7 +839,12 @@ syntax flag `terminated`), an assignment with no `;` yet. Hover and the
 inline pass also look at the nearest code line on each side, up to three
 lines away: `const y = a * b` in JavaScript is not drawn above `- c * d`, nor
 a line below `y = a + b ...`. Such statements are not put together across
-lines; they are left undrawn.
+lines; they are left undrawn. A trailing `:` opens a block or ends a label
+(`if x > 0:`, `case 1:`, `public:`), so the statement under it is drawn;
+the lines of a block comment are read with the comment's state, so a ` */`
+or ` * doc` line is no operator; and in Python and SageMath (syntax flag
+`newlineEnds`), where only an open bracket or a `\` carries a statement
+on, no line begins as a continuation (`@decorator`, `*rest, last = xs`).
 
 Every operator carries its meaning in the language's entry. `^` is XOR
 (`\oplus`) in the C family, Python, Rust, Java, C#, JavaScript and Go, and a

@@ -587,7 +587,7 @@ function latexAt(
   // a line that holds none. A zero-argument call is never a formula.
   const code = engine().codeOf(lineText, dialect);
   const line = code ? latexFor(code, dialect, limits) : undefined;
-  if (line && !joinedToNeighbour(document, position.line, dialect, limits)) return line;
+  if (line && !joinedToNeighbour(document, position.line, dialect, limits, stateBefore(document, Math.max(0, position.line - NEIGHBOUR_LINES), dialect))) return line;
   if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits, code);
   return undefined;
 }
@@ -658,26 +658,58 @@ function formulaOnLine(
 /** Lines looked at on each side of a formula for a statement it is part of. */
 const NEIGHBOUR_LINES = 3;
 
+/** Block-comment state at the start of a line, and whether strings were followed to get it. */
+interface LineStart {
+  state: BlockState;
+  strings: boolean;
+}
+
+/**
+ * The block-comment state at the start of line `n`, replayed over the same
+ * window a scan uses ({@link lookbackFor}); multi-line strings are followed
+ * only when the window starts at the top.
+ */
+function stateBefore(document: vscode.TextDocument, n: number, dialect: Dialect): LineStart {
+  const from = Math.max(0, n - lookbackFor(dialect));
+  const strings = from === 0;
+  let state: BlockState = false;
+  for (let i = from; i < n; i++) {
+    const text = document.lineAt(i).text;
+    state = engine().scanLine(text, text.length, dialect, state, strings).inBlock;
+  }
+  return { state, strings };
+}
+
 /**
  * True when the statement on line `n` goes on from the nearest code line
  * above (which ends open: `double E = 0.5 * m * v * v` in C, `y = a + b ...`
  * in MATLAB) or into the nearest code line below (which begins as a
  * continuation: `- c * d`). Such a line alone is a fragment and is not
  * drawn. Blank and comment-only lines are passed over, up to
- * {@link NEIGHBOUR_LINES} on each side.
+ * {@link NEIGHBOUR_LINES} on each side. `start` is the block-comment state
+ * at the first of those lines, so the lines of a block comment (its
+ * closing line, the starred lines of a doc comment) are never read as code.
  */
-function joinedToNeighbour(document: vscode.TextDocument, n: number, dialect: Dialect, limits: Limits): boolean {
+function joinedToNeighbour(document: vscode.TextDocument, n: number, dialect: Dialect, limits: Limits, start: LineStart): boolean {
   const e = engine();
-  for (let i = n - 1; i >= Math.max(0, n - NEIGHBOUR_LINES); i--) {
+  const from = Math.max(0, n - NEIGHBOUR_LINES);
+  const to = Math.min(document.lineCount - 1, n + NEIGHBOUR_LINES);
+  const states: BlockState[] = [];
+  let state = start.state;
+  for (let i = from; i <= to; i++) {
+    states.push(state);
+    state = e.splitLineComment(document.lineAt(i).text, dialect, state, start.strings).endsInBlock;
+  }
+  for (let i = n - 1; i >= from; i--) {
     const text = document.lineAt(i).text;
-    if (e.codeOf(text, dialect) === undefined) continue;
-    if (e.opensBelow(text, dialect, limits)) return true;
+    if (e.codeOf(text, dialect, states[i - from]) === undefined) continue;
+    if (e.opensBelow(text, dialect, limits, states[i - from])) return true;
     break;
   }
-  for (let i = n + 1; i <= Math.min(document.lineCount - 1, n + NEIGHBOUR_LINES); i++) {
+  for (let i = n + 1; i <= to; i++) {
     const text = document.lineAt(i).text;
-    if (e.continuesAbove(text, dialect, limits)) return true;
-    if (e.codeOf(text, dialect) !== undefined) break;
+    if (e.continuesAbove(text, dialect, limits, states[i - from])) return true;
+    if (e.codeOf(text, dialect, states[i - from]) !== undefined) break;
   }
   return false;
 }
@@ -759,8 +791,11 @@ function scanVisibleFormulas(
     const replayed0 = dialect.replayFromTop ? charsAbove(document, range.start.line) : 0;
     if (replayed0 > TOP_REPLAY_CHARS) continue;
     let replayed = replayed0;
+    // The state at the start of each line read, for the neighbour check.
+    const starts = new Map<number, BlockState>();
     for (let line = replayFrom; line < range.start.line; line++) {
       const text = document.lineAt(line).text;
+      starts.set(line, inBlock);
       inBlock = engine().scanLine(text, text.length, dialect, inBlock, strings).inBlock;
     }
 
@@ -773,10 +808,14 @@ function scanVisibleFormulas(
       // end of the line as well, which is all a separate `scanLine` pass
       // here used to compute. On a 5 MB minified line that pass alone cost
       // about 50 ms per redraw.
+      starts.set(line, inBlock);
       const parts = engine().splitLineComment(text, dialect, inBlock, strings);
       inBlock = parts.endsInBlock;
       if (seen.has(line)) continue;
-      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits));
+      const first = Math.max(0, line - NEIGHBOUR_LINES);
+      const known = starts.get(first);
+      const start = known === undefined ? stateBefore(document, first, dialect) : { state: known, strings };
+      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits, start));
       if (latex) {
         seen.add(line);
         found.push({ line, latex });

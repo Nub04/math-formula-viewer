@@ -461,6 +461,11 @@ export interface SyntaxSpec {
   conditionWords?: string[];
   /** A line that starts with one of these is a directive, attribute or macro, never a formula. */
   directiveLeads?: string[];
+  /**
+   * A newline ends a statement unless a bracket is open or the line ends in
+   * `\` (Python): a line never begins as the continuation of the one above.
+   */
+  newlineEnds?: boolean;
   /** Calls may name the type to compute in first (Zig `@mulAdd(f64, a, b, c)`). */
   typeArgsFirst?: boolean;
   /** Names that are the imaginary unit itself (Julia `im`). */

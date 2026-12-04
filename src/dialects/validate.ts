@@ -107,6 +107,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   refuse: 'l',
   conditionWords: 'l',
   directiveLeads: 'l',
+  newlineEnds: 'b',
   typeArgsFirst: 'b',
   imagNames: 'l',
   braceLists: 'b',
