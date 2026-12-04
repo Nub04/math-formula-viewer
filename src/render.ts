@@ -2,9 +2,10 @@
  * LaTeX -> SVG rendering.
  *
  * This module is a separate esbuild entry point (`dist/render.js`) because it
- * pulls in the whole of MathJax. `extension.ts` reaches it through a dynamic
- * `await import('./render.js')` so that activation never pays for MathJax
- * unless a formula actually has to be drawn.
+ * pulls in the whole of MathJax. `extension.ts` reaches it through a runtime
+ * `require('./render.js')` so that activation never pays for MathJax unless a
+ * formula actually has to be drawn, and drops it from Node's module cache
+ * again once it has been idle for a while.
  *
  * The output of MathJax is not trusted blindly: everything that comes back is
  * pushed through `unwrapSvg` -> `sanitizeSvg` -> colour injection before it is
@@ -69,10 +70,12 @@ const ALLOWED_PACKAGES = ['base', 'ams', 'newcommand', 'configmacros', 'noundefi
 /**
  * Build (or return the already-built) MathJax pipeline.
  *
- * Everything here is done exactly once. The adaptor is the lite (no DOM)
- * adaptor, the input jax is TeX restricted to `ALLOWED_PACKAGES`, and the
- * output jax is SVG with a local font cache so that each rendered formula is
- * self-contained and can stand alone inside a data URI.
+ * Everything here is done once per load of this module: an idle release
+ * drops the module, and the next load builds it again. The adaptor is the
+ * lite (no DOM) adaptor, the input jax is TeX restricted to
+ * `ALLOWED_PACKAGES`, and the output jax is SVG with a local font cache so
+ * that each rendered formula is self-contained and can stand alone inside a
+ * data URI.
  */
 async function getEngine(): Promise<RenderEngine> {
   if (engine) {
