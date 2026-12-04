@@ -138,7 +138,8 @@ was added, the heap after one C++ hover was 684 KB; with it, 702 KB, and
 most of the difference is the code of the check. The name check, the
 integer-division rules and the other fixes of the second review (see
 Correctness notes) added 5.2 KB to the engine and took the heap after one
-C++ hover from 710 KB to 737 KB on the same bench, all of it code.
+C++ hover from 710 KB to 737 KB on the same bench. They keep no cache or
+table, so the growth is the engine's larger code.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
