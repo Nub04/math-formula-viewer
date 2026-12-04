@@ -213,7 +213,7 @@ function readStatement(seg: string, dialect: Dialect, limits: Limits): Statement
   if (dialect.directiveLeads?.some((lead) => trimmed.startsWith(lead))) return undefined;
   if (dialect.refuse?.some((r) => trimmed.includes(r))) return undefined;
   // Braces open or close a block: a header, a lambda, a table, not a formula.
-  if (/[{}]/.test(trimmed)) return undefined;
+  if (trimmed.includes('{') || trimmed.includes('}')) return undefined;
 
   let toks: Token[];
   try {

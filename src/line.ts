@@ -253,7 +253,7 @@ export function codeOf(line: string, dialect: Dialect): string | undefined {
     // Fortran fixed form: a letter or `*` in column 1 is a comment, a mark in
     // column 6 continues the previous line, columns 1-5 are a label and
     // nothing after column 72 is read.
-    if (/^[cC*!dD]/.test(text)) return undefined;
+    if (text.length > 0 && 'cC*!dD'.includes(text[0])) return undefined;
     if (text.length > 5 && text[5] !== ' ' && text[5] !== '0' && text[5] !== '\t') return undefined;
     text = text.length > 6 ? ' '.repeat(6) + text.slice(6, 72) : '';
   }
