@@ -376,6 +376,9 @@ let docsModule: typeof DocsModule | undefined;
  */
 /** {@link DocsModule.contextKey}, for a cache key; a failure is reported where the scan runs. */
 function docContext(document: vscode.TextDocument): string {
+  // Only a notebook cell depends on other documents; anything else must not
+  // load the document chunk for a cache lookup.
+  if (document.uri?.scheme !== 'vscode-notebook-cell') return '';
   try {
     return docs().contextKey(vscode, document);
   } catch {

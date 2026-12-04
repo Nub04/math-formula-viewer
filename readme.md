@@ -81,8 +81,9 @@ are listed once for all languages (`statement.ts`, `emit.ts`), and a few
 vocabulary entries read differently under a namespace (C++ `std::norm` is
 the squared magnitude). A few syntax flags also drive a reading:
 
-- `quotePostfix` (MATLAB, Octave, Julia). `/` is right division, so it is drawn
-  `X B^{-1}` when the divisor is visibly a matrix expression.
+- `quotePostfix` (MATLAB, Octave, Julia, Stan). `/` is right division, so it
+  is drawn `X B^{-1}` when the divisor is visibly a matrix expression, or
+  when the dividend is (`b' / A`) and the divisor is not a number.
 - `indexParens` (MATLAB, Octave, Fortran). `x(i)` is an index when the name is
   one letter.
 - `ternary: 'python'`. A Python block header can carry a statement after its
@@ -478,7 +479,7 @@ host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 12.3 KB, 5.0 KB gzipped (language manifest and providers only) |
+| Activation bundle `dist/extension.js` | 12.4 KB, 5.0 KB gzipped (language manifest and providers only) |
 | Engine `dist/engine.js` (lazy, first formula) | 91.4 KB, 30.8 KB gzipped |
 | Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.5 KB, 9.1 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 31.0 KB, 11.5 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
@@ -490,8 +491,8 @@ host runs Electron's V8.
 | Heap after a hover in all 53 language ids, stub | ~2180 KB |
 | Heap after the first render, MathJax | 6.38 MB |
 | Heap after idle release, MathJax | 3.90 MB; 3.90 to 3.97 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~73 ms |
-| First new hover after an idle release | ~16 ms, or ~70 ms once V8 has emptied its compilation cache |
+| First hover, cold (engine, C table, MathJax, render) | ~70 ms |
+| First new hover after an idle release | ~16 ms, or ~68 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.6 µs (31 µs before the hover cache) |
 | Markdown only: heap after the first formula, MathJax | 5.60 MB; 3.33 MB after idle release |
 | Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~65 ms |
@@ -551,7 +552,9 @@ loads on demand is released when it is idle.
   they depend on and the position or the visible lines. The version
   matters because whether a line sits inside a block comment depends on the
   lines above it. A repeat hover or a redraw of a screen already drawn
-  reads no line of the document and runs no engine code.
+  reads no line of the document and runs no engine code, except in a
+  notebook cell, where each one first reads the notebook's other Markdown
+  cells for definitions (that check is part of the key).
 - A fifth cache, inside the term chunk, keeps Lean's LaTeX per statement:
   512 entries and 1,048,576 characters of keys and results, emptied whole
   when either is reached. It goes with the chunk at an idle release. A
@@ -569,7 +572,7 @@ loads on demand is released when it is idle.
   5.60 MB to 3.33 MB). The rest goes too under the GC that V8 runs
   under memory pressure (`last-resort`, which also empties its compilation
   cache): after one, the heap is below its level at activation. A reload
-  costs ~16 ms while V8 still holds the compiled code, and ~70 ms, about
+  costs ~16 ms while V8 still holds the compiled code, and ~68 ms, about
   the cold cost, once it has dropped it. Three release cycles in a row
   moved the figure after release from 3.90 to 3.97 MB.
 
@@ -615,13 +618,14 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,443 source lines, which is
+Correctness is measured on a labelled corpus of 1,536 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
 are regression lines for the traps below, 125 are Lean 4 lines, some of
 them several lines long, labelled from Lean's semantics, and 143 are Stan,
 Modelica, SageMath and Wolfram lines and calls on a callee that is not a
-plain name; the last two groups are not yet reviewed by a second reader. A
+plain name, and 93 are the repros of the release review; the last three
+groups are not yet reviewed by a second reader. A
 record of several lines in a language other than Lean is read the way the
 editor reads that file: the comments, strings and annotations the earlier
 lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
@@ -630,9 +634,9 @@ bundle:
 
 | | |
 |---|---|
-| Drawn | 1,178 |
-| Correctly silent | 219 |
-| Missed (silent where a formula was meant) | 46 |
+| Drawn | 1,208 |
+| Correctly silent | 244 |
+| Missed (silent where a formula was meant) | 84 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -668,6 +672,16 @@ a separator (`0_10`, `0'10`), a notation passed a selector or comparator
 (`xs.Max(f)`, `Collections.max(xs, cmp)`, `maximum(abs, xs)`,
 `d3.max(xs, f)`), the Zig width beside `n = 5`, GLSL's and HLSL's
 `float r = 7 / 2;` and the label `µ`, assigned or updated.
+The release review added 93 lines, one for each line it reported, and
+changed 115 outputs of the other 1,443: 77 only by drawing e and i
+upright, 17 now left undrawn (Euclidean remainders, signed wrapping,
+shader products and HP PPL's `MOD`), and the rest drawn with the
+self-update arrow, the Hadamard power or a kept axis. Every changed line
+was judged against its meaning, and 16 meanings were rewritten to the
+arrow and the Hadamard power. Of the 93 new lines, 59 match their meaning
+exactly (drawn as meant, or rightly silent), 13 are drawn generically (a random sample or a reduction drawn as a
+call with its arguments), and 21 left undrawn although they have a
+meaning.
 The Lean lines changed no output of the other 1,175. Of the 125, 87 are
 drawn as meant, 15 are rightly silent and 23 are missed. The missed ones
 are the refusals listed under Lean 4: ℤ division, `ℝ≥0` subtraction,

@@ -824,6 +824,8 @@ async function main() {
   vscodeStub.window.activeTextEditor = idleEditor;
   const idleDrawn = await idleRedraw();
   const idleFirst = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
+  const idleMd = makeDoc('markdown', ['Let $id_m^2 + 1$ be.']);
+  const idleMdFirst = await provider.provideHover(idleMd, new Position(0, 6), liveToken);
   check('the renderer and the engine are loaded after a render', !!require.cache[renderFile] && !!require.cache[engineFile]);
   check('the idle-release timer is armed and does not hold the process open', idleTimers.length === 1 && idleTimers[0].unrefd);
   for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
@@ -839,6 +841,12 @@ async function main() {
     imageUri(idleRepeat) === imageUri(idleFirst) && !!imageUri(idleFirst) &&
       !require.cache[renderFile] && !require.cache[engineFile] && dialectReads.length === readsBeforeRepeat,
     `reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  const idleMdRepeat = await provider.provideHover(idleMd, new Position(0, 6), liveToken);
+  check(
+    'a repeat Markdown hover after an idle release loads no chunk again',
+    !!imageUri(idleMdFirst) && imageUri(idleMdRepeat) === imageUri(idleMdFirst) &&
+      !require.cache[path.join(DIST, 'docs.js')] && !require.cache[renderFile] && !require.cache[engineFile]
   );
   // Turning the preview off clears it, so the redraw below has to send the
   // decorations again rather than skip an identical screen.
