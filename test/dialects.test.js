@@ -1815,6 +1815,10 @@ line('julia sigma squared', 'julia', 'σ² = var(x)', R`{{\sigma}^{2}} = \operat
 line('julia a power of a superscripted name', 'julia', 'z = σ²^2', R`z = {{\sigma}^{2}}^{2}`);
 silent('julia an accent over a longer name', 'julia', 'w = ab̂ + 1');
 
+console.log('dereference in a sum');
+// A dereference is no borrow: WGSL's *p + 1.0 adds to the value p points at.
+line('wgsl a dereference in a sum', 'wgsl', 'let res = *p + 1.0;', R`\mathit{res} = p + 1.0`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

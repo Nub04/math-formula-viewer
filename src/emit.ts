@@ -1220,7 +1220,7 @@ const SCIPY_GREEK_CONSTANTS: ReadonlySet<string> = new Set(['epsilon_0', 'mu_0']
 
 /** `&b`: a reference to a value. */
 function isBorrow(node: Node, dialect: Dialect): boolean {
-  return node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref';
+  return node.t === 'unary' && node.op === '&' && dialect.prefix[node.op]?.sem === 'ref';
 }
 
 /** A literal real number, perhaps in parentheses or negated: `1.0`, `(-2.5)`. */
