@@ -6,7 +6,7 @@
 // the things only a real build can be wrong about:
 //
 //   - the activation bundle actually loads and registers its providers
-//   - `await import('./render.js')` survived the bundler as a runtime require
+//   - `require('./render.js')` survived the bundler as a runtime require
 //   - MathJax is NOT on the activation path
 //   - a hover on real source produces an SVG data URI, not silence
 //   - the inline decoration path sets a decoration
@@ -262,11 +262,13 @@ async function main() {
     !/mhchem|bussproofs|BussproofsConfiguration|PhysicsConfiguration/.test(renderSrc),
     'an unused TeX package was bundled into dist/render.js'
   );
+  // A plain `require`, not `import()`: a module loaded through the ESM
+  // loader stays in its cache for good, so the renderer could never be
+  // released when idle.
   check(
-    "dynamic import of './render.js' survived bundling",
-    /import\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc) ||
-      /require\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc),
-    'no runtime reference to ./render.js found'
+    "the renderer is loaded by a runtime require of './render.js'",
+    /require\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc) && !/import\(\s*["']\.\/render\.js["']\s*\)/.test(extSrc),
+    'no runtime require of ./render.js found'
   );
 
   // --- activation -----------------------------------------------------------

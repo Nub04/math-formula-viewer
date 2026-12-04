@@ -90,7 +90,7 @@ const originalLoad = (Module as any)._load;
   return originalLoad.call(this, request, ...rest);
 };
 
-// The extension's real `import('./render.js')` bypasses Module._load, so a
+// The extension's real `require('./render.js')` is left to Node, so a
 // stand-in is written next to the bundle (out/unit/, not tracked). It is the
 // same file extension.test.ts writes, and test files run in parallel, so it
 // is written only when it is not already there.

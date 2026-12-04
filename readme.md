@@ -233,8 +233,11 @@ Bitwise operators alone do not speed up much in JavaScript. The gains come from 
 The extension scans only the visible lines plus 200 above them on each redraw, so in practice this saves a fraction of a millisecond per redraw. Nothing long-lived got smaller, so there is no memory saving to claim, and the tables add 1.3 KB to the activation bundle. A charCodeAt loop for the `;` split was tried and reverted (about 9%, under the bar).
 
 Nothing on the activation path imports MathJax. `src/render.ts` is a separate
-esbuild entry point and is marked external so the dynamic import stays a real
-runtime require rather than being inlined back into the main bundle.
+esbuild entry point and is marked external so its `require('./render.js')`
+stays a real runtime require rather than being inlined back into the main
+bundle. It is a `require` and not an `import()` because Node never drops a
+module loaded through its ESM loader, so an imported renderer could never be
+released.
 
 Neither the engine nor the syntax tables are on the activation path. The
 parser, emitter and vocabulary are `dist/engine.js`, required the first time a

@@ -3,8 +3,8 @@
  *
  * This is the only module that is allowed to import `vscode`, and the only one
  * that is allowed to reach the renderer. Everything MathJax lives behind a
- * single `await import('./render.js')`, which esbuild is told to treat as
- * external (see `esbuild.js`), so the activation bundle stays near 40 KB and
+ * single runtime `require('./render.js')`, which esbuild is told to treat as
+ * external (see `esbuild.js`), so the activation bundle stays small and
  * MathJax is paid for only when a formula actually has to be drawn.
  *
  * Nothing on this path may statically import `./render` or `mathjax-full`.
@@ -22,7 +22,7 @@ import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './
  * The slice of the renderer chunk this module uses.
  *
  * Declared structurally rather than imported, so that the only reference to
- * `./render.js` in this file is the runtime `import()` call below.
+ * `./render.js` in this file is the runtime `require` call below.
  */
 interface RenderModule {
   renderToDataUri(latex: string, color: string): Promise<RenderResult>;
@@ -510,11 +510,13 @@ function hasEmptyArgs(text: string): boolean {
 /**
  * Render LaTeX to an SVG data URI, memoized per theme colour.
  *
- * The `import('./render.js')` below is the one and only thing that pulls
- * MathJax into memory, and it happens at most once per session. It must stay a
- * real runtime import of the sibling `render.js` next to the built
- * `dist/extension.js`; `esbuild.js` marks `./render.js` external so the
- * bundler leaves this call alone.
+ * The `require('./render.js')` below is the one and only thing that pulls
+ * MathJax into memory. It must stay a real runtime require of the sibling
+ * `render.js` next to the built `dist/extension.js`; `esbuild.js` marks
+ * `./render.js` external so the bundler leaves this call alone. It is a
+ * `require` and not an `import()`: Node keeps a module loaded through the
+ * ESM loader for the life of the process, while a CommonJS module can be
+ * dropped from `require.cache` and collected.
  */
 async function renderCached(latex: string): Promise<string | undefined> {
   const color = themeColor();
@@ -523,7 +525,7 @@ async function renderCached(latex: string): Promise<string | undefined> {
   if (hit !== undefined) return hit || undefined;
 
   try {
-    renderModule = renderModule ?? ((await import('./render.js')) as RenderModule);
+    renderModule = renderModule ?? (require('./render.js') as RenderModule);
     const { dataUri } = await renderModule.renderToDataUri(latex, color);
     renderCache.set(key, dataUri, dataUri.length);
     return dataUri;

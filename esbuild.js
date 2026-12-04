@@ -7,9 +7,9 @@
 //   dist/engine.js     lexer, parser, emitter, shared vocabulary and the
 //                      syntax loader, loaded by a runtime require the first
 //                      time a supported document is hovered or scanned
-//   dist/render.js     MathJax, loaded lazily by a real runtime import
+//   dist/render.js     MathJax, loaded lazily by a runtime require
 //
-// src/extension.ts reaches the renderer through `await import('./render.js')`
+// src/extension.ts reaches the renderer through `require('./render.js')`
 // and the engine through `require('./engine')`. Marking both external is what
 // keeps them runtime loads instead of esbuild inlining them back into the
 // activation bundle, so both have to resolve, at runtime, next to

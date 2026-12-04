@@ -110,9 +110,9 @@ const originalLoad = (Module as any)._load;
   return originalLoad.call(this, request, ...rest);
 };
 
-// The extension reaches its renderer with a real `import('./render.js')`,
-// which does not go through Module._load, so a stand-in file is written next
-// to this bundle (out/unit/, which is not tracked) and forwards to the fake.
+// The extension reaches its renderer with a real `require('./render.js')`,
+// which esbuild leaves to Node, so a stand-in file is written next to this
+// bundle (out/unit/, which is not tracked) and forwards to the fake.
 (globalThis as any).__fakeRenderer = fakeRenderer;
 // Test files run in parallel and activation.test.ts writes the same file, so
 // it is written only when it is not already there.
