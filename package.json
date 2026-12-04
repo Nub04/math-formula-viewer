@@ -61,6 +61,8 @@
     "onLanguage:stanfunctions",
     "onLanguage:modelica",
     "onLanguage:optimica",
+    "onLanguage:sage",
+    "onLanguage:sagemath",
     "onLanguage:latex",
     "onLanguage:markdown",
     "onNotebook:jupyter-notebook"

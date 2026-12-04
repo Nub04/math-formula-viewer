@@ -82,6 +82,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   intTypes: 'l',
   boundedTypes: 'l',
   equations: 'b',
+  callTargets: 'b',
   descriptionStrings: 'b',
   namespaceRoots: 'l',
   declWords: 'l',

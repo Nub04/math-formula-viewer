@@ -1041,6 +1041,24 @@ silent('modelica inside an annotation that runs on', 'modelica', 'annotation(Ico
 line('modelica after an annotation closed', 'modelica', 'annotation(Icon(\ngraphics={}));\nder(h) = v*k;', R`\frac{\mathrm{d}h}{\mathrm{d}t} = v \cdot k`);
 line('modelica a string with parentheses inside an annotation', 'modelica', 'annotation(info="a ) b",\nx=1);\ny = a*b;', R`y = a \cdot b`);
 
+console.log('sage');
+line('sage caret is a power', 'sage', 'y = x^2 + 2*x + 1', R`y = x^{2} + 2 \cdot x + 1`);
+line('sage caret is right associative', 'sage', 'a = b ^ c ^ d', R`a = b^{c^{d}}`);
+line('sage double caret is exclusive or', 'sage', 'z = a^^b', R`z = a \oplus b`);
+line('sage a power of a negated exponent', 'sage', 'g = 2^-x', R`g = 2^{-x}`);
+line('sage a sign below the power', 'sage', 'q = -x^2', R`q = -\left(x^{2}\right)`);
+line('sage log takes the base second', 'sage', 'l = log(x, 2) + ln(x)', R`l = \log_{2}\left(x\right) + \ln\left(x\right)`);
+line('sage a callable expression', 'sage', 'f(x) = x^2 + 1', R`f\left(x\right) = x^{2} + 1`);
+line('sage a callable of two variables', 'sage', 'g(x, y) = sin(x)*cos(y)', R`g\left(x,\;y\right) = \sin\left(x\right) \cdot \cos\left(y\right)`);
+line('sage oo is infinity', 'sage', 'i = integral(exp(-x^2), x, 0, oo)', R`i = \operatorname{integral}\left(e^{-\left(x^{2}\right)},\;x,\;0,\;\infty\right)`);
+line('sage a symbolic sum is generic', 'sage', 's = sum(1/k^2, k, 1, n)', R`s = \operatorname{sum}\left(\frac{1}{k^{2}},\;k,\;1,\;n\right)`);
+silent('sage var is not mathematics', 'sage', "x = var('x')");
+silent('sage generator syntax', 'sage', 'R.<x> = PolynomialRing(QQ)');
+silent('sage no implicit multiplication', 'sage', 'y = 2x');
+silent('sage a range', 'sage', 'v = [1..10]');
+line('python caret is still exclusive or', 'python', 'y = x^2 + 1', R`y = x \oplus \left(2 + 1\right)`);
+silent('python a call is still no target', 'python', 'f(x) = x**2');
+
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
 // "undefined" into the TeX, in every dialect.

@@ -91,7 +91,7 @@ function documentKey(document: vscode.TextDocument): string {
     n = ++lastDocumentNumber;
     documentNumbers.set(document, n);
   }
-  return `${n}\0${document.version}\0${document.languageId}`;
+  return `${n}\0${document.version}\0${languageOf(document)}`;
 }
 
 /** The renderer chunk. Loaded on first render, released when idle (see {@link releaseWhenIdle}). */
@@ -107,6 +107,18 @@ const DOC_LANGUAGES = ['latex', 'markdown'];
 
 function isDocLanguage(languageId: string): boolean {
   return languageId === 'latex' || languageId === 'markdown';
+}
+
+/**
+ * The language a document is read in: its own id, except that a SageMath
+ * file (`.sage`, `.sagews`) opened as Python, where no SageMath extension
+ * gives it an id of its own, is read as SageMath. Plain Python is unchanged.
+ */
+function languageOf(document: { languageId: string; fileName?: string }): string {
+  const id = document.languageId;
+  if (id !== 'python' || typeof document.fileName !== 'string') return id;
+  const name = document.fileName.toLowerCase();
+  return name.endsWith('.sage') || name.endsWith('.sagews') ? 'sage' : id;
 }
 
 /** True for a language this extension draws formulas in. */
@@ -441,12 +453,12 @@ function computeLatex(
 ): string | undefined | null {
   const config = currentConfig();
   if (!config.enable) return undefined;
-  if (isDocLanguage(document.languageId)) return docFormulaAt(document, position)?.latex;
-  if (!hasDialect(document.languageId)) return undefined;
+  if (isDocLanguage(languageOf(document))) return docFormulaAt(document, position)?.latex;
+  if (!hasDialect(languageOf(document))) return undefined;
   const key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${position.line}\0${position.character}`;
   const hit = hoverCache.get(key);
   if (hit !== undefined) return hit || undefined;
-  const dialect = engine().dialectFor(document.languageId, logDialectFailure);
+  const dialect = engine().dialectFor(languageOf(document), logDialectFailure);
   // A table that could not be loaded is remembered by the engine; nothing
   // is cached here for it.
   if (!dialect) return null;
@@ -469,7 +481,7 @@ function docFormulaAt(document: vscode.TextDocument, position: vscode.Position):
       const found = docs().formulaUnder(vscode, docSettingsEpoch, document, position);
       if (found) entry = `${found.line}\0${found.latex}`;
     } catch (err) {
-      logFailure('document math', `${document.languageId} line ${position.line + 1}`, err);
+      logFailure('document math', `${languageOf(document)} line ${position.line + 1}`, err);
     }
     hoverCache.set(key, entry, key.length + entry.length);
   }
@@ -736,7 +748,7 @@ const hoverProvider: vscode.HoverProvider = {
     // LaTeX Workshop's own hover already shows the formula; a second image
     // in the same hover box would only repeat it. The inline preview, which
     // LaTeX Workshop does not have, is unaffected.
-    if (document.languageId === 'latex' && docs().hoverIsTaken(vscode, docSettingsEpoch, document)) return undefined;
+    if (languageOf(document) === 'latex' && docs().hoverIsTaken(vscode, docSettingsEpoch, document)) return undefined;
     const latex = computeLatex(document, position);
     if (!latex || token.isCancellationRequested) return undefined;
 
@@ -789,7 +801,7 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   const transientBefore = transientRenderFailures;
 
   const config = currentConfig();
-  const wanted = config.enable && config.inline && supports(editor.document.languageId);
+  const wanted = config.enable && config.inline && supports(languageOf(editor.document));
   const targets = wanted ? inlineTargets(editor, config) : undefined;
   if (!targets) {
     clearDecorations(editor);
@@ -851,7 +863,7 @@ function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonl
   const document = editor.document;
   const ranges = config.inlineScope === 'visibleRange' ? editor.visibleRanges : undefined;
   if (!ranges?.length) return cursorLineFormula(editor);
-  const isDoc = isDocLanguage(document.languageId);
+  const isDoc = isDocLanguage(languageOf(document));
   // A document's results also depend on the settings of other extensions.
   let key = isDoc
     ? `${documentKey(document)}\0${docSettingsEpoch}\0${config.maxInline}`
@@ -864,11 +876,11 @@ function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonl
     try {
       found = docs().formulasOnScreen(vscode, docSettingsEpoch, editor, config.maxInline);
     } catch (err) {
-      logFailure('document math', `${document.languageId} on screen`, err);
+      logFailure('document math', `${languageOf(document)} on screen`, err);
       found = [];
     }
   } else {
-    const dialect = engine().dialectFor(document.languageId, logDialectFailure);
+    const dialect = engine().dialectFor(languageOf(document), logDialectFailure);
     if (!dialect) return undefined;
     found = scanVisibleFormulas(editor, dialect, config);
   }
@@ -893,7 +905,7 @@ function clearDecorations(editor: vscode.TextEditor): void {
 function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] | undefined {
   const position = editor.selection.active;
   const document = editor.document;
-  if (isDocLanguage(document.languageId)) {
+  if (isDocLanguage(languageOf(document))) {
     // A document formula is drawn at the end of the line where it ends.
     if (!currentConfig().enable) return [];
     const found = docFormulaAt(document, position);
@@ -922,7 +934,7 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   if (!editor) return;
   const config = currentConfig();
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
-  if (!config.enable || !config.inline || !supports(editor.document.languageId)) {
+  if (!config.enable || !config.inline || !supports(languageOf(editor.document))) {
     if (!showsPreview) return;
   } else if (
     cursorOnly &&

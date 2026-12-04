@@ -520,3 +520,19 @@ test('a Modelica documentation string or annotation is never drawn, and the equa
   assert.equal(await hoverIn('modelica', long, long.length - 1, 4), undefined);
   assert.match((await hoverIn('modelica', ['model M', '  y = a*b;'], 1, 4)) ?? '', /^y = /);
 });
+
+test('a SageMath file opened as Python is read as SageMath, and Python files are not', async () => {
+  setSettings({});
+  const at = async (fileName: string | undefined) => {
+    const editor = makeEditor(['y = x^2 + 1']);
+    editor.document.languageId = 'python';
+    (editor.document as { fileName?: string }).fileName = fileName;
+    const hover = await hoverProvider.provideHover(editor.document, new Position(0, 5), { isCancellationRequested: false });
+    const m = /base64,([A-Za-z0-9+/=]+)/.exec(hover?.contents.value ?? '');
+    return m ? Buffer.from(m[1], 'base64').toString() : undefined;
+  };
+  assert.equal(await at('work/curve.sage'), 'y = x^{2} + 1');
+  assert.equal(await at('work/Notes.SAGEWS'), 'y = x^{2} + 1');
+  assert.equal(await at('work/curve.py'), 'y = x \\oplus \\left(2 + 1\\right)');
+  assert.equal(await at(undefined), 'y = x \\oplus \\left(2 + 1\\right)');
+});

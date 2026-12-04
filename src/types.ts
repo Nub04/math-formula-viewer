@@ -372,6 +372,8 @@ export interface SyntaxSpec {
    * name a library instead (`Modelica.Math.sin`, `Modelica.Constants.pi`).
    */
   namespaceRoots?: string[];
+  /** `f(x) = x^2` defines a function (SageMath's callable expressions). */
+  callTargets?: boolean;
   /** Words that open a declaration before the name (`let`, `val`, `local`). */
   declWords?: string[];
   /** In a declaration the name comes first and the type after it (`var d float64 =`). */

@@ -1070,6 +1070,22 @@ const lean: SyntaxSpec = {
 };
 
 /**
+ * SageMath: Python read through Sage's preparser, which turns `^` into a
+ * power (`^^` is the exclusive or) and `f(x) = x^2` into a callable
+ * expression. Implicit multiplication is off unless a script turns it on.
+ */
+const sage: SyntaxSpec = {
+  ...python,
+  id: 'sage',
+  languages: ['sage', 'sagemath'],
+  infix: { ...python.infix, '^': [60, 'pow', 'R'], '^^': [18, 'xor'] },
+  compound: [...python.compound, '^^='],
+  callTargets: true,
+  // `oo` is Sage's infinity.
+  conventions: { oo: 'constant' }
+};
+
+/**
  * Stan (Reference Manual, "Expressions"): C-like, with `^` a right
  * associative power, element-wise `.*`, `./` and `.^`, `\\` left
  * division, `%/%` integer division, the postfix transpose `'` and the
@@ -1214,5 +1230,6 @@ export const syntaxes: SyntaxSpec[] = [
   metal,
   lean,
   stan,
-  modelica
+  modelica,
+  sage
 ];

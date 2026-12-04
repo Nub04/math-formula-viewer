@@ -73,7 +73,7 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
         noteDrawn(dialect, `x:v:${foldCase(node.name, dialect)}[${sub}]`, tex);
         return { tex };
       }
-      if (dialect.juxtapose && node.args.every((a) => a.t === 'name')) {
+      if ((dialect.juxtapose || dialect.callTargets) && node.args.every((a) => a.t === 'name')) {
         const head = calleeTex(node.name);
         if (!head) return undefined;
         return { tex: `${head}\\left(${node.args.map((a) => emitNode(a, dialect).tex).join(',\\;')}\\right)`, fn: true };

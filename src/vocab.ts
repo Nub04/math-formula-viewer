@@ -466,6 +466,7 @@ export const CONSTANT_ATOMS: Readonly<Record<string, string>> = {
   PHI: '\\varphi',
   INF: '\\infty',
   INFINITY: '\\infty',
+  OO: '\\infty',
   POSITIVEINFINITY: '\\infty',
   HUGE: '\\infty',
   HUGEVAL: '\\infty',
