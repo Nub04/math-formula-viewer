@@ -276,7 +276,9 @@ and Go and is drawn `\operatorname{rem}(a, b)`; it floors in Python, Lua and
 Dart and is drawn `a \bmod b`. In C, C++, CUDA, Go, Swift, GLSL and Metal
 `%` takes integers only, so a division that is its operand is an integer
 division: `a / b % c` is `\operatorname{rem}(\operatorname{trunc}(a/b), c)`,
-and a floating-point literal there is not drawn. Java's and JavaScript's
+and a floating-point literal there is not drawn. GLSL, HLSL and WGSL do not say
+how integer division rounds: in GLSL such a line is not drawn, and in all
+three neither is an integer declaration's quotient (`int r = 7 / 2;`). Java's and JavaScript's
 `>>>` is drawn as the shift itself, `\mathbin{>\!\!>\!\!>}`: `\ggg` is
 the relation "very much greater than", and the floor of a halving is right
 only for an operand the line cannot show to be non-negative. `x | 0`, the

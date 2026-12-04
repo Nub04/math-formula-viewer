@@ -698,8 +698,17 @@ export function isFloatLiteral(v: string): boolean {
 }
 
 /**
+ * True where the language says integer division truncates. GLSL, HLSL and
+ * WGSL do not say how it rounds.
+ */
+export function truncatesIntegers(dialect: Dialect): boolean {
+  return dialect.intQuotient === true || dialect.contextQuotient === true;
+}
+
+/**
  * An operand of a remainder that takes integers only: an integer, so every
- * division in its arithmetic is an integer division, which truncates. The
+ * division in its arithmetic is an integer division, which truncates where
+ * the language says so; elsewhere the line is not drawn. The
  * rewrite stops at anything whose type the line does not show (a call, a
  * cast, an index). A floating-point literal there does not compile, and the
  * line is not drawn.
@@ -715,6 +724,7 @@ function integerOperand(node: Node, dialect: Dialect): Node {
     case 'binary': {
       const sem = infixSpec(node.op, dialect)?.sem;
       if (sem !== 'add' && sem !== 'sub' && sem !== 'mul' && sem !== 'div') return node;
+      if (sem === 'div' && !truncatesIntegers(dialect)) throw new Error('an integer division whose rounding is not stated');
       return { t: 'binary', op: sem === 'div' ? TRUNCDIV_OP : node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
     }
     case 'num':

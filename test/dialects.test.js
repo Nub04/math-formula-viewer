@@ -492,6 +492,15 @@ silent('python leading zero literal', 'python', 'q = 010 + y');
 line('c leading zero float is decimal', 'c', 'x = 010.5 + y;', 'x = 010.5 + y');
 line('c zero alone is zero', 'c', 'x = 0 + y;', 'x = 0 + y');
 line('rust leading zero is decimal', 'rust', 'let x = 010 + y;', 'x = 010 + y');
+// GLSL, HLSL and WGSL do not state how integer division rounds, so a
+// division the line shows to be integer is not drawn there, under `%` or in
+// an integer declaration. Swift's and Metal's truncate.
+silent('glsl integer quotient under a remainder', 'glsl', 'int r = a / b % c;');
+silent('glsl integer declaration of a quotient', 'glsl', 'int r = 7 / 2;');
+silent('hlsl integer declaration of a halving', 'hlsl', 'int h = n / 2;');
+line('glsl remainder of names', 'glsl', 'int r = a % c;', 'r = \\operatorname{rem}\\left(a,\\;c\\right)');
+line('metal integer quotient under a remainder', 'metal', 'int r = a / b % c;', 'r = \\operatorname{rem}\\left(\\operatorname{trunc}\\left(\\frac{a}{b}\\right),\\;c\\right)');
+line('swift integer quotient under a remainder', 'swift', 'let r = a / b % c', 'r = \\operatorname{rem}\\left(\\operatorname{trunc}\\left(\\frac{a}{b}\\right),\\;c\\right)');
 line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h = \\frac{1.0}{2} \\cdot b');
 line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
 // A Swift literal takes its type from context: `let r: Double = 7 / 2` is 3.5.

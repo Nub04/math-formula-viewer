@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, foldCase, identTex, isIntegerValue, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, foldCase, identTex, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -122,8 +122,9 @@ const isIntLiteral = (node: Node): boolean => node.t === 'num' && /^[0-9]+$/.tes
  * types of the operands decide what `/` means, and they are not on the
  * line. A division by or of an integer literal with no floating-point value
  * beside it is read as integer division, which truncates, and rewritten so
- * the emitter draws it so. Any other division (`x / dx`) could be either:
- * `undefined`, and the statement is not drawn.
+ * the emitter draws it so. Any other division (`x / dx`) could be either,
+ * and where the language does not say how integer division rounds (GLSL)
+ * neither is known: `undefined`, and the statement is not drawn.
  */
 function integerDivision(node: Node, dialect: Dialect): Node | undefined {
   switch (node.t) {
@@ -136,6 +137,7 @@ function integerDivision(node: Node, dialect: Dialect): Node | undefined {
       if (dialect.infix[node.op]?.sem !== 'div') return { t: 'binary', op: node.op, l, r };
       if (hasFloatLiteral(node.l) || hasFloatLiteral(node.r)) return { t: 'binary', op: node.op, l, r };
       if (!isIntLiteral(node.l) && !isIntLiteral(node.r)) return undefined;
+      if (!truncatesIntegers(dialect)) return undefined;
       return { t: 'binary', op: TRUNCDIV_OP, l, r };
     }
     case 'group': {
