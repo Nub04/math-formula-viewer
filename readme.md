@@ -650,14 +650,14 @@ loads on demand is released when it is idle.
   needs again. The renderer is loaded with `require` for this reason (see
   How it works).
 - The release was kept because it passed the bar set before measuring it:
-  at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
-  off, from 6.38 MB to 3.90 MB (in a Markdown-only session, 2.27 MB, from
+  at least 1 MB off the heap after an ordinary forced GC. It takes 2.51 MB
+  off, from 6.48 MB to 3.97 MB (in a Markdown-only session, 2.28 MB, from
   5.60 MB to 3.33 MB). The rest goes too under the GC that V8 runs
   under memory pressure (`last-resort`, which also empties its compilation
   cache): after one, the heap is below its level at activation. A reload
-  costs ~16 ms while V8 still holds the compiled code, and ~68 ms, about
+  costs ~18 ms while V8 still holds the compiled code, and ~69 ms, about
   the cold cost, once it has dropped it. Three release cycles in a row
-  moved the figure after release from 3.90 to 3.97 MB.
+  moved the figure after release from 3.97 to 4.04 MB.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once per engine load (an idle
