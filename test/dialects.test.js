@@ -1220,6 +1220,14 @@ line('javascript BigInt arithmetic divides as integers', 'javascript', 'const y 
 line('typescript a bigint declaration divides as integers', 'typescript', 'const y: bigint = a / b;', R`y = \operatorname{trunc}\left(\frac{a}{b}\right)`);
 line('javascript Number division is still a fraction', 'javascript', 'const y = 7 / 2;', R`y = \frac{7}{2}`);
 
+console.log('rust integer literals');
+// A Rust integer literal is never a float, so a / beside one divides integers.
+line('rust a midpoint truncates', 'rust', 'let m = (lo + hi) / 2;', R`m = \operatorname{trunc}\left(\frac{\mathit{lo} + \mathit{hi}}{2}\right)`);
+line('rust one over n truncates', 'rust', 'let y = 1 / n;', R`y = \operatorname{trunc}\left(\frac{1}{n}\right)`);
+line('rust three quarters of x truncates', 'rust', 'let y = x * 3 / 4;', R`y = \operatorname{trunc}\left(\frac{x \cdot 3}{4}\right)`);
+line('rust a float literal is a fraction', 'rust', 'let y = x / 2.0;', R`y = \frac{x}{2.0}`);
+silent('rust a float beside an integer literal does not compile', 'rust', 'let y = 2.0 * x / 2;');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

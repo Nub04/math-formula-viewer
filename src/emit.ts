@@ -989,6 +989,32 @@ function isTypedInteger(node: Node, dialect: Dialect): boolean {
   return typed(node);
 }
 
+/** An integer literal, possibly signed or bracketed (`2`, `-1`, `(4)`, `3u32`). */
+function isPlainIntegerLiteral(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isPlainIntegerLiteral(node.inner, dialect);
+  if (node.t === 'unary') return dialect.prefix[node.op]?.sem === 'neg' && isPlainIntegerLiteral(node.arg, dialect);
+  return node.t === 'num' && isIntegerLiteral(node.v, dialect);
+}
+
+/** True when arithmetic holds a floating literal or a conversion to a float, which an integer literal cannot meet. */
+function hasFloatOperand(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return isFloatLiteral(node.v);
+    case 'group':
+      return hasFloatOperand(node.inner, dialect);
+    case 'unary':
+      return hasFloatOperand(node.arg, dialect);
+    case 'binary': {
+      const spec = infixSpec(node.op, dialect);
+      if (spec?.sem === 'cast') return node.r.t === 'name' && castOf(node.r.v, dialect) === 'float';
+      return hasFloatOperand(node.l, dialect) || hasFloatOperand(node.r, dialect);
+    }
+    default:
+      return false;
+  }
+}
+
 /** True for a value the line shows to be a BigInt: `7n`, `BigInt(a)`, or arithmetic on one. */
 function isBigInt(node: Node, dialect: Dialect): boolean {
   switch (node.t) {
@@ -1123,6 +1149,11 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // Without mixed arithmetic, one operand shown to be an integer makes both.
       if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
+      // An integer literal that is never a float (Rust): the division is of integers.
+      if (spec.sem === 'div' && dialect.integerLiterals && (isPlainIntegerLiteral(node.l, dialect) || isPlainIntegerLiteral(node.r, dialect))) {
+        if (hasFloatOperand(node.l, dialect) || hasFloatOperand(node.r, dialect)) throw syntaxError('a float divided with an integer literal');
+        spec = TRUNCDIV;
+      }
       // BigInt arithmetic never mixes with Number: one BigInt operand makes an integer division.
       if (spec.sem === 'div' && dialect.bigIntSuffix !== undefined && (dialect.allBigInt || isBigInt(node.l, dialect) || isBigInt(node.r, dialect))) spec = TRUNCDIV;
       // Where the rounding of integer division is not stated, such a division is not drawn.

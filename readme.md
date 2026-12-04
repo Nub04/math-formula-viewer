@@ -111,6 +111,13 @@ the squared magnitude). A few syntax flags also drive a reading:
   division: `x as i32 / y` is `\operatorname{trunc}(\operatorname{trunc}(x)/y)`,
   as is Swift's `Int(x) / y`. A literal alone does not decide it (Swift's and
   Go's literals take their type from context).
+- `integerLiterals` (Rust). An integer literal is never a float (`x / 2`
+  with `x: f64` does not compile), so a `/` with one divides integers:
+  `(lo + hi) / 2` is `\operatorname{trunc}((lo + hi)/2)`. Beside a float
+  literal or a cast to a float the line is not drawn.
+- `bigIntSuffix` and `bigIntTypes` (JavaScript). A BigInt (`7n`,
+  `BigInt(a)`, a `bigint` declaration) never mixes with a Number, so a `/`
+  with one divides integers: `7n / 2n` is `\operatorname{trunc}(7/2)`.
 - `caseInsensitive` (Fortran, HP PPL). The shared vocabulary is reached in
   any case (`SQRT`, `Sqrt`), and in Fortran `PI` and `pi` are one variable.
   With `caseSensitiveNames` (HP PPL) only built-in names ignore case: `A`

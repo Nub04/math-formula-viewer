@@ -326,6 +326,11 @@ export interface SyntaxSpec {
   bigIntSuffix?: string;
   /** The BigInt type's names, as a conversion (`BigInt(a)`) and as an annotation (`bigint`). */
   bigIntTypes?: string[];
+  /**
+   * An integer literal is only ever an integer (Rust: `f64 / 2` does not
+   * compile), so a `/` with one divides integers and truncates.
+   */
+  integerLiterals?: boolean;
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */

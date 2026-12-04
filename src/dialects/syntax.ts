@@ -201,6 +201,7 @@ const javascript: SyntaxSpec = {
 
 const rust: SyntaxSpec = {
   id: 'rust',
+  integerLiterals: true,
   terminated: true,
   strictArithmetic: true,
   dotIsValue: true,
