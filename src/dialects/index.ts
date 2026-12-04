@@ -4,14 +4,15 @@
  * holds only `./manifest`.
  *
  * Production build (`node esbuild.js --production`): esbuild defines
- * `process.env.MFV_DIALECTS` as "json" and `DIALECT_MANIFEST` as the
+ * `MFV_JSON_DIALECTS` as `true` and `DIALECT_MANIFEST` as the
  * `{ languageId: dialectId }` map, so the activation bundle carries only that
  * map. A dialect's tables are read from `dist/dialects/<id>.json` the first
  * time a document in one of its languages needs them, and a language the
  * user never opens costs nothing but its manifest entry.
  *
  * Everywhere else (unit tests, probe, watch build) the TypeScript modules in
- * `./all` are used directly. The two paths are an if/else on purpose: esbuild
+ * `./all` are used directly, whatever the environment holds: the switch is a
+ * build-time constant (see `./manifest`). The two paths are an if/else on purpose: esbuild
  * drops the `require('./all')` from the production bundle only when it sits
  * in the dead branch of a folded condition (code after an early `return` is
  * still bundled).
@@ -23,12 +24,14 @@ import type { Dialect, SyntaxSpec } from '../types';
 import { hydrate } from './hydrate';
 import { dialectIdFor, hasDialect, languageIds } from './manifest';
 
+declare const MFV_JSON_DIALECTS: boolean;
+
 export { hasDialect, languageIds };
 
 /** Reads one dialect by id. May throw; `dialectFor` catches. */
 let load: (dialectId: string) => Dialect;
 
-if (process.env.MFV_DIALECTS === 'json') {
+if (typeof MFV_JSON_DIALECTS === 'boolean' && MFV_JSON_DIALECTS) {
   load = (id) => {
     const spec = JSON.parse(readFileSync(join(__dirname, 'dialects', `${id}.json`), 'utf8')) as SyntaxSpec;
     // A file that is not the table it is named for is treated as unreadable.

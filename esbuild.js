@@ -139,13 +139,13 @@ async function main() {
   if (production) {
     const manifest = await writeDialects();
     const define = {
-      'process.env.MFV_DIALECTS': '"json"',
+      MFV_JSON_DIALECTS: 'true',
       DIALECT_MANIFEST: JSON.stringify(manifest)
     };
     await esbuild.build({ ...extensionConfig, define });
     await esbuild.build({
       ...engineConfig,
-      define: inlineDialects ? { ...define, 'process.env.MFV_DIALECTS': '"inline"' } : define
+      define: inlineDialects ? { ...define, MFV_JSON_DIALECTS: 'false' } : define
     });
     if (inlineDialects) fs.rmSync(path.join(__dirname, 'dist', 'dialects'), { recursive: true, force: true });
     await esbuild.build(rendererConfig);

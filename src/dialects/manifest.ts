@@ -2,17 +2,21 @@
  * Which languages have a syntax, without loading any: the one piece of the
  * dialect registry on the activation path.
  *
- * Production build: esbuild defines `process.env.MFV_DIALECTS` as "json" and
+ * Production build: esbuild defines `MFV_JSON_DIALECTS` as `true` and
  * `DIALECT_MANIFEST` as the `{ languageId: dialectId }` map. Everywhere else
- * (unit tests, probe, watch build) the map is derived from `./syntax`.
+ * (unit tests, probe, watch build) neither is defined and the map is derived
+ * from `./syntax`. The switch is a build-time constant, never the
+ * environment: `typeof` of an undefined name is safe at runtime, and esbuild
+ * folds `typeof true` so the dead branch is dropped from the bundle.
  */
 
+declare const MFV_JSON_DIALECTS: boolean;
 declare const DIALECT_MANIFEST: Record<string, string>;
 
 /** Language id -> dialect id. */
 let manifest: Record<string, string>;
 
-if (process.env.MFV_DIALECTS === 'json') {
+if (typeof MFV_JSON_DIALECTS === 'boolean' && MFV_JSON_DIALECTS) {
   manifest = DIALECT_MANIFEST;
 } else {
   const { syntaxes } = require('./syntax') as typeof import('./syntax');

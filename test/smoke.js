@@ -227,13 +227,26 @@ async function main() {
     extBytes < 32 * 1024,
     `${(extBytes / 1024).toFixed(1)} KB`
   );
-  // The dialect tables ship as dist/dialects/<id>.json and are read on first
-  // use; only the language-id manifest belongs in the activation bundle.
-  // "hypot/2" is a function-table key that appears nowhere but the tables.
+  // The syntax tables ship as dist/dialects/<id>.json and are read on first
+  // use; only the language-id manifest belongs in the activation bundle, and
+  // nothing of the tables in the engine either. HLSL's "groupshared" is a
+  // declaration word that appears nowhere but the tables, so it must be in
+  // the JSON and in neither bundle.
+  const SENTINEL = 'groupshared';
+  const engineSrc = fs.existsSync(path.join(DIST, 'engine.js')) ? fs.readFileSync(path.join(DIST, 'engine.js'), 'utf8') : '';
+  const tableSrc = fs.existsSync(path.join(DIST, 'dialects'))
+    ? fs.readdirSync(path.join(DIST, 'dialects')).map((f) => fs.readFileSync(path.join(DIST, 'dialects', f), 'utf8')).join('\n')
+    : '';
+  check('the sentinel is in the syntax tables', tableSrc.includes(SENTINEL), `no ${SENTINEL} in dist/dialects/`);
   check(
-    'no dialect table in the activation bundle',
-    !extSrc.includes('hypot/2'),
-    'a function table was bundled into dist/extension.js'
+    'no syntax table in the activation bundle',
+    !extSrc.includes(SENTINEL),
+    'a syntax table was bundled into dist/extension.js'
+  );
+  check(
+    'no syntax table in the engine bundle',
+    engineSrc !== '' && !engineSrc.includes(SENTINEL),
+    'a syntax table was bundled into dist/engine.js'
   );
   check(
     'MathJax is NOT on the activation path',
