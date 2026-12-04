@@ -1812,8 +1812,8 @@ console.log('julia accents and superscripts');
 // Julia's names may carry a combining accent or superscript digits.
 line('julia y hat', 'julia', 'ŷ = X * β', R`\hat{y} = X \cdot \beta`);
 line('julia combining hat', 'julia', 'x̂ = x / norm(x)', R`\hat{x} = \frac{x}{\left\|x\right\|}`);
-line('julia sigma squared', 'julia', 'σ² = var(x)', R`{{\sigma}^{2}} = \operatorname{var}\left(x\right)`);
-line('julia a power of a superscripted name', 'julia', 'z = σ²^2', R`z = {{\sigma}^{2}}^{2}`);
+line('julia sigma squared', 'julia', 'σ² = var(x)', R`{\sigma}^{2} = \operatorname{var}\left(x\right)`);
+line('julia a power of a superscripted name', 'julia', 'z = σ²^2', R`z = \left({\sigma}^{2}\right)^{2}`);
 silent('julia an accent over a longer name', 'julia', 'w = ab̂ + 1');
 
 console.log('dereference in a sum');
@@ -1865,6 +1865,12 @@ console.log('hp sums');
 // HP PPL's Σ and SUM bind their index: not drawn.
 silent('hpppl Σ over k', 'hpppl', 'S:=Σ(X*K,K,1,N);');
 silent('hpppl SUM over k', 'hpppl', 'S:=SUM(X^K,K,0,N);');
+
+console.log('julia superscripted names in a power');
+// A power of a superscripted name keeps the name whole: (x²)³.
+line('julia a power of x²', 'julia', 'y = x²^3', R`y = \left({x}^{2}\right)^{3}`);
+silent('julia a²b is one name', 'julia', 'z = a²b + 1');
+line('julia x² times y', 'julia', 'z = x² * y', R`z = {x}^{2} \cdot y`);
 
 console.log('');
 if (failures.length) {

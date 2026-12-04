@@ -65,6 +65,8 @@ export function isDrawableName(name: string): boolean {
   for (let i = 0; i < name.length; i++) {
     // An accent or a superscript sits on something before it.
     if ((COMBINING_ACCENTS.has(name[i]) || SYMBOL_LETTERS.get(name[i])?.startsWith('^')) && (i === 0 || COMBINING_ACCENTS.has(name[i - 1]))) return false;
+    // Superscript digits end a name: Julia's `a²b` is one name, not a² b.
+    if (SYMBOL_LETTERS.get(name[i])?.startsWith('^') && i + 1 < name.length && !SYMBOL_LETTERS.get(name[i + 1])?.startsWith('^')) return false;
     // An accent over one letter only: `x̂`, `θ̂`, `x_ŷ`, not `ab̂`.
     if (COMBINING_ACCENTS.has(name[i]) && i >= 2 && name[i - 2] !== '_' && !SYMBOL_LETTERS.has(name[i - 2])) return false;
     const c = name.charCodeAt(i);
@@ -101,10 +103,11 @@ function latexSymbolIdent(name: string): string {
         continue;
       }
       if (symbol.startsWith('^') && parts.length > 0) {
-        // One group, so a power of it stays valid: `σ²^2` is {{σ}^{2}}^{2}.
+        // The name ends here (see isDrawableName); a power of it is
+        // parenthesised by its precedence (see emitNameAs).
         let digits = symbol.slice(1);
         while (i + 1 < name.length && SYMBOL_LETTERS.get(name[i + 1])?.startsWith('^')) digits += SYMBOL_LETTERS.get(name[++i])!.slice(1);
-        parts[parts.length - 1] = `{{${parts[parts.length - 1]}}^{${digits}}}`;
+        parts[parts.length - 1] = `{${parts[parts.length - 1]}}^{${digits}}`;
         afterSymbol = false;
         i++;
         continue;
@@ -520,7 +523,11 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
 }
 
 function emitNameAs(name: string, path: string[], last: string, recv: string, recvSep: string, dialect: Dialect): Emitted {
-  if (path.length === 0) return { tex: latexIdent(name), prec: 100 };
+  if (path.length === 0) {
+    const tex = latexIdent(name);
+    // `σ²` drawn {σ}^{2}: a power of it needs parentheses, (σ²)³.
+    return { tex, prec: tex.includes('}^{') ? 99 : 100 };
+  }
   if (!isNamespacePath(path, recvSep, dialect)) {
     // Field access keeps its object: `blockIdx.x` is blockIdx with x below.
     // An object with a field is a variable: Octave's `e.Line` is no constant.
