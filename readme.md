@@ -148,16 +148,16 @@ Lazy JSON against compiling every language into the engine
 (after all 43 ids, from about 1440 KB to about 1582 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,121 source lines, which is
+Correctness is measured on a labelled corpus of 1,129 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice; the
-other 46 are regression lines for the traps below. `tools/run-corpus.js`
+other 54 are regression lines for the traps below. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 936 |
+| Drawn | 944 |
 | Correctly silent | 163 |
 | Missed (silent where a formula was meant) | 22 |
 | Drawn where nothing should be | 0 |
