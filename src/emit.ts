@@ -978,6 +978,13 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
         leftFloor = Math.max(leftFloor, P.MUL + 1);
         rightFloor = Math.max(rightFloor, P.MUL + 1);
       }
+      // A comparison compared again is a truth value, bracketed: drawn bare,
+      // `a < b = c` reads as a chain. Only where the language chains
+      // comparisons (Python) and no brackets were written is it one.
+      if (COMPARISONS.has(spec.sem)) {
+        if (comparedTruth(node.l, dialect)) leftFloor = Math.max(leftFloor, P.REL + 1);
+        if (comparedTruth(node.r, dialect)) rightFloor = Math.max(rightFloor, P.REL + 1);
+      }
       // A big operator's operand runs on into whatever follows it: before a
       // product, a modulo or a bitwise operator, `\sum x` is grouped.
       const groupsOpen = spec.rprec > P.ADD || spec.sem === 'mod' || BITWISE.has(spec.sem);
@@ -1068,6 +1075,21 @@ function hasRelationalChain(node: Node, dialect: Dialect): boolean {
     if (spec && lspec && RELATIONAL.has(spec.sem) && RELATIONAL.has(lspec.sem)) return true;
   }
   return children.some((c) => hasRelationalChain(c, dialect));
+}
+
+/** The meanings of a comparison. */
+const COMPARISONS: ReadonlySet<string> = new Set(['eq', 'ne', 'lt', 'gt', 'le', 'ge']);
+
+/**
+ * True when an operand of a comparison is itself a comparison that is not
+ * a link of a chain: anywhere comparisons do not chain, and where they do,
+ * one written in brackets (`flag != (a <= b)` in Python).
+ */
+function comparedTruth(node: Node, dialect: Dialect): boolean {
+  const written = node.t === 'group';
+  while (node.t === 'group') node = node.inner;
+  if (node.t !== 'binary' || !COMPARISONS.has(infixSpec(node.op, dialect)?.sem ?? '')) return false;
+  return written || !dialect.chainsComparisons;
 }
 
 /** The meanings that make a value a truth value: a relation or a logical connective. */

@@ -572,6 +572,18 @@ silent('csharp type pattern', 'csharp', 'bool ok = o is double;');
 silent('csharp negated pattern', 'csharp', 'bool b = x is not > 0;');
 silent('csharp combined pattern', 'csharp', 'bool b = x is > 0 and < 10;');
 silent('csharp equality is no pattern', 'csharp', 'bool b = x is == 0;');
+// Where comparisons do not chain, a relation compared again is a truth
+// value, bracketed: `a < b = c` would read as a < b and b = c.
+line('csharp a pattern compared to a flag', 'csharp', 'bool b = x is > 0 == flag;', 'b = \\left(\\left(x > 0\\right) = \\mathit{flag}\\right)');
+line('csharp a relation compared to a flag', 'csharp', 'bool b = a < c == flag;', 'b = \\left(\\left(a < c\\right) = \\mathit{flag}\\right)');
+line('java a relation compared to a flag', 'java', 'boolean b = a < c == flag;', 'b = \\left(\\left(a < c\\right) = \\mathit{flag}\\right)');
+line('c an equality compared again', 'c', 'int r = a == b == c;', 'r = \\left(\\left(a = b\\right) = c\\right)');
+line('c a bracketed relation keeps its brackets', 'c', 'int r = (a < b) == flag;', 'r = \\left(\\left(a < b\\right) = \\mathit{flag}\\right)');
+line('c++ an inequality on the right', 'cpp', 'bool r = flag != (a <= b);', 'r = \\left(\\mathit{flag} \\neq \\left(a \\leq b\\right)\\right)');
+line('c relations joined by a connective stay bare', 'c', 'int r = a < b && c > d;', 'r = \\left(a < b \\land c > d\\right)');
+// Python chains them: `a < b == c` is a < b and b = c, drawn as the chain.
+line('python a comparison chain stays a chain', 'python', 'r = a < b == c', 'r = \\left(a < b = c\\right)');
+line('python a bracketed comparison is no link of a chain', 'python', 'r = flag != (a <= b)', 'r = \\left(\\mathit{flag} \\neq \\left(a \\leq b\\right)\\right)');
 
 // ------------------------------------------------- limits of a float type
 console.log('limits of a floating type');
