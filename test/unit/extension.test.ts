@@ -557,6 +557,17 @@ test('a Modelica documentation string or annotation is never drawn, and the equa
   assert.equal(await hoverIn('wolfram', [`(* ${'x'.repeat(1_100_000)} *)`, 'y = a*b'], 1, 0), undefined);
 });
 
+test('the hover applies the rules of the whole line: scalar names, reassignment, a radix literal beside', async () => {
+  setSettings({});
+  // A name the line declares a number counts as a scalar in a shader product.
+  assert.equal(await hoverIn('glsl', ['float s = 2.0; vec3 y = s * v;'], 0, 22), 'y = s \\cdot v');
+  // A later statement that changes a name an earlier one read: nothing.
+  assert.equal(await hoverIn('c', ['y = x + 1; x = y * 2;'], 0, 0), undefined);
+  // A line the lexer refuses (a hexadecimal literal) neither opens nor continues a statement.
+  assert.equal(await hoverIn('c', ['int m = 0xFF;', 'double y = a * b + 1;', 'int k = 0x10;'], 1, 12), 'y = a \\cdot b + 1');
+  assert.equal(await hoverIn('julia', ['m = 0xFF', 'y = a * b + 1', 'k = 0b101'], 1, 6), 'y = a \\cdot b + 1');
+});
+
 test('a SageMath file opened as Python is read as SageMath, and Python files are not', async () => {
   setSettings({});
   const at = async (fileName: string | undefined) => {
