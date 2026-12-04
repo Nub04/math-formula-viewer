@@ -565,8 +565,8 @@ statements of one line are drawn side by side, so the same holds across
 them: `const n = a * 2; const w = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that
 is not drawn (`const n = 5;`) shows no name and is not counted. A
-name the statement assigns to or indexes is never a constant (`pi = pi + 1`,
-`pi[k]`), and a bare name shaped like a constant formula (`PI_2`, `E_1`) is a
+name any statement on the line assigns to or indexes is never a constant
+(`pi = pi + 1`, `pi[k]`, `pi = 2; c = pi * r`), and a bare name shaped like a constant formula (`PI_2`, `E_1`) is a
 variable; only a library's spelling (`M_PI_2`) is the fraction.
 
 A call on anything but a name (`f(a)(b)`, Scala's curried

@@ -178,7 +178,7 @@ function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple:
  * Where a literal takes its type from context, a declaration that writes no
  * type and holds integers alone divides them as integers.
  */
-function dialectForStatement(statement: Statement, dialect: Dialect, limits: Limits): Dialect {
+function dialectForStatement(statement: Statement, dialect: Dialect, limits: Limits, lineVariables?: ReadonlySet<string>): Dialect {
   const words = statement.typeWords;
   const conventions = dialect.conventions;
   const imag: string[] = [];
@@ -188,7 +188,7 @@ function dialectForStatement(statement: Statement, dialect: Dialect, limits: Lim
       if (colon > 0 && conventions[key] === 'imag' && words.includes(key.slice(colon + 1))) imag.push(key.slice(0, colon));
     }
   }
-  const variables = new Set<string>();
+  const variables = new Set<string>(lineVariables);
   for (const target of statement.targets ?? []) {
     const name = targetName(target, dialect, limits);
     if (name) variables.add(foldCase(name, dialect));
@@ -282,9 +282,9 @@ export function statementLatex(statement: Statement, dialect: Dialect, limits: L
 }
 
 /** A statement's LaTeX and every source it drew, as {@link statementLatex} draws it. */
-function statementDrawing(statement: Statement, dialect: Dialect, limits: Limits, seed?: ReadonlySet<string>): Drawing | undefined {
+function statementDrawing(statement: Statement, dialect: Dialect, limits: Limits, seed?: ReadonlySet<string>, lineVariables?: ReadonlySet<string>): Drawing | undefined {
   try {
-    return apartDrawing(dialectForStatement(statement, dialect, limits), (d) => render(statement, d, limits), seed);
+    return apartDrawing(dialectForStatement(statement, dialect, limits, lineVariables), (d) => render(statement, d, limits), seed);
   } catch {
     return undefined;
   }
@@ -414,14 +414,25 @@ export function codeOf(line: string, dialect: Dialect): string | undefined {
 /** Every formula in a piece of code that holds no comment, in order. */
 export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
   const statements = lineStatements(code, dialect, limits);
-  let drawings = statements.map((s) => statementDrawing(s, dialect, limits));
+  // A name any statement on the line assigns is a variable in all of them
+  // (`pi = 2; c = pi * r`), whichever comes first.
+  const assigned: string[] = [];
+  for (const s of statements) {
+    for (const target of s.targets ?? []) {
+      const name = targetName(target, dialect, limits);
+      if (name) assigned.push(name);
+    }
+  }
+  const lineVariables = assigned.length ? new Set(assigned.map((n) => foldCase(n, dialect))) : undefined;
+  const drawAll = (seed?: ReadonlySet<string>): Array<Drawing | undefined> => statements.map((s) => statementDrawing(s, dialect, limits, seed, lineVariables));
+  let drawings = drawAll();
   // The formulas of one line are shown side by side, so two different
   // sources must not look alike across statements either (`n = a \cdot 2`
   // beside a wrapping width n). Every statement is drawn again with those
   // sources spelled out; if that does not tell them apart, nothing is drawn.
   const across = clashes(drawings.flatMap((d) => d?.drawn ?? []));
   if (across) {
-    drawings = statements.map((s) => statementDrawing(s, dialect, limits, across));
+    drawings = drawAll(across);
     if (clashes(drawings.flatMap((d) => d?.drawn ?? []))) return [];
   }
   const out: string[] = [];

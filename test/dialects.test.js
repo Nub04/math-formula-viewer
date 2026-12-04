@@ -856,6 +856,11 @@ eq('python the same name in two statements', lineFormulas('python', 'a = x0 * 2;
 silent('zig a drawn variable n beside a wrapping width', 'zig', 'const n = a * 2; const w = a +% b;');
 eq('python a variable e beside the constant in two statements', lineFormulas('python', 'e = a * 2; y = math.e ** 2 + b', DEFAULT_LIMITS).join(' | '), 'e = a \\cdot 2 | y = \\exp\\left(2\\right) + b');
 // A statement that is not drawn shows no name: `n = 5` is not on the image.
+// A name any statement on the line assigns is a variable in all of them.
+eq('python pi assigned by an undrawn statement', lineFormulas('python', 'pi = 2; c = pi * r', DEFAULT_LIMITS).join(' | '), 'c = \\mathit{pi} \\cdot r');
+eq('python pi assigned by a drawn statement', lineFormulas('python', 'pi = 4 * atan(a); c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), '\\mathit{pi} = 4 \\cdot \\arctan\\left(a\\right) | c = 2 \\cdot \\mathit{pi} \\cdot r');
+eq('python pi assigned after its use', lineFormulas('python', 'c = 2 * pi * r; pi = 3', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\mathit{pi} \\cdot r');
+eq('python pi alone is still the constant', lineFormulas('python', 'c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\pi \\cdot r');
 eq('zig an undrawn n beside a wrapping width', lineFormulas('zig', 'const n = 5; const w = a +% b;', DEFAULT_LIMITS).join(' | '), 'w = \\left(a + b\\right) \\bmod 2^{n}');
 // The same name, or the same constant spelled two ways, is one thing.
 line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');
