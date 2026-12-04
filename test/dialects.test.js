@@ -917,7 +917,7 @@ line('python camel accent against underscore accent', 'python', 'res = x_hat - x
 line('python trailing underscore', 'python', 'res = x - x_', '\\mathit{res} = x - \\mathit{x\\_}');
 line('julia subscript digit', 'julia', 'res = x0 - x₀', '\\mathit{res} = \\mathit{x0} - {x}_0');
 line('python a variable pi beside the constant', 'python', 'res = pi - math.pi', '\\mathit{res} = \\mathit{pi} - \\pi');
-line('python two spellings of infinity', 'python', 'res = inf - INF', '\\mathit{res} = \\mathit{inf} - \\mathit{INF}');
+silent('python two spellings of infinity, neither defined by Python', 'python', 'res = inf - INF');
 line('cuda a variable e beside an exponential', 'cuda-cpp', 'float e = __expf(-x);', 'e = \\exp\\left(-x\\right)');
 // A variable e or i beside the constant: the constant is spelled out.
 line('python a variable e beside the constant', 'python', 'res = e - math.e', '\\mathit{res} = e - \\exp\\left(1\\right)');
@@ -1647,6 +1647,12 @@ silent('matlab i*x', 'matlab', 'y = i*x;');
 silent('hpppl e^X', 'hpppl', 'Y := e^X;');
 silent('hpppl i*X', 'hpppl', 'Y := i*X;');
 eq('sage e assigned on the line is a variable', lineFormulas('sage', 'e = 2; y = e^x', DEFAULT_LIMITS).join(' | '), R`y = e^{x}`);
+
+console.log('python bare inf');
+// Python has no bare inf: it is numpy's or a variable, which is not on the line.
+silent('python a bare inf', 'python', 'y = inf - x');
+silent('python a bare nan', 'python', 'y = nan + x');
+line('python math.inf is the constant', 'python', 'y = math.inf - x', R`y = \infty - x`);
 
 console.log('');
 if (failures.length) {

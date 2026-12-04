@@ -940,8 +940,9 @@ and `x[0]` would, or `alpha` beside `α`, or a variable `pi` beside
 constant e beside a variable named e is drawn `\exp(1)` (an exponential
 `\exp(x)`), and the imaginary unit beside a variable named i is drawn
 `\sqrt{-1}`. A bare `inf` or `nan` is the constant only where the language defines it
-(Python, MATLAB, Julia's and R's `Inf`); in C, Java and the rest it is a
-variable. Euler's number and the imaginary unit are always drawn
+(MATLAB, Julia's and R's `Inf`); in C, Java and the rest it is a
+variable. Python defines no bare `inf`: it is numpy's or a variable, so a
+line that reads one it does not assign is not drawn (`math.inf` is drawn). Euler's number and the imaginary unit are always drawn
 upright, `\mathrm{e}` and `\mathrm{i}`, so a variable named e or i (italic)
 never looks like them on its own line either. Sage's `I` is the imaginary
 unit and its `euler_gamma` and `golden_ratio` are γ and φ. Octave reads a

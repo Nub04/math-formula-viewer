@@ -313,7 +313,10 @@ const python: SyntaxSpec = {
   // `torch.max(x, 1)` or `a.max(0)` is an axis, never an operand.
   // `cmath.polar(z)` returns the pair (|z|, arg z); it builds no number.
   // `inf` and `nan` are as good as built in (`from math import inf`).
-  conventions: { inf: 'constant', INF: 'constant', nan: 'constant', NAN: 'constant', '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse' }
+  // A bare `inf` or `nan` is numpy's (`from numpy import inf`) or a
+  // variable: Python itself spells them `math.inf` and `float('inf')`.
+  unclearNames: ['inf', 'INF', 'nan', 'NAN'],
+  conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse' }
 };
 
 const hpppl: SyntaxSpec = {
@@ -1244,7 +1247,7 @@ const sage: SyntaxSpec = {
   // `I` is Sage's imaginary unit. `i` and `e` are predefined too, as the
   // imaginary unit and Euler's number, but often reused as variables.
   imagNames: ['I'],
-  unclearNames: ['i', 'e'],
+  unclearNames: [...(python.unclearNames ?? []), 'i', 'e'],
   // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
   conventions: { ...python.conventions, oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };
