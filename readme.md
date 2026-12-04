@@ -6,24 +6,79 @@ and per language nothing but its syntax.
 
 ## Languages
 
-C, C++, CUDA, Python, Rust, Java, C#, JavaScript and TypeScript, HP PPL, Go,
-Kotlin, Swift, Scala, Dart, Zig, Julia, MATLAB, Octave, R, Fortran (free and
-fixed form), Lua, GLSL, HLSL, WGSL and Metal. `src/dialects/syntax.ts` lists
-the VS Code language ids each one claims.
+| Language | VS Code language ids | Overrides |
+|---|---|---|
+| C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | |
+| Python | `python` | |
+| Rust | `rust` | |
+| Java | `java` | |
+| C# | `csharp` | |
+| JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | |
+| HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10 |
+| Go | `go` | `math.Mod` truncates |
+| Kotlin | `kotlin` | |
+| Swift | `swift` | |
+| Scala | `scala` | |
+| Dart | `dart` | |
+| Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
+| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements |
+| MATLAB, Octave | `matlab`, `octave` | `length` counts elements |
+| R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements |
+| Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` converts |
+| Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four as free form |
+| Lua | `lua` | |
+| GLSL | `glsl`, `vert`, `frag`, `comp`, `geom`, `tesc`, `tese` | |
+| HLSL | `hlsl` | |
+| WGSL | `wgsl` | |
+| Metal | `metal` | |
 
-A language's entry holds only syntax: comment and string delimiters, literal
-forms (number suffixes, exponent letters, imaginary literals), operators with
-their precedence and meaning, how names are qualified (`::`, `.`), and how a
-statement assigns, declares and conditions. Where a language gives a shared
-function name a different meaning (`mod` truncates in Go and Fortran, `log`
-takes its base first in Julia, `LOG` is base 10 on an HP Prime) the entry says
-so in a separate `conventions` map: 17 entries over 8 of the 23 files
-(Fortran's four appear twice, once per source form).
+The design is algorithm first. Per language there is only syntax data, one
+`SyntaxSpec` each in `src/dialects/syntax.ts`: comment and string delimiters,
+literal forms (number suffixes, exponent letters, imaginary literals),
+operators with their precedence and meaning, how names are qualified (`::`,
+`.`, `%`, `$`), and how a statement assigns, declares and states a condition.
+An operator's meaning is syntax too: `^` is XOR in C and a power in Lua, `%`
+truncates in C and floors in Python, and the table says which.
+
+What syntax cannot say is the Overrides column: places where a language's
+standard library gives a shared name a different meaning. Without them the
+shared reading would draw something wrong. The shared `log(a, b)` is the
+logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
+out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
+`MOD(-7, 2)` would get the wrong sign. The overrides live in a separate
+`conventions` map on the spec, so they can be counted and kept small: 17
+entries in 8 of the 23 specs, of which Fortran's four appear twice, once per
+source form. They are not only about
+log base, argument order and modulo sign. `length` counting elements, R's
+`t` and `Mod`, and Fortran's `SIGN` and `REAL` are overrides as well. An
+override either names another entry of the shared vocabulary or says
+`generic`, which means the name is drawn as a plain function call.
+
+Everything else is shared. No language has a function table, and the engine
+has no branch on a language's id. A few syntax flags do drive a reading,
+and they are listed here so nothing is hidden:
+
+- `quotePostfix` (MATLAB, Octave, Julia). `/` is right division, so it is drawn
+  `X B^{-1}` when the divisor is visibly a matrix expression.
+- `indexParens` (MATLAB, Octave, Fortran). `x(i)` is an index when the name is
+  one letter.
+- `ternary: 'python'`. A Python block header can carry a statement after its
+  colon.
 
 ### How a name is read
 
-There are no per-language function lists. A name is decomposed by rule and
-the pieces are looked up in one vocabulary (`src/vocab.ts`, `src/names.ts`):
+There are no per-language function lists. A name is decomposed by rule
+(`src/names.ts`) and the pieces are looked up in one closed notation
+vocabulary (`src/vocab.ts`). It has 128 notations, each a mathematical object
+with its own typography (a root, a floor, a binomial, a norm, a named special
+function), plus 111 alias spellings that no rule can derive (`fabs`, `tgamma`,
+`nchoosek`), 24 constant atoms from which names such as `M_PI_2` and
+`FRAC_1_SQRT_2` are read, and 26 words that are mathematics but have no
+notation of their own (`softmax`, `lerp`, `fft`). Those 26 are drawn
+generically and are listed only so that a line made of them counts as a
+formula. A notation is added only for mathematics that has one. A library's
+spelling that no rule reaches becomes an alias of an existing notation, and
+no language gets an entry of its own. The rules:
 
 | Rule | Examples |
 |---|---|
@@ -33,10 +88,12 @@ the pieces are looked up in one vocabulary (`src/vocab.ts`, `src/names.ts`):
 | method position | `x.sqrt()`, `a.abs_diff(b)`, `x.truncatingRemainder(dividingBy: y)` |
 | modifiers | `rsqrt`, `asinh`/`arcsinh`, `expm1`, `cbrt`, `norm3d`, `j0f` |
 
-A name the vocabulary does not know is still drawn when it is mathematics:
-`\operatorname{name}(args)` with every argument, identifiers as italic names
-with numeric subscripts, indexing as subscripts, and a field access with its
-object kept. A line whose syntax is not understood is not drawn at all.
+Everything else is drawn generically. A name the vocabulary does not know,
+whether it is a user function or a library function, is drawn
+`\operatorname{name}(args)` with every argument. Identifiers are italic names
+with numeric subscripts, indexing is drawn as subscripts, and a field access
+keeps its object. A line whose syntax is not understood, or whose meaning
+depends on types that are not on the line, is not drawn at all.
 
 ### HP Prime
 
@@ -53,19 +110,43 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 55.0 KB, 19.5 KB gzipped |
+| Engine `dist/engine.js` (lazy, first formula) | 57.0 KB, 20.1 KB gzipped |
 | Language syntax (lazy) | 23 JSON files, 20.9 KB, each read on its language's first use |
-| Renderer chunk (lazy) | 1.58 MB, 562 KB gzipped |
-| Heap after activation | 60 KB |
-| Heap after one C++ hover | 676 KB |
-| Heap after a hover in all 46 language ids | 1355 KB |
+| Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
+| Heap after activation | 61 KB |
+| Heap after one C++ hover | 702 KB |
+| Heap after a hover in all 46 language ids | 1384 KB |
 | LaTeX to SVG, cold | ~100 ms, once per session |
+
+A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
+and a file of the wrong shape is refused once: its language renders nothing
+and the failure goes to the extension's output channel. Before the check
+was added, the heap after one C++ hover was 684 KB. It is now 702 KB, and
+most of the difference is the code of the check.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
-70.9 KB, and the heap after one C++ hover grows from 676 KB to 1023 KB
-(after all 46 ids, from 1355 KB to 1525 KB), because every language's syntax
+71.0 KB, and the heap after one C++ hover grows from 702 KB to 1024 KB
+(after all 46 ids, from 1384 KB to 1518 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
+
+Correctness is measured on a labelled corpus of 1,075 source lines, which is
+not part of this repository. Each line is labelled with its true mathematical
+meaning, or with "render nothing". `tools/run-corpus.js` renders every line
+and every output is checked with the shipped MathJax bundle:
+
+| | |
+|---|---|
+| Drawn | 892 |
+| Correctly silent | 161 |
+| Missed (silent where a formula was meant) | 22 |
+| Drawn where nothing should be | 0 |
+| Invalid TeX or unknown macro | 0 |
+| Drawn but wrong, confirmed by a second review | 4 |
+
+The four wrong lines: C's `complex.h` `I` drawn as a variable named I, twice;
+CUDA's `saturate(x)` drawn as `clamp(x, 0, 1)`; and JavaScript's
+`(x / y) | 0`, which truncates to an integer, drawn as a bitwise OR.
 
 Bitwise operators alone do not speed up much in JavaScript. The gains come from packing whole numbers and from compact arrays, so each change in the 0.3.3 pass was benchmarked before and after, and any change without a measurable gain was reverted. The search looked at the code that runs once per character. The scanner, statement splitter and lexer now classify characters through 128-entry `Uint8Array` tables and work on index ranges of the line instead of substrings, and expected parse failures are thrown without a stack trace. On a generated 5,000-line C file, median of interleaved runs:
 
@@ -108,7 +189,13 @@ line text
   -> hover or decoration, as an SVG data URI
 ```
 
-`node tools/run-corpus.js <corpus.jsonl> <out.jsonl>` bundles the per-line
+The steps read the language's syntax and nothing else about the language.
+Names, constants and notation come from the one shared vocabulary. The
+per-language overrides (see Languages) are consulted in one place,
+`names.ts`, when a name is looked up. `src/line.ts` is the whole per-line pipeline with no editor
+attached. The extension runs it, and so do the tests and the corpus runner.
+
+`nice -n 19 node tools/run-corpus.js <corpus.jsonl> <out.jsonl>` bundles the per-line
 pipeline from the current source, runs it over a corpus of `{id, lang, line}`
 records and writes one `{id, latex}` each.
 
@@ -124,8 +211,9 @@ inside a webview.
 ### Why a hand-written parser and not tree-sitter
 
 The math subset of C, C++, CUDA, Rust, Java, JavaScript, and Python is nearly
-identical. A single tolerant Pratt parser covers all of them once the operator
-table, comment delimiters, and symbol map live in a data file. Tree-sitter is
+identical, and so is the rest of the list above. A single tolerant Pratt parser
+covers all of them once each language's operators, delimiters and statement
+forms live in a data file. Tree-sitter is
 more accurate but costs one to three megabytes per grammar.
 
 ## Adding a language
@@ -133,7 +221,9 @@ more accurate but costs one to three megabytes per grammar.
 Add one `SyntaxSpec` to `src/dialects/syntax.ts` and an `onLanguage:<id>`
 activation event for each of its language ids. No function names: if the
 language spells a function in a way the name rules do not reach, the fix
-belongs in `src/names.ts` or `src/vocab.ts`, where every language gets it. The
+belongs in `src/names.ts` or `src/vocab.ts`, where every language gets it. Add
+a `conventions` entry only when the language's standard library gives a shared
+name a different meaning, and add it to the Languages table. The
 build writes its JSON and manifest entries, and fails if a spec does not
 survive a JSON round trip or if two entries claim the same language id.
 Template placeholders in the vocabulary:
