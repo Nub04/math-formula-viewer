@@ -856,6 +856,7 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     return emitGeneric(headOf(name), typed.map((a) => emitNode(a, dialect)), emittedNamed);
   }
   distributionCall(path, last, dialect);
+  if (SAMPLING_WORDS.has(last.toLowerCase()) && typed.some((a) => isDistributionCall(a, dialect))) throw syntaxError('a distribution passed to a sampler');
   symbolicSolve(path, last, args.length, dialect);
 
   // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
@@ -956,6 +957,9 @@ function symbolicSolve(path: string[], last: string, arity: number, dialect: Dia
   if (path.length === 0 && dialect.conventions?.[`${last}/${arity}`] !== undefined) return;
   throw syntaxError('a solve that may be symbolic');
 }
+
+/** Calls whose argument is a distribution: `rand(Beta(a, b))`, `pdf(Gamma(a), x)`. */
+const SAMPLING_WORDS: ReadonlySet<string> = new Set(['rand', 'sample', 'pdf', 'cdf', 'ccdf', 'logpdf', 'logcdf', 'pmf', 'quantile', 'cquantile']);
 
 /** True for a call or method call of a name that is also a distribution (`beta(a, b)`). */
 function isDistributionCall(node: Node, dialect: Dialect): boolean {

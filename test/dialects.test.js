@@ -1562,6 +1562,11 @@ console.log('kotlin inv');
 silent('kotlin a.inv()', 'kotlin', 'val y = a.inv()');
 silent('kotlin (a + b).inv()', 'kotlin', 'val y = (a + b).inv()');
 
+console.log('distributions inside rand and pdf');
+// An argument of rand or pdf is a distribution, never the special function.
+silent('julia rand of a lower-case beta', 'julia', 'y = rand(beta(a, b))');
+silent('julia pdf of a gamma', 'julia', 'p = pdf(gamma(a), x)');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
