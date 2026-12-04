@@ -241,13 +241,19 @@ const isDigitCode = (c: number): boolean => c >= 48 && c <= 57;
  * @throws on any budget violation or on a character that starts no token.
  */
 /**
- * A character outside ASCII that has case, which is what a letter of the
+ * A letter outside ASCII that has case, which is what a letter of the
  * Latin, Greek, Cyrillic and Armenian alphabets is (`λ`, `é`, `ß`, `µ`).
- * `∇` is not one. Nor is a letter of a script without case (CJK, Hebrew,
- * Arabic): a line using one renders nothing. No regular expression is
- * applied to source text.
+ * `∇` is not one. Three groups have case but are not letters and are left
+ * out: the combining iota subscript U+0345, the Roman numerals
+ * U+2160..U+217F (`ⅰ`, `Ⅱ`) and the circled letters U+24B6..U+24E9 (`ⓘ`).
+ * A letter without case is not one either: a script without case (CJK,
+ * Hebrew, Arabic) and letterlike symbols such as `ℏ`, `ℓ` and `ℝ`. A line
+ * using any of these renders nothing. No regular expression is applied to
+ * source text.
  */
-function hasCase(ch: string): boolean {
+function isCasedLetter(ch: string): boolean {
+  const c = ch.charCodeAt(0);
+  if (c === 0x345 || (c >= 0x2160 && c <= 0x217f) || (c >= 0x24b6 && c <= 0x24e9)) return false;
   return ch.toLowerCase() !== ch.toUpperCase();
 }
 
@@ -265,7 +271,7 @@ export function tokenize(
   // name (C++, Java, Python, Rust, Go, Julia, ... all allow them). Whether
   // the name can be drawn is the emitter's question, not the lexer's.
   const extra = (at: number): boolean =>
-    (hasExtra && identExtra.indexOf(input[at]) >= 0) || (dialect !== undefined && input.charCodeAt(at) >= 128 && hasCase(input[at]));
+    (hasExtra && identExtra.indexOf(input[at]) >= 0) || (dialect !== undefined && input.charCodeAt(at) >= 128 && isCasedLetter(input[at]));
   const opsByLead = dialect ? leadsFor(dialect) : OPERATORS_BY_LEAD;
   const lead = dialect?.identLead ?? '';
   const quotePostfix = dialect?.quotePostfix === true;

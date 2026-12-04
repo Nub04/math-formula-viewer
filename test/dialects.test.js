@@ -178,6 +178,16 @@ eq('hpppl √x is the square root of x', render('hpppl', '√x'), '\\sqrt{x}');
 line('hpppl assigned Greek name', 'hpppl', '  Δv:=a*Δt;', '\\Delta v = a \\cdot \\Delta t');
 line('python Greek name is drawn as its letter', 'python', 'λ = c / f', '\\lambda = \\frac{c}{f}');
 line('python name cut by a letter outside ASCII is left off', 'python', 'café = a * b', 'a \\cdot b');
+// A Roman numeral or a circled letter has case but is not a letter, and a
+// letterlike symbol (ℏ, ℓ, ℝ) is a letter without case: none is read as a
+// name, so the line renders nothing rather than a value without its label.
+silent('cpp Roman numeral name renders nothing', 'cpp', 'ⅰ = 3 * x');
+silent('cpp upper Roman numeral name renders nothing', 'cpp', 'Ⅱ = a - b');
+silent('cpp Roman numeral inside a name renders nothing', 'cpp', 'xⅰ = a + b');
+silent('cpp Roman numeral index renders nothing', 'cpp', 'y[ⅰ] = a + b');
+silent('c circled letter name renders nothing', 'c', 'ⓘ = a * b;');
+silent('julia ℏ name renders nothing', 'julia', 'ℏ = h / (2π)');
+silent('julia ℓ name renders nothing', 'julia', 'ℓ = 2π * r');
 
 // ---------------------------------------------------------------- Python
 console.log('python');

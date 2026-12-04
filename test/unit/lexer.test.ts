@@ -105,3 +105,25 @@ test('a letter outside ASCII is part of a name when it has case, and is found wi
     assert.throws(() => tokenize(input, undefined, '', c), input);
   }
 });
+
+test('a character with case that is not a letter is not part of a name', () => {
+  const c = dialectFor('c')!;
+  // Roman numerals and circled letters have case but are not letters, nor is
+  // the combining iota subscript: a line using one renders nothing.
+  for (const input of ['\u2170 + 1', '\u2161 + 1', 'x\u2170', '\u24d8 + 1', '\u24b6 + 1', 'a\u0345']) {
+    assert.throws(() => tokenize(input, undefined, '', c), input);
+  }
+  // Every character outside ASCII that the lexer reads as part of a name is
+  // a Unicode letter. The regex is the test's yardstick, not the lexer's.
+  const letter = /^\p{L}$/u;
+  for (let code = 128; code < 0x10000; code++) {
+    const ch = String.fromCharCode(code);
+    let toks;
+    try {
+      toks = tokenize('x' + ch, undefined, '', c);
+    } catch {
+      continue;
+    }
+    if (toks.length === 2 && toks[0].text === 'x' + ch) assert.ok(letter.test(ch), `U+${code.toString(16)} read as a name character`);
+  }
+});
