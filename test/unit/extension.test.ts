@@ -442,8 +442,9 @@ async function hoverLatex(lines: string[], line: number, character: number): Pro
 
 test('an assigned name that cannot be drawn is left off, not drawn as a box or cut short', async () => {
   setSettings({});
+  // A Greek letter is drawn as itself: the label is kept.
+  assert.equal(await hoverLatex(['double \u03bb = cnl / fnl;'], 0, 13), '\\lambda = \\frac{\\mathit{cnl}}{\\mathit{fnl}}');
   // C++ accepts these names; LaTeX gets no glyph for them from this extension.
-  assert.equal(await hoverLatex(['double \u03bb = cnl / fnl;'], 0, 13), '\\frac{\\mathit{cnl}}{\\mathit{fnl}}');
   assert.equal(await hoverLatex(['double caf\u00e9 = anl * bnl;'], 0, 16), '\\mathit{anl} \\cdot \\mathit{bnl}');
   assert.equal(await hoverLatex(['double \u00e9t = anl * bnl;'], 0, 14), '\\mathit{anl} \\cdot \\mathit{bnl}');
   // Names it can draw keep their label.

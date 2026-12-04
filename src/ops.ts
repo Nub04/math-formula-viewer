@@ -1,0 +1,129 @@
+/**
+ * What an operator MEANS, shared by every language.
+ *
+ * A language's syntax table only says which spelling parses at which
+ * precedence and which of these meanings it carries (`^` is `xor` in C and
+ * `pow` in Lua). The LaTeX for a meaning, and the precedence that LaTeX is
+ * read at, live here once.
+ *
+ * `rprec` is the precedence of the notation as a reader of mathematics binds
+ * it, not as the language parses it. The emitter groups by `rprec` alone, so
+ * Go's `a ^ b + c` (xor at the level of `+` in Go) still comes out as
+ * `\left(a \oplus b\right) + c`: whatever the source precedence, a child is
+ * grouped whenever the drawn formula would otherwise be read differently.
+ *
+ * Template placeholders:
+ *   `#n`    raw child; the template itself supplies whatever grouping it needs
+ *   `#(n)`  child parenthesized unless it is atomic
+ *   `#[n]`  child parenthesized by the ordinary precedence rule
+ *   `#<n>`  child parenthesized only as a term after a minus sign needs
+ *   `#{n}`  child parenthesized unless it reads as one unit
+ */
+
+/** One meaning's notation. */
+export interface OpNotation {
+  /** LaTeX template. */
+  latex: string;
+  /** Precedence the drawn notation binds at. */
+  rprec: number;
+  /** The template encloses every operand in its own shape (`\frac`, a floor). */
+  delimited?: boolean;
+}
+
+/** Render precedences, named for readability. */
+export const P = {
+  LOR: 10,
+  LAND: 12,
+  BOR: 13,
+  XOR: 14,
+  BAND: 15,
+  EQ: 16,
+  REL: 17,
+  SHIFT: 18,
+  MOD: 19,
+  ADD: 20,
+  MUL: 30,
+  PREFIX: 50,
+  POW: 60,
+  ATOM: 100
+} as const;
+
+const op = (latex: string, rprec: number, delimited?: boolean): OpNotation =>
+  delimited ? { latex, rprec, delimited } : { latex, rprec };
+
+/**
+ * Infix meanings.
+ *
+ * Meanings deliberately absent: string concatenation, channel send, array
+ * repetition, wrapping and saturating arithmetic. A language table maps
+ * those spellings to `refuse`, and a line that uses one is not drawn.
+ */
+export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
+  lor: op('#[1] \\lor #[2]', P.LOR),
+  land: op('#[1] \\land #[2]', P.LAND),
+  lxor: op('#[1] \\veebar #[2]', P.XOR),
+  bor: op('#[1] \\mathbin{|} #[2]', P.BOR),
+  xor: op('#[1] \\oplus #[2]', P.XOR),
+  band: op('#[1] \\mathbin{\\&} #[2]', P.BAND),
+  eq: op('#[1] = #[2]', P.EQ),
+  ne: op('#[1] \\neq #[2]', P.EQ),
+  lt: op('#[1] < #[2]', P.REL),
+  gt: op('#[1] > #[2]', P.REL),
+  le: op('#[1] \\leq #[2]', P.REL),
+  ge: op('#[1] \\geq #[2]', P.REL),
+  shl: op('#[1] \\ll #[2]', P.SHIFT),
+  shr: op('#[1] \\gg #[2]', P.SHIFT),
+  ushr: op('#[1] \\ggg #[2]', P.SHIFT),
+  add: op('#[1] + #[2]', P.ADD),
+  sub: op('#[1] - #[2]', P.ADD),
+  mul: op('#[1] \\cdot #[2]', P.MUL),
+  /** Numeric-literal coefficient (Julia `2x`): written as juxtaposition. */
+  coef: op('#[1] #[2]', P.MUL),
+  /** Matrix product operator (`@`, `%*%`): juxtaposition. */
+  matmul: op('#[1] #[2]', P.MUL),
+  /** Component-wise product. With a numeric literal on either side it is plain scaling; see the emitter. */
+  had: op('#[1] \\odot #[2]', P.MUL),
+  /** Component-wise division. */
+  hdiv: op('#[1] \\oslash #[2]', P.MUL),
+  dotp: op('#[1] \\cdot #[2]', P.MUL),
+  cross: op('#[1] \\times #[2]', P.MUL),
+  div: op('\\frac{#1}{#2}', P.MUL, true),
+  /** Left division `A \ b`: the solution of `A x = b`. */
+  ldiv: op('#(1)^{-1} #[2]', P.MUL),
+  floordiv: op('\\left\\lfloor \\frac{#1}{#2} \\right\\rfloor', P.MUL, true),
+  truncdiv: op('\\operatorname{trunc}\\left(\\frac{#1}{#2}\\right)', P.ATOM),
+  /** Floored or Euclidean modulo: the mathematical `mod`. */
+  mod: op('#{1} \\bmod #{2}', P.MOD),
+  /** Remainder truncated toward zero, which `\bmod` would misstate for a negative dividend. */
+  rem: op('\\operatorname{rem}\\left(#1,\\;#2\\right)', P.ATOM),
+  pow: op('#(1)^{#2}', P.POW),
+  /** A cast or type ascription: renders its left operand alone. */
+  cast: op('#1', P.ATOM)
+};
+
+/** Prefix meanings. */
+export const PREFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
+  neg: op('-#(1)', P.PREFIX),
+  pos: op('+#(1)', P.PREFIX),
+  not: op('\\lnot #(1)', P.PREFIX),
+  bnot: op('\\sim #(1)', P.PREFIX),
+  /** Borrow, address-of, dereference: no mathematical content. */
+  ref: op('#(1)', P.PREFIX),
+  sqrt: op('\\sqrt{#1}', P.ATOM),
+  cbrt: op('\\sqrt[3]{#1}', P.ATOM),
+  /** Swift's implicit member `.pi`: the member itself. */
+  implicit: op('#1', P.ATOM)
+};
+
+/** Postfix meanings. */
+export const POSTFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
+  /** Conjugate transpose (MATLAB and Julia `'`). */
+  adjoint: op('#(1)^{\\mathsf{H}}', P.POW),
+  transpose: op('#(1)^{\\mathsf{T}}', P.POW),
+  /** TypeScript `x!`, Kotlin `x!!`: a non-null assertion, no mathematics. */
+  assert: op('#1', P.ATOM),
+  factorial: op('#(1)!', P.POW)
+};
+
+/** Meanings that make a line not mathematics at all. */
+export const REFUSE = 'refuse';

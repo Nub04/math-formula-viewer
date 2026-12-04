@@ -1,21 +1,25 @@
 'use strict';
 
-// Two bundles, deliberately.
+// Three bundles, deliberately.
 //
-//   dist/extension.js  everything on the activation path
-//   dist/render.js     MathJax, loaded lazily by a real runtime require
+//   dist/extension.js  the activation path: settings, providers, the
+//                      { languageId: dialectId } manifest
+//   dist/engine.js     lexer, parser, emitter, shared vocabulary and the
+//                      syntax loader, loaded by a runtime require the first
+//                      time a supported document is hovered or scanned
+//   dist/render.js     MathJax, loaded lazily by a real runtime import
 //
-// src/extension.ts reaches the renderer through `await import('./render.js')`.
-// Marking './render.js' external is what keeps that a runtime require instead
-// of esbuild inlining MathJax back into the activation bundle, so './render.js'
-// has to resolve, at runtime, next to dist/extension.js. That is the entire
-// reason the activation bundle stays near 25 KB while the renderer is 1.6 MB.
+// src/extension.ts reaches the renderer through `await import('./render.js')`
+// and the engine through `require('./engine')`. Marking both external is what
+// keeps them runtime loads instead of esbuild inlining them back into the
+// activation bundle, so both have to resolve, at runtime, next to
+// dist/extension.js.
 //
-// The production build also writes every dialect to dist/dialects/<id>.json
-// and bakes only the { languageId: dialectId } manifest into extension.js
-// (see src/dialects/index.ts). A dialect's tables are read the first time a
-// document in one of its languages needs them, so adding a language adds
-// tens of bytes to the activation bundle and nothing to the activation heap.
+// The production build also writes every language's syntax to
+// dist/dialects/<id>.json and bakes only the manifest into the bundles (see
+// src/dialects/manifest.ts). A language's syntax is read the first time a
+// document in it needs it, so adding a language adds tens of bytes to the
+// activation bundle and nothing to the activation heap.
 
 const esbuild = require('esbuild');
 const assert = require('assert');
@@ -41,7 +45,14 @@ const extensionConfig = {
   ...common,
   entryPoints: ['src/extension.ts'],
   outfile: 'dist/extension.js',
-  external: ['vscode', './render.js']
+  external: ['vscode', './render.js', './engine']
+};
+
+/** @type {import('esbuild').BuildOptions} */
+const engineConfig = {
+  ...common,
+  entryPoints: ['src/engine.ts'],
+  outfile: 'dist/engine.js'
 };
 
 /** @type {import('esbuild').BuildOptions} */
@@ -72,7 +83,7 @@ async function writeDialects() {
   });
   const mod = new Module(entry);
   mod._compile(result.outputFiles[0].text, entry);
-  const { dialects } = mod.exports;
+  const { syntaxes: dialects } = mod.exports;
 
   const dir = path.join(__dirname, 'dist', 'dialects');
   fs.rmSync(dir, { recursive: true, force: true });
@@ -111,6 +122,7 @@ function report(outfile) {
 function reportAll() {
   console.log(production ? 'build (production):' : 'build (development):');
   report(extensionConfig.outfile);
+  report(engineConfig.outfile);
   report(rendererConfig.outfile);
   if (production) {
     const dir = path.join(__dirname, 'dist', 'dialects');
@@ -123,13 +135,12 @@ function reportAll() {
 async function main() {
   if (production) {
     const manifest = await writeDialects();
-    await esbuild.build({
-      ...extensionConfig,
-      define: {
-        'process.env.MFV_DIALECTS': '"json"',
-        DIALECT_MANIFEST: JSON.stringify(manifest)
-      }
-    });
+    const define = {
+      'process.env.MFV_DIALECTS': '"json"',
+      DIALECT_MANIFEST: JSON.stringify(manifest)
+    };
+    await esbuild.build({ ...extensionConfig, define });
+    await esbuild.build({ ...engineConfig, define });
     await esbuild.build(rendererConfig);
     reportAll();
     return;
@@ -137,6 +148,7 @@ async function main() {
 
   const contexts = await Promise.all([
     esbuild.context(extensionConfig),
+    esbuild.context(engineConfig),
     esbuild.context(rendererConfig)
   ]);
   await Promise.all(contexts.map((ctx) => ctx.watch()));

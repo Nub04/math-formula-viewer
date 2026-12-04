@@ -1,6 +1,6 @@
 'use strict';
 
-// Per-dialect pipeline tests: source text -> extract -> parse -> emit -> LaTeX.
+// Per-dialect pipeline tests: source text -> statements -> parse -> emit -> LaTeX.
 //
 // These run against the TypeScript sources through esbuild (see the npm
 // script), not against the built bundle, so a failure points at the dialect
@@ -14,7 +14,7 @@
 const { dialectFor } = require('../src/dialects/index');
 const { Parser } = require('../src/parser');
 const { toLatex, latexIdent, isMathematical } = require('../src/emit');
-const { extractLineStatements } = require('../src/extract');
+const { lineFormulas } = require('../src/line');
 const { DEFAULT_LIMITS } = require('../src/types');
 
 let passed = 0;
@@ -39,24 +39,13 @@ function eq(label, actual, expected) {
 
 /** The whole statement path, as the inline preview drives it. */
 function line(label, languageId, source, expected) {
-  const dialect = dialectFor(languageId);
-  const statements = extractLineStatements(source, DEFAULT_LIMITS);
-  if (statements.length === 0) {
+  const formulas = lineFormulas(languageId, source, DEFAULT_LIMITS);
+  if (formulas.length === 0) {
     failures.push(label);
-    console.log(`  FAIL ${label}\n         no statement extracted from: ${source}`);
+    console.log(`  FAIL ${label}\n         nothing drawn from: ${source}`);
     return;
   }
-  const s = statements[0];
-  let body;
-  try {
-    body = toLatex(Parser.parse(s.text, dialect, DEFAULT_LIMITS), dialect);
-  } catch (e) {
-    failures.push(label);
-    console.log(`  FAIL ${label}\n         parse error: ${e.message}  (text: ${s.text})`);
-    return;
-  }
-  const full = s.assignedTo ? `${latexIdent(s.assignedTo)} = ${body}` : body;
-  eq(label, full, expected);
+  eq(label, formulas[0], expected);
 }
 
 /**
@@ -65,18 +54,7 @@ function line(label, languageId, source, expected) {
  * the hover and the inline preview consult before rendering.
  */
 function silent(label, languageId, source) {
-  const dialect = dialectFor(languageId);
-  const drawn = [];
-  for (const s of extractLineStatements(source, DEFAULT_LIMITS)) {
-    let tree;
-    try {
-      tree = Parser.parse(s.text, dialect, DEFAULT_LIMITS);
-    } catch {
-      continue;
-    }
-    if (isMathematical(tree, dialect)) drawn.push(toLatex(tree, dialect));
-  }
-  eq(label, drawn.join(' | '), '');
+  eq(label, lineFormulas(languageId, source, DEFAULT_LIMITS).join(' | '), '');
 }
 
 /** A parse that must fail, so a non-formula line stays silent. */
@@ -196,9 +174,9 @@ eq('hpppl Δx/Δt keeps its deltas', render('hpppl', 'Δx/Δt'), '\\frac{\\Delta
 eq('hpppl σ_x', render('hpppl', 'σ_x'), '\\sigma_{x}');
 eq('hpppl πr', render('hpppl', '2*πr'), '2 \\cdot \\pi r');
 eq('hpppl xμ', render('hpppl', 'xμ'), 'x \\mu');
-eq('hpppl √x keeps its radical sign', render('hpppl', '√x'), '\\surd x');
+eq('hpppl √x is the square root of x', render('hpppl', '√x'), '\\sqrt{x}');
 line('hpppl assigned Greek name', 'hpppl', '  Δv:=a*Δt;', '\\Delta v = a \\cdot \\Delta t');
-line('python name with no glyph is left off', 'python', 'λ = c / f', '\\frac{c}{f}');
+line('python Greek name is drawn as its letter', 'python', 'λ = c / f', '\\lambda = \\frac{c}{f}');
 line('python name cut by a letter outside ASCII is left off', 'python', 'café = a * b', 'a \\cdot b');
 
 // ---------------------------------------------------------------- Python
@@ -243,11 +221,11 @@ console.log('generic arguments are not comparisons');
 silent('cpp vector declaration', 'cpp', '    std::vector<int> v;');
 silent('java list declaration', 'java', '    List<Double> xs;');
 silent('java nested generic', 'java', '    List<List<Integer>> rows;');
-silent('cpp static_cast', 'cpp', '    double r = static_cast<double>(n) / d;');
+line('cpp static_cast', 'cpp', '    double r = static_cast<double>(n) / d;', 'r = \\frac{n}{d}');
 silent('rust turbofish-free generic', 'rust', '    let v = Vec<f64> x;');
 silent('csharp generic', 'csharp', '    List<double> xs;');
-line('c single comparison', 'c', 'ok = a < b;', '\\mathit{ok} = a < b');
-line('c comparisons joined by a logical operator', 'c', 'ok = a < b && c > d;', '\\mathit{ok} = a < b \\land c > d');
+line('c single comparison', 'c', 'ok = a < b;', '\\mathit{ok} = \\left(a < b\\right)');
+line('c comparisons joined by a logical operator', 'c', 'ok = a < b && c > d;', '\\mathit{ok} = \\left(a < b \\land c > d\\right)');
 // Python chains comparisons, so there a chain is mathematics.
 eq('python chained comparison', isMathematical(Parser.parse('0 <= i < n', dialectFor('python'), DEFAULT_LIMITS), dialectFor('python')), true);
 
@@ -300,32 +278,35 @@ eq('c plain literal base', render('c', 'pow(2.5, 2)'), '2.5^{2}');
 console.log('modulo is grouped where it meets other arithmetic');
 // `\bmod` is set with wide spaces and reads looser than `+` and `\cdot`:
 // `i \bmod n \cdot s` reads as i mod (n s), the opposite of what C computes.
-eq('c (i % n) * stride', render('c', '(i % n) * stride'), '\\left(i \\bmod n\\right) \\cdot \\mathit{stride}');
-eq('c a * b % c', render('c', 'a * b % c'), '\\left(a \\cdot b\\right) \\bmod c');
-eq('c a % b + c', render('c', 'a % b + c'), '\\left(a \\bmod b\\right) + c');
-eq('c a + b % c', render('c', 'a + b % c'), 'a + \\left(b \\bmod c\\right)');
-eq('c fmod(a, b) * c', render('c', 'fmod(a, b) * c'), '\\left(a\\bmod b\\right) \\cdot c');
+// C's `%` and `fmod` truncate (the sign follows the dividend), so they are
+// drawn as `\operatorname{rem}(a, b)`, which carries its own grouping;
+// Python's floored `%` is still `\bmod` and still grouped.
+eq('c (i % n) * stride', render('c', '(i % n) * stride'), '\\operatorname{rem}\\left(i,\\;n\\right) \\cdot \\mathit{stride}');
+eq('c a * b % c', render('c', 'a * b % c'), '\\operatorname{rem}\\left(a \\cdot b,\\;c\\right)');
+eq('c a % b + c', render('c', 'a % b + c'), '\\operatorname{rem}\\left(a,\\;b\\right) + c');
+eq('c a + b % c', render('c', 'a + b % c'), 'a + \\operatorname{rem}\\left(b,\\;c\\right)');
+eq('c fmod(a, b) * c', render('c', 'fmod(a, b) * c'), '\\operatorname{rem}\\left(a,\\;b\\right) \\cdot c');
 eq('python (i % n) * s', render('python', '(i % n) * s'), '\\left(i \\bmod n\\right) \\cdot s');
 eq('rust rem_euclid times s', render('rust', 'x.rem_euclid(n) * s'), '\\left(x\\bmod n\\right) \\cdot s');
 eq('hpppl A MOD B * C', render('hpppl', 'A MOD B * C'), '\\left(A \\bmod B\\right) \\cdot C');
 // A comparison or a bare assignment needs no group.
-eq('c a % b == 0', render('c', 'a % b == 0'), 'a \\bmod b = 0');
-eq('c i % n', render('c', 'i % n'), 'i \\bmod n');
-eq('javascript i % n', render('javascript', 'i % n'), 'i \\bmod n');
+eq('c a % b == 0', render('c', 'a % b == 0'), '\\operatorname{rem}\\left(a,\\;b\\right) = 0');
+eq('c i % n', render('c', 'i % n'), '\\operatorname{rem}\\left(i,\\;n\\right)');
+eq('javascript i % n', render('javascript', 'i % n'), '\\operatorname{rem}\\left(i,\\;n\\right)');
 // A fraction, a floor and a power already read as one unit beside the
 // modulo; a sign, a scientific literal or another modulo do not.
-eq('c a / b % c', render('c', 'a / b % c'), '\\frac{a}{b} \\bmod c');
+eq('c a / b % c', render('c', 'a / b % c'), '\\operatorname{rem}\\left(\\frac{a}{b},\\;c\\right)');
 eq('python a // b % c', render('python', 'a // b % c'), '\\left\\lfloor \\frac{a}{b} \\right\\rfloor \\bmod c');
 eq('python a % b**2', render('python', 'a % b**2'), 'a \\bmod b^{2}');
 eq('python a**2 % b', render('python', 'a**2 % b'), 'a^{2} \\bmod b');
-eq('javascript a ** 2 % b', render('javascript', 'a ** 2 % b'), 'a^{2} \\bmod b');
-eq('c a % pow(b, 2)', render('c', 'a % pow(b, 2)'), 'a \\bmod b^{2}');
+eq('javascript a ** 2 % b', render('javascript', 'a ** 2 % b'), '\\operatorname{rem}\\left(a^{2},\\;b\\right)');
+eq('c a % pow(b, 2)', render('c', 'a % pow(b, 2)'), '\\operatorname{rem}\\left(a,\\;b^{2}\\right)');
 eq('hpppl A MOD B^2', render('hpppl', 'A MOD B^2'), 'A \\bmod B^{2}');
-eq('c a % (b / c)', render('c', 'a % (b / c)'), 'a \\bmod \\frac{b}{c}');
-eq('c -a % b', render('c', '-a % b'), '\\left(-a\\right) \\bmod b');
-eq('c 1e3 % c', render('c', '1e3 % c'), '\\left(1 \\times 10^{3}\\right) \\bmod c');
-eq('c a % b % c', render('c', 'a % b % c'), '\\left(a \\bmod b\\right) \\bmod c');
-eq('c a % (b * c)', render('c', 'a % (b * c)'), 'a \\bmod \\left(b \\cdot c\\right)');
+eq('c a % (b / c)', render('c', 'a % (b / c)'), '\\operatorname{rem}\\left(a,\\;\\frac{b}{c}\\right)');
+eq('c -a % b', render('c', '-a % b'), '\\operatorname{rem}\\left(-a,\\;b\\right)');
+eq('c 1e3 % c', render('c', '1e3 % c'), '\\operatorname{rem}\\left(1 \\times 10^{3},\\;c\\right)');
+eq('c a % b % c', render('c', 'a % b % c'), '\\operatorname{rem}\\left(\\operatorname{rem}\\left(a,\\;b\\right),\\;c\\right)');
+eq('c a % (b * c)', render('c', 'a % (b * c)'), '\\operatorname{rem}\\left(a,\\;b \\cdot c\\right)');
 
 // ------------------------------------------------- arguments inside templates
 console.log('compound arguments keep their group inside a template');
@@ -348,7 +329,7 @@ eq('c fdim of a power', render('c', 'fdim(a, pow(b, 2))'), '\\max\\left(a-b^{2},
 eq('rust abs_diff of a product', render('rust', 'a.abs_diff(b * c)'), '\\left|a-b \\cdot c\\right|');
 eq('c fdim of a negation', render('c', 'fdim(a, -b)'), '\\max\\left(a-\\left(-b\\right),\\;0\\right)');
 eq('c fdim of a signed product', render('c', 'fdim(a, -b*c)'), '\\max\\left(a-\\left(-b \\cdot c\\right),\\;0\\right)');
-eq('c fdim of a modulo', render('c', 'fdim(a, b % c)'), '\\max\\left(a-\\left(b \\bmod c\\right),\\;0\\right)');
+eq('c fdim of a modulo', render('c', 'fdim(a, b % c)'), '\\max\\left(a-\\operatorname{rem}\\left(b,\\;c\\right),\\;0\\right)');
 eq('rust abs_diff of a negation', render('rust', 'a.abs_diff(-b)'), '\\left|a-\\left(-b\\right)\\right|');
 
 eq('python sum of a sum', render('python', 'np.sum(a + b)'), '\\textstyle\\sum \\left(a + b\\right)');

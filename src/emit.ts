@@ -3,86 +3,64 @@
  *
  * One pass over the tree; every node is rendered exactly once. Each node
  * yields an {@link Emitted} pair of `{ tex, prec }`, and the parent decides
- * from `prec` whether the child's LaTeX needs parentheses. Nothing here
- * touches VS Code or MathJax, so the module is pure and directly testable.
+ * from `prec` whether the child's LaTeX needs parentheses. `prec` is always
+ * the precedence the DRAWN notation binds at (see `ops.ts`), never the
+ * source language's, so grouping is decided by how a reader of mathematics
+ * reads the formula.
  *
- * Nothing in this file ever passes source text through to LaTeX unfiltered:
+ * Nothing here ever passes source text through to LaTeX unfiltered:
  * identifiers go through {@link latexIdent}, numbers through
- * {@link latexNumber}, and an unresolved callee through the sanitising branch
- * of {@link emitCall}. That is the whole of the injection defence.
+ * {@link latexNumber}, and a generic callee through {@link calleeTex}. That is
+ * the whole of the injection defence.
  */
 
 import { stripDigitSeparators, stripNumericSuffix } from './lexer';
-import type {
-  ConstSpec,
-  Dialect,
-  Emitted,
-  FuncSpec,
-  Node,
-  OpSpec
-} from './types';
+import { constantLatex, displayName, isMathNamespace, isMathWord, isValueQualifier, resolveName, splitPath, squash, type Resolved } from './names';
+import { INFIX_NOTATION, P } from './ops';
+import type { Dialect, Emitted, FuncSpec, NamedArg, Node, OpSpec } from './types';
+
+// ---------------------------------------------------------------- identifiers
 
 /**
  * Identifier spellings that map onto a LaTeX Greek command of the same name.
- * Lower case first, then the capitals that actually exist in LaTeX (there is
- * no `\Alpha`, so the capitals list is deliberately short).
+ * Lower case first, then the capitals that actually exist in LaTeX.
  */
 export const GREEK_LETTERS = new Set<string>([
-  'alpha',
-  'beta',
-  'gamma',
-  'delta',
-  'epsilon',
-  'zeta',
-  'eta',
-  'theta',
-  'iota',
-  'kappa',
-  'lambda',
-  'mu',
-  'nu',
-  'xi',
-  'rho',
-  'sigma',
-  'tau',
-  'upsilon',
-  'phi',
-  'chi',
-  'psi',
-  'omega',
-  'Gamma',
-  'Delta',
-  'Theta',
-  'Lambda',
-  'Xi',
-  'Sigma',
-  'Phi',
-  'Psi',
-  'Omega'
+  'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'zeta', 'eta', 'theta', 'vartheta',
+  'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'rho', 'sigma', 'tau', 'upsilon',
+  'phi', 'varphi', 'chi', 'psi', 'omega',
+  'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Sigma', 'Phi', 'Psi', 'Omega', 'Pi'
 ]);
 
 /**
- * The non-ASCII letters a dialect can admit into an identifier (HP PPL's
- * `identExtra`), each with the fixed LaTeX it stands for. Anything else
- * outside ASCII is still deleted by {@link latexIdent}.
+ * The non-ASCII letters a language can admit into an identifier, each with
+ * the fixed LaTeX it stands for. Anything else outside ASCII is deleted by
+ * {@link latexIdent}.
  */
 const SYMBOL_LETTERS: ReadonlyMap<string, string> = new Map([
-  ['α', '\\alpha'],
-  ['β', '\\beta'],
-  ['γ', '\\gamma'],
-  ['Δ', '\\Delta'],
-  ['θ', '\\theta'],
-  ['μ', '\\mu'],
-  ['π', '\\pi'],
-  ['σ', '\\sigma'],
-  ['∞', '\\infty'],
-  ['√', '\\surd']
+  ['α', '\\alpha'], ['β', '\\beta'], ['γ', '\\gamma'], ['δ', '\\delta'], ['ε', '\\varepsilon'],
+  ['ζ', '\\zeta'], ['η', '\\eta'], ['θ', '\\theta'], ['ι', '\\iota'], ['κ', '\\kappa'],
+  ['λ', '\\lambda'], ['μ', '\\mu'], ['ν', '\\nu'], ['ξ', '\\xi'], ['π', '\\pi'], ['ρ', '\\rho'],
+  ['σ', '\\sigma'], ['ς', '\\varsigma'], ['τ', '\\tau'], ['υ', '\\upsilon'], ['φ', '\\varphi'],
+  ['χ', '\\chi'], ['ψ', '\\psi'], ['ω', '\\omega'], ['Γ', '\\Gamma'], ['Δ', '\\Delta'],
+  ['Θ', '\\Theta'], ['Λ', '\\Lambda'], ['Ξ', '\\Xi'], ['Π', '\\Pi'], ['Σ', '\\Sigma'],
+  ['Φ', '\\Phi'], ['Ψ', '\\Psi'], ['Ω', '\\Omega'], ['∇', '\\nabla'], ['∂', '\\partial'],
+  ['∞', '\\infty'], ['ℯ', 'e'], ['√', '\\surd'], ['′', "'"],
+  ['₀', '_0'], ['₁', '_1'], ['₂', '_2'], ['₃', '_3'], ['₄', '_4'], ['₅', '_5'], ['₆', '_6'], ['₇', '_7'], ['₈', '_8'], ['₉', '_9']
 ]);
 
 /** True for a character {@link latexIdent} renders as a symbol, such as `Δ`. */
 export const isSymbolLetter = (ch: string): boolean => SYMBOL_LETTERS.has(ch);
 
-/** True when `name` contains a character from {@link SYMBOL_LETTERS}. */
+/** True when every character of a name can be drawn: ASCII name characters and the symbol letters. */
+export function isDrawableName(name: string): boolean {
+  for (let i = 0; i < name.length; i++) {
+    const c = name.charCodeAt(i);
+    if (c >= 128 && !SYMBOL_LETTERS.has(name[i])) return false;
+  }
+  return true;
+}
+
 function hasSymbol(name: string): boolean {
   for (let i = 0; i < name.length; i++) {
     if (name.charCodeAt(i) >= 128 && SYMBOL_LETTERS.has(name[i])) return true;
@@ -91,14 +69,9 @@ function hasSymbol(name: string): boolean {
 }
 
 /**
- * {@link latexIdent} for a name that mixes symbols and ASCII, such as HP
- * PPL's `Δx` or `θ1`. Deleting the symbol, as the ASCII filter would, turns
- * `θ1 + 1` into `1 + 1`.
- *
- * Each symbol becomes its fixed command; every run between symbols goes
- * through {@link latexIdent} and its filter as usual. A run of digits, or a
- * run behind `_`, straight after a symbol is its subscript (`θ1` is
- * `\theta_{1}`, `σ_x` is `\sigma_{x}`), as `x1` and `a_b` are for ASCII.
+ * {@link latexIdent} for a name that mixes symbols and ASCII, such as `Δx`,
+ * `θ1` or Julia's `∇L`. Each symbol becomes its command; a run of digits or
+ * a `_` run straight after a symbol is its subscript.
  */
 function latexSymbolIdent(name: string): string {
   const parts: string[] = [];
@@ -107,8 +80,10 @@ function latexSymbolIdent(name: string): string {
   while (i < name.length) {
     const symbol = SYMBOL_LETTERS.get(name[i]);
     if (symbol) {
-      parts.push(symbol);
-      afterSymbol = true;
+      if (symbol.startsWith('_') && parts.length > 0) parts[parts.length - 1] = `{${parts[parts.length - 1]}}${symbol}`;
+      else if (symbol === "'" && parts.length > 0) parts[parts.length - 1] += "'";
+      else if (!symbol.startsWith('_') && symbol !== "'") parts.push(symbol);
+      afterSymbol = !symbol.startsWith('_');
       i++;
       continue;
     }
@@ -128,36 +103,70 @@ function latexSymbolIdent(name: string): string {
   return parts.join(' ') || '\\square';
 }
 
+/** Accents a name may carry as a `_hat` part or a camel-case `Hat` suffix. */
+const ACCENTS: Readonly<Record<string, string>> = {
+  hat: '\\hat',
+  bar: '\\bar',
+  dot: '\\dot',
+  ddot: '\\ddot',
+  vec: '\\vec',
+  tilde: '\\tilde'
+};
+
+/** An accent word, matched case-insensitively. */
+function accentOf(word: string): string | undefined {
+  const key = word.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ACCENTS, key) ? ACCENTS[key] : undefined;
+}
+
+/** True when `tex` is one letter, or one Greek command: something an accent fits over. */
+const isSingleSymbol = (tex: string): boolean => /^(?:[A-Za-z]|\\[A-Za-z]+)$/.test(tex);
+
 /**
- * Render an identifier as LaTeX.
+ * Render an identifier as LaTeX, by rule.
  *
- * The first thing this does - before any structural decision - is delete
- * every character outside `[A-Za-z0-9_]`. That single line is what stops a
- * backslash, brace or other control character in the source from reaching the
- * TeX engine, so it must stay first.
- *
- * After sanitising: an interior underscore splits `base_sub` into
- * `base_{sub}` (both halves recursively rendered), a known Greek name becomes
- * the matching command, a trailing digit run becomes a subscript, a single
- * character is emitted bare, and anything longer is wrapped in `\mathit{}`.
+ *  - Every character outside `[A-Za-z0-9_]` (and the symbol letters) is
+ *    deleted first: that single step is what keeps a backslash or brace in
+ *    the source from reaching TeX.
+ *  - An all-capitals name of several words (`MAX_SAFE_INTEGER`) is one
+ *    word: its `_` are word breaks, not subscripts.
+ *  - `x_hat`, `x_bar`, `x_dot`, `x_vec`, `x_tilde` and the camel-case
+ *    `xHat`, `thetaDot` put the accent over the base.
+ *  - Any other interior `_` makes the rest a subscript: `e_prev`, `V_rms`.
+ *  - A Greek name becomes its letter; a trailing digit run is a subscript
+ *    (`x1`, `theta0`); one letter is set bare and a longer name upright-free
+ *    italic as one word (`\mathit{dt}`).
  */
 export function latexIdent(name: string): string {
   if (hasSymbol(name)) return latexSymbolIdent(name);
   const cleaned = name.replace(/[^A-Za-z0-9_]/g, '');
   if (!cleaned) return '\\square';
 
+  const words = cleaned.split('_').filter((w) => w.length > 0);
+  if (words.length >= 2 && cleaned === cleaned.toUpperCase() && words.filter((w) => /[A-Z]{2,}/.test(w)).length >= 2) {
+    return `\\mathit{${words.join('\\_')}}`;
+  }
+
   const underscore = cleaned.indexOf('_');
   if (underscore > 0 && underscore < cleaned.length - 1) {
-    // The base can carry a subscript of its own (`x1` is `x_{1}`), and a
-    // second `_` straight after it is a TeX "double subscript" error, so a
-    // subscripted base is braced first, as for a chained index.
-    const base = latexIdent(cleaned.slice(0, underscore));
-    return `${base.includes('_') ? `{${base}}` : base}_{${latexIdent(cleaned.slice(underscore + 1))}}`;
+    const baseName = cleaned.slice(0, underscore);
+    const rest = cleaned.slice(underscore + 1);
+    const base = latexIdent(baseName);
+    const accent = accentOf(rest);
+    if (accent && isSingleSymbol(base)) return `${accent}{${base}}`;
+    return `${base.includes('_') ? `{${base}}` : base}_{${latexIdent(rest)}}`;
   }
 
   const bare = cleaned.replace(/_/g, '');
   if (!bare) return '\\square';
   if (GREEK_LETTERS.has(bare)) return `\\${bare}`;
+
+  // Camel-case accent: `yHat`, `thetaDot`, `xBar`.
+  const camel = /^([a-z]+|[A-Z])(Hat|Bar|Dot|Ddot|Vec|Tilde)$/.exec(bare);
+  if (camel) {
+    const base = latexIdent(camel[1]);
+    if (isSingleSymbol(base)) return `${ACCENTS[camel[2].toLowerCase()]}{${base}}`;
+  }
 
   const trailingDigits = /^([A-Za-z]+)([0-9]+)$/.exec(bare);
   return trailingDigits
@@ -168,159 +177,57 @@ export function latexIdent(name: string): string {
 }
 
 /**
+ * The name of a function drawn by the generic rule. One letter, a Greek name
+ * or a letter with digits is set as a mathematical function name (`f`,
+ * `\phi`, `g_{2}`); anything longer is an upright operator name with its
+ * `_` kept: `\operatorname{kalman\_gain}`.
+ */
+export function calleeTex(name: string): string {
+  const cleaned = (name.includes('.') ? name.replace(/^@/, '') : displayName(name)).replace(/[^A-Za-z0-9_.]/g, '');
+  if (!cleaned) return '';
+  if (/^[A-Za-z][0-9]*$/.test(cleaned) || GREEK_LETTERS.has(cleaned)) return latexIdent(cleaned);
+  return `\\operatorname{${cleaned.replace(/_/g, '\\_')}}`;
+}
+
+/**
  * Render a numeric literal as LaTeX.
  *
- * Digit separators are removed, a type suffix is dropped, `1.5e-3` becomes
- * `1.5 \times 10^{-3}`, and anything left over is filtered down to digits and
- * dots. An input that sanitises away to nothing renders as `0`.
- *
- * The suffix has to be removed by name rather than by stripping trailing
- * letters: `1.0f64` ends in a digit, so a naive filter keeps the `64` and
- * silently renders the literal as `1.064`.
+ * Digit separators and type suffixes go, an imaginary suffix becomes `i`
+ * (`2im` is `2\,i`, `1j` is `i`), a Fortran kind (`1.0_dp`) and exponent
+ * letter (`1.5D-3`) are read as such, and `1.5e-3` becomes
+ * `1.5 \times 10^{-3}`. An input that sanitises away to nothing renders as `0`.
  */
-export function latexNumber(text: string): string {
+export function latexNumber(text: string, dialect?: Dialect): string {
   let stripped = stripDigitSeparators(text);
-  stripped = stripNumericSuffix(stripped);
-  const scientific = /^([0-9.]+)[eE]([+-]?[0-9]+)$/.exec(stripped);
-  return scientific
-    ? `${scientific[1]} \\times 10^{${scientific[2]}}`
-    : stripped.replace(/[^0-9.]/g, '') || '0';
-}
-
-/**
- * Strip a C float/long function suffix, so `sqrtf` can find `sqrt`.
- *
- * Returns `undefined` when there is nothing to strip. The `__` guard keeps
- * CUDA intrinsics such as `__sinf` intact - those have their own table
- * entries and must not be rewritten to `__sin`.
- */
-export function stripCSuffix(name: string): string | undefined {
-  if (!name.startsWith('__') && name.length > 2 && (name.endsWith('f') || name.endsWith('l'))) {
-    return name.slice(0, -1);
-  }
-}
-
-/** A name split at its last `.` or `::` separator. */
-export interface QualifiedName {
-  /** Everything before the separator. */
-  prefix: string;
-  /** The final segment. */
-  last: string;
-  /**
-   * Which separator the split happened at.
-   *
-   * This is the difference between a receiver and a namespace. `a.len()` calls
-   * a method on the *value* `a`, so dropping `a` loses an operand; `A::new()`
-   * names a type or module path, which carries no value and is right to drop.
-   */
-  sep: '.' | '::';
-}
-
-/**
- * Split a qualified name at its last separator, preferring whichever of `.`
- * or `::` occurs later. Returns `undefined` for an unqualified name.
- */
-export function splitQualified(name: string): QualifiedName | undefined {
-  const dot = name.lastIndexOf('.');
-  const colons = name.lastIndexOf('::');
-  if (!(dot < 0 && colons < 0)) {
-    return dot > colons
-      ? { prefix: name.slice(0, dot), last: name.slice(dot + 1), sep: '.' }
-      : { prefix: name.slice(0, colons), last: name.slice(colons + 2), sep: '::' };
-  }
-}
-
-/**
- * Per-dialect cache of the namespace list sorted longest-first. Dialect
- * objects are module-level singletons, so a WeakMap keyed on the dialect
- * costs nothing and keeps the sort out of the hot path.
- */
-const namespaceOrder = new WeakMap<Dialect, string[]>();
-
-/** The dialect's namespaces, longest first, so `numpy.` wins over `np.`. */
-export function sortedNamespaces(dialect: Dialect): string[] {
-  let sorted = namespaceOrder.get(dialect);
-  if (!sorted) {
-    sorted = [...dialect.namespaces].sort((a, b) => b.length - a.length);
-    namespaceOrder.set(dialect, sorted);
-  }
-  return sorted;
-}
-
-/** What {@link resolveFunction} found. */
-export interface ResolvedFunction {
-  /** The matching table entry. */
-  spec: FuncSpec;
-  /**
-   * Set only when the match came from the method-position rule: the name's
-   * prefix becomes argument one, so `v.dot(w)` written as `v.dot` resolves
-   * against `dot/2` with `v` supplied as the first argument.
-   */
-  receiver?: string;
-}
-
-/**
- * Look up `name` at `arity` in the dialect's function table.
- *
- * The order is documented behaviour and callers depend on it:
- *
- *  1. exact `name/arity`;
- *  2. `name` with each dialect namespace prefix stripped, longest namespace
- *     first, also retrying with the C suffix removed;
- *  3. the last qualified segment at the same arity;
- *  4. the last qualified segment at `arity + 1`, with the prefix promoted to
- *     argument one (method position);
- *  5. `name` with its C float/long suffix stripped.
- */
-export function resolveFunction(
-  dialect: Dialect,
-  name: string,
-  arity: number
-): ResolvedFunction | undefined {
-  const lookup = (fn: string, n: number): FuncSpec | undefined =>
-    own(dialect.functions, `${fn}/${n}`);
-
-  let spec = lookup(name, arity);
-  if (spec) return { spec };
-
-  for (const namespace of sortedNamespaces(dialect)) {
-    if (name.startsWith(namespace)) {
-      const rest = name.slice(namespace.length);
-      const unsuffixed = stripCSuffix(rest);
-      spec = lookup(rest, arity) ?? (unsuffixed ? lookup(unsuffixed, arity) : undefined);
-      if (spec) return { spec };
+  let imaginary = false;
+  if (dialect) {
+    const kind = dialect.numSuffix.includes('_*') ? stripped.indexOf('_') : -1;
+    if (kind > 0) stripped = stripped.slice(0, kind);
+    const imag = (dialect.imagSuffix ?? []).filter((s) => stripped.endsWith(s)).sort((a, b) => b.length - a.length)[0];
+    if (imag && /[0-9.]$/.test(stripped.slice(0, -imag.length))) {
+      stripped = stripped.slice(0, -imag.length);
+      imaginary = true;
+    } else {
+      const suffix = dialect.numSuffix.filter((s) => s !== '_*' && stripped.endsWith(s)).sort((a, b) => b.length - a.length)[0];
+      if (suffix && /[0-9.]$/.test(stripped.slice(0, -suffix.length))) stripped = stripped.slice(0, -suffix.length);
     }
+    const exp = `eE${dialect.expLetters ?? ''}`;
+    const m = new RegExp(`^([0-9.]+)[${exp}]([+-]?[0-9]+)$`).exec(stripped);
+    if (m) stripped = `${m[1]}e${m[2]}`;
+  } else {
+    stripped = stripNumericSuffix(stripped);
   }
-
-  const qualified = splitQualified(name);
-  if (qualified) {
-    const unsuffixed = stripCSuffix(qualified.last);
-    spec = lookup(qualified.last, arity) ?? (unsuffixed ? lookup(unsuffixed, arity) : undefined);
-    if (spec) return { spec };
-
-    spec = lookup(qualified.last, arity + 1) ?? (unsuffixed ? lookup(unsuffixed, arity + 1) : undefined);
-    if (spec) return { spec, receiver: qualified.prefix };
-  }
-
-  const unsuffixed = stripCSuffix(name);
-  if (unsuffixed) {
-    spec = lookup(unsuffixed, arity);
-    if (spec) return { spec };
-  }
+  const scientific = /^([0-9.]+)[eE]([+-]?[0-9]+)$/.exec(stripped);
+  let tex = scientific
+    ? Number(scientific[2]) === 0
+      ? scientific[1]
+      : `${scientific[1]} \\times 10^{${scientific[2].replace(/^\+/, '')}}`
+    : stripped.replace(/[^0-9.]/g, '') || '0';
+  if (imaginary) tex = tex === '1' ? 'i' : `${tex}\\,i`;
+  return tex;
 }
 
-/**
- * Read one entry from a dialect table, ignoring anything inherited.
- *
- * Every key that reaches these tables is an identifier lifted out of source
- * text, so a plain `table[key]` is a prototype-chain lookup on hostile input:
- * a variable named `constructor` finds `Object`, a function named `toString`
- * finds a method, and both are truthy. The caller then reads `.latex` off it,
- * gets `undefined`, and splices the literal string "undefined" into the TeX.
- */
-function own<T>(table: Record<string, T>, key: string): T | undefined {
-  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
-}
+// ---------------------------------------------------------------- grouping
 
 /** Wrap `tex` in scaling parentheses. */
 export const paren = (tex: string): string => `\\left(${tex}\\right)`;
@@ -328,88 +235,45 @@ export const paren = (tex: string): string => `\\left(${tex}\\right)`;
 /** A child's LaTeX, parenthesized unless it is atomic (`prec === 100`). */
 export const atomOrParen = (child: Emitted): string => (child.prec < 100 ? paren(child.tex) : child.tex);
 
-/** The precedence of `+` and `-`, the same in every dialect. */
-const ADDITIVE = 20;
-
-/**
- * A child's LaTeX as the operand after a minus sign needs it: parenthesized
- * when it binds no tighter than `+` and `-` (a sum, a difference, a modulo, a
- * comparison) or when it opens with a sign of its own, so `a-(b-c)` and
- * `a-(-b)` keep their group while `a-b \cdot c` and `a-\frac{b}{c}` need none.
- */
+/** A child as the operand after a minus sign needs it. */
 export const termOrParen = (child: Emitted): string =>
-  child.prec <= ADDITIVE || child.tex.startsWith('-') || child.tex.startsWith('+')
-    ? paren(child.tex)
-    : child.tex;
+  child.prec <= P.ADD || child.tex.startsWith('-') || child.tex.startsWith('+') ? paren(child.tex) : child.tex;
 
-/** The precedence of exponentiation (and of the postfix `!`) in every dialect. */
-const POWER = 60;
-
-/**
- * A child's LaTeX as the operand of a loosely set operator such as `\bmod`
- * needs it: parenthesized unless it reads as one unit, which is an atom, a
- * power, or a fraction or floor ({@link Emitted.delimited}). `(a \cdot b)
- * \bmod c` keeps its group; `\frac{a}{b} \bmod c` and `a \bmod b^{2}` need none.
- */
+/** A child as the operand of a loosely set operator such as `\bmod`. */
 export const unitOrParen = (child: Emitted): string =>
-  child.prec === 100 || child.prec === POWER || child.delimited ? child.tex : paren(child.tex);
+  child.prec === 100 || child.prec === P.POW || child.delimited ? child.tex : paren(child.tex);
 
-/** A trailing `#(n)`, `#[n]`, `#<n>`, `#{n}` or `#n` placeholder: the template's last child. */
+/** A trailing placeholder: the template's last child. */
 const TRAILING_PLACEHOLDER = /#(?:\((\d+)\)|\[(\d+)\]|<(\d+)>|\{(\d+)\}|(\d))$/;
 
-/**
- * The child a template ends with, as its index and the index of its form in
- * {@link applyTemplate}'s order (raw, paren, prec, term, unit); `undefined`
- * when text follows the last placeholder.
- */
 function trailingChild(template: string): { child: number; form: number } | undefined {
   const m = TRAILING_PLACEHOLDER.exec(template);
   if (!m) return undefined;
-  const group = [1, 2, 3, 4, 5].find(g => m[g] !== undefined) ?? 5;
+  const group = [1, 2, 3, 4, 5].find((g) => m[g] !== undefined) ?? 5;
   return { child: Number(m[group]) - 1, form: group % 5 };
 }
 
-/**
- * The open form of an expansion (see {@link Emitted.open}): when the template
- * ends with a child placed bare and that child is open, the same expansion
- * with the child's open form in its place. Undefined otherwise.
- *
- * `forms` are the five arrays handed to {@link applyTemplate}, in its order.
- */
 function openForm(template: string, children: Emitted[], forms: string[][]): string | undefined {
   const tail = trailingChild(template);
   if (!tail) return undefined;
   const child = children[tail.child];
   if (child?.open === undefined || forms[tail.form][tail.child] !== child.tex) return undefined;
   const open = child.open;
-  const [raw, parened, prec, term, unit] = forms.map(form =>
+  const [raw, parened, prec, term, unit] = forms.map((form) =>
     form.map((text, j) => (j === tail.child && text === child.tex ? open : text))
   );
   return applyTemplate(template, raw, parened, prec, term, unit);
 }
 
 /**
- * Expand a dialect template against five pre-rendered forms of the children.
- *
- * The template is walked once, left to right, and dispatches on the two
- * characters after a `#`:
- *
- *  - `#(n)` takes from `paren`: the child parenthesized unless atomic;
- *  - `#[n]` takes from `prec`: the child parenthesized by the ordinary
- *    precedence rule the caller already applied;
- *  - `#<n>` takes from `term`: the child parenthesized only where a term
- *    after a minus sign would need it (see {@link termOrParen});
- *  - `#{n}` takes from `unit`: the child parenthesized unless it reads as
- *    one unit (see {@link unitOrParen});
- *  - `#n`   takes from `raw`: the template supplies its own grouping.
- *
- * An index that names a child which was not supplied expands to the empty
- * string rather than throwing.
+ * Expand a template against five pre-rendered forms of the children (raw,
+ * atom-guarded, precedence-guarded, term-guarded, unit-guarded). An index
+ * that names a child which was not supplied expands to the empty string.
  */
 export function applyTemplate(
   template: string,
   raw: string[],
-  paren: string[],
+  parenForm: string[],
   prec: string[],
   term: string[],
   unit: string[]
@@ -421,21 +285,12 @@ export function applyTemplate(
       continue;
     }
     const marker = template[i + 1];
-    if (marker === '(') {
-      const close = template.indexOf(')', i);
-      out += paren[Number(template.slice(i + 2, close)) - 1] ?? '';
-      i = close;
-    } else if (marker === '[') {
-      const close = template.indexOf(']', i);
-      out += prec[Number(template.slice(i + 2, close)) - 1] ?? '';
-      i = close;
-    } else if (marker === '<') {
-      const close = template.indexOf('>', i);
-      out += term[Number(template.slice(i + 2, close)) - 1] ?? '';
-      i = close;
-    } else if (marker === '{') {
-      const close = template.indexOf('}', i);
-      out += unit[Number(template.slice(i + 2, close)) - 1] ?? '';
+    const closer = marker === '(' ? ')' : marker === '[' ? ']' : marker === '<' ? '>' : marker === '{' ? '}' : '';
+    if (closer) {
+      const close = template.indexOf(closer, i);
+      const index = Number(template.slice(i + 2, close)) - 1;
+      const form = marker === '(' ? parenForm : marker === '[' ? prec : marker === '<' ? term : unit;
+      out += form[index] ?? '';
       i = close;
     } else {
       out += raw[Number(marker) - 1] ?? '';
@@ -445,92 +300,368 @@ export function applyTemplate(
   return out;
 }
 
+// ---------------------------------------------------------------- names
+
+/** True when a qualifier names a type, module or class rather than a value. */
+function isNamespacePath(path: string[], sep: string, dialect: Dialect): boolean {
+  if (sep === '::') return true;
+  // A built-in type's static member: `double.Epsilon`, `f64.MAX`.
+  if (path.length === 1 && castOf(path[0], dialect)) return true;
+  if (dialect.dotIsValue) return false;
+  // One letter is a variable whatever its case: `K.T`, `A.T`, `p.x`.
+  if (path.length === 1 && path[0].length === 1) return false;
+  return /^[A-Z]/.test(path[0] ?? '');
+}
+
+/** The separator a qualified name was written with, at its last split. */
+function lastSeparator(name: string, dialect: Dialect): string {
+  let best = '';
+  let at = -1;
+  for (const sep of dialect.member) {
+    const i = name.lastIndexOf(sep);
+    if (i > at) {
+      at = i;
+      best = sep;
+    }
+  }
+  return best;
+}
+
+/** Render a (possibly qualified) name that is not being called. */
+function emitName(name: string, dialect: Dialect): Emitted {
+  // A name with a letter that has no glyph here (`café`) would be drawn cut
+  // short, as another name. Nothing is drawn instead.
+  if (!isDrawableName(name)) throw new Error('undrawable name');
+  if (dialect.imagNames?.includes(name)) return { tex: 'i', prec: 100 };
+  const constant = constantLatex(name, dialect);
+  if (constant) return { tex: constant, prec: constant.startsWith('-') ? P.PREFIX : constant.startsWith('\\frac') ? 100 : 100, delimited: constant.startsWith('\\frac') };
+  const { path, last } = splitPath(name, dialect);
+  if (path.length === 0) return { tex: latexIdent(name), prec: 100 };
+
+  // A parenless member that is a notation (`x.abs`, `xs.sum`, `a.T`) or a
+  // conversion (`a.toDouble`).
+  const recv = path.join(lastSeparator(name, dialect));
+  const recvSep = lastSeparator(name, dialect);
+  if (!isNamespacePath(path, recvSep, dialect)) {
+    const conversion = castOf(last, dialect);
+    if (conversion) return emitCast(conversion, emitName(recv, dialect));
+    const prop = resolveName(last, 1, 'property', dialect);
+    if (prop) return emitCall(prop, [emitName(recv, dialect)]);
+    // Field access keeps its object: `blockIdx.x` is blockIdx with x below.
+    const base = emitName(recv, dialect);
+    const baseTex = base.prec < 100 ? paren(base.tex) : base.tex.includes('_') || base.tex.includes('^') ? `{${base.tex}}` : base.tex;
+    return { tex: `${baseTex}_{${latexIdent(last)}}`, prec: 100 };
+  }
+  // A static member of a class or a namespace: the member alone.
+  return { tex: latexIdent(last), prec: 100 };
+}
+
+/** The conversion a name performs, if it is one of the language's numeric types. */
+function castOf(name: string, dialect: Dialect): 'float' | 'int' | undefined {
+  if (dialect.floatTypes?.includes(name)) return 'float';
+  if (dialect.intTypes?.includes(name)) return 'int';
+  return undefined;
+}
+
+function emitCast(to: 'float' | 'int', arg: Emitted): Emitted {
+  return to === 'float' ? arg : { tex: `\\operatorname{trunc}\\left(${arg.tex}\\right)`, prec: 100 };
+}
+
+// ---------------------------------------------------------------- calls
+
+/** Keyword arguments that only restate an argument position. */
+const POSITIONAL_KEYWORDS: ReadonlySet<string> = new Set(['base', 'ord', 'p', 'dividingBy', 'x', 'y']);
+/** Keyword arguments that carry no mathematics (a kind, an axis, a dtype). */
+const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(['kind', 'axis', 'dim', 'keepdims', 'dtype', 'out']);
+
+/** Every argument of a call as the vocabulary sees it, or undefined if a keyword changes its meaning. */
+function vocabularyArgs(args: Node[], named: NamedArg[] | undefined): Node[] | undefined {
+  const out = [...args];
+  for (const kw of named ?? []) {
+    if (POSITIONAL_KEYWORDS.has(kw.name)) out.push(kw.value);
+    else if (!NEUTRAL_KEYWORDS.has(kw.name)) return undefined;
+  }
+  return out;
+}
+
+/** Leading arguments that are type names (Zig `std.math.pow(f64, x, 2)`, `@mulAdd(f64, a, b, c)`). */
+function dropTypeArgs(args: Node[], dialect: Dialect): Node[] {
+  let i = 0;
+  while (i < args.length - 1 && args[i].t === 'name' && castOf((args[i] as { v: string }).v, dialect) && dialect.id === 'zig') i++;
+  return i ? args.slice(i) : args;
+}
+
+/** Render a call from a resolved notation. */
+export function emitCall(resolved: Resolved | { spec: FuncSpec }, args: Emitted[]): Emitted {
+  const { latex } = resolved.spec;
+  const last = trailingChild(latex)?.child;
+  const raw = args.map((arg) => arg.tex);
+  const guarded = args.map((arg, i) =>
+    arg.prec < 100 ? paren(arg.tex) : i !== last && arg.open !== undefined ? arg.open : arg.tex
+  );
+  const forms = [raw, guarded, guarded, args.map(termOrParen), args.map(unitOrParen)];
+  const tex = applyTemplate(latex, forms[0], forms[1], forms[2], forms[3], forms[4]);
+  return {
+    tex,
+    prec: resolved.spec.prec ?? 100,
+    open: resolved.spec.open ? paren(tex) : openForm(latex, args, forms),
+    delimited: latex.startsWith('\\frac') || latex.startsWith('\\left\\lfloor')
+  };
+}
+
+/** The generic rule: `\operatorname{name}(args)`, every argument kept. */
+function emitGeneric(nameTex: string, args: Emitted[], named: Array<{ name: string; value: Emitted }>): Emitted {
+  const parts = args.map((a) => a.tex);
+  for (const kw of named) parts.push(`${latexIdent(kw.name)}=${kw.value.tex}`);
+  return { tex: `${nameTex}\\left(${parts.join(',\\;')}\\right)`, prec: 100 };
+}
+
 /**
- * Render one node.
- *
- * Returns the node's LaTeX together with the precedence at which that LaTeX
- * binds. `100` means atomic - a number, a name, an index, or anything a
- * function template rendered into a self-contained shape. `0` is the fallback
- * used when an operator is not in the dialect's table, which forces the
- * parent to parenthesize.
+ * True for an argument that reads as an array index: an integer literal,
+ * a conventional index name (`i`, `j`, `k`, `n`, `k1`, `idx`, `row`,
+ * `col`, `end`) or a sum or difference of those (`i - 1`, `k + 1`).
+ */
+function isIndexLike(node: Node): boolean {
+  if (node.t === 'num') return /^[0-9]+$/.test(node.v);
+  if (node.t === 'name') return /^(?:[ijklmn][0-9]?|ii|jj|kk|idx|row|col|end)$/.test(node.v);
+  if (node.t === 'binary') return (node.op === '+' || node.op === '-') && isIndexLike(node.l) && isIndexLike(node.r);
+  if (node.t === 'group') return isIndexLike(node.inner);
+  return false;
+}
+
+/** The number of arguments the vocabulary sees: type arguments dropped, positional keywords counted. */
+function callArity(args: Node[], named: NamedArg[] | undefined, dialect: Dialect): number {
+  const typed = dropTypeArgs(args, dialect);
+  return (vocabularyArgs(typed, named) ?? typed).length;
+}
+
+/** The type a `T::new(...)` constructor builds, or the name unchanged. */
+function constructorName(name: string): string {
+  return name.endsWith('::new') ? name.slice(0, -5) : name;
+}
+
+function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): Emitted {
+  name = constructorName(name);
+  const typed = dropTypeArgs(args, dialect);
+  const vargs = vocabularyArgs(typed, named);
+  const { path, last } = splitPath(name, dialect);
+  const sep = path.length ? lastSeparator(name, dialect) : '';
+  const valueReceiver = path.length > 0 && !isNamespacePath(path, sep, dialect);
+  // Certainly a value: `.` always selects from one in this language, or the
+  // qualifier is a one-letter variable.
+  const surelyValue = valueReceiver && (dialect.dotIsValue === true || isValueQualifier(path));
+  const recvName = path.join(sep);
+
+  // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
+  if (valueReceiver && args.length === 0 && !named?.length) {
+    const conversion = castOf(last, dialect);
+    if (conversion) return emitCast(conversion, emitName(recvName, dialect));
+  }
+
+  if (vargs) {
+    // A value receiver (`x.sqrt()`, `a.dot(b)`) is argument one; a namespace
+    // (`np.sqrt`, `Math.Sqrt`, `std::sqrt`) is dropped. Where `.` can be
+    // either, the free reading is tried first.
+    if (!surelyValue) {
+      const free = resolveName(name, vargs.length, 'free', dialect);
+      if (free) return emitCall(free, vargs.map((a) => emitNode(a, dialect)));
+    }
+    if (valueReceiver) {
+      const method = resolveName(last, vargs.length + 1, 'method', dialect);
+      if (method) return emitCall(method, [emitName(recvName, dialect), ...vargs.map((a) => emitNode(a, dialect))]);
+    }
+  }
+
+  // Where parentheses also index (MATLAB, Fortran), `x(k)` and `f(i - 1)`
+  // with integer-like arguments are array elements: `x_k`.
+  if (dialect.indexParens && path.length === 0 && !named?.length && args.length > 0 && args.every(isIndexLike)) {
+    return emitNode({ t: 'index', target: { t: 'name', v: name }, args }, dialect);
+  }
+
+  const emittedNamed = (named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
+  const emittedArgs = typed.map((a) => emitNode(a, dialect));
+  if (surelyValue) {
+    // An unknown method on a value: its receiver is argument one.
+    return emitGeneric(calleeTex(last) || '\\operatorname{f}', [emitName(recvName, dialect), ...emittedArgs], emittedNamed);
+  }
+  if (valueReceiver) {
+    // A lower-case qualifier that may be a module or an object keeps it:
+    // `\operatorname{np.foo}(x)` is right in either reading.
+    // A known mathematical word (`np.std`, `torch.relu`) is a module's function.
+    const head = isMathWord(last, dialect) ? calleeTex(last) : calleeTex(`${recvName.replace(/[^A-Za-z0-9_.]/g, '')}.${last}`);
+    return emitGeneric(head || calleeTex(last), emittedArgs, emittedNamed);
+  }
+  const head = calleeTex(last);
+  return head ? emitGeneric(head, emittedArgs, emittedNamed) : { tex: paren(emittedArgs.map((a) => a.tex).join(',\\;')), prec: 100 };
+}
+
+function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect): Emitted {
+  const recv = emitNode(node.recv, dialect);
+  if (node.paren === false) {
+    const conversion = castOf(node.name, dialect);
+    if (conversion) return emitCast(conversion, recv);
+    const prop = resolveName(node.name, 1, 'property', dialect);
+    if (prop) return emitCall(prop, [recv]);
+    const base = recv.prec < 100 ? paren(recv.tex) : recv.tex.includes('_') || recv.tex.includes('^') ? `{${recv.tex}}` : recv.tex;
+    return { tex: `${base}_{${latexIdent(node.name)}}`, prec: 100 };
+  }
+  if (node.args.length === 0 && !node.named?.length) {
+    const conversion = castOf(node.name, dialect);
+    if (conversion) return emitCast(conversion, recv);
+  }
+  const vargs = vocabularyArgs(node.args, node.named);
+  if (vargs) {
+    const method = resolveName(node.name, vargs.length + 1, 'method', dialect);
+    if (method) return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))]);
+  }
+  const named = (node.named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
+  return emitGeneric(calleeTex(node.name) || '\\operatorname{f}', [recv, ...node.args.map((a) => emitNode(a, dialect))], named);
+}
+
+// ---------------------------------------------------------------- operators
+
+/** The notation of the invisible-times node the parser builds for `2x`. */
+const COEF: OpSpec = { prec: 59, assoc: 'left', sem: 'coef', latex: INFIX_NOTATION.coef.latex, rprec: INFIX_NOTATION.coef.rprec };
+const MUL: OpSpec = { prec: 30, assoc: 'left', sem: 'mul', latex: INFIX_NOTATION.mul.latex, rprec: INFIX_NOTATION.mul.rprec };
+const DIV: OpSpec = { prec: 30, assoc: 'left', sem: 'div', latex: INFIX_NOTATION.div.latex, rprec: INFIX_NOTATION.div.rprec, delimited: true };
+const RDIV: OpSpec = { prec: 30, assoc: 'left', sem: 'rdiv', latex: '#[1] \\, #(2)^{-1}', rprec: P.MUL };
+/** Integer division of integers, read from a declaration of an integer type. */
+const TRUNCDIV: OpSpec = { prec: 30, assoc: 'left', sem: 'truncdiv', latex: INFIX_NOTATION.truncdiv.latex, rprec: INFIX_NOTATION.truncdiv.rprec };
+/** The operator spelling the integer-division rewrite uses. */
+export const TRUNCDIV_OP = '\u2063/';
+
+const BITWISE: ReadonlySet<string> = new Set(['bor', 'band', 'xor', 'shl', 'shr', 'ushr']);
+
+/** True when a divisor is visibly a matrix: an adjoint or transpose, a left division. */
+function hasMatrixMark(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'postfix') return true;
+  if (node.t === 'binary' && dialect.infix[node.op]?.sem === 'ldiv') return true;
+  return childrenOf(node).some((c) => hasMatrixMark(c, dialect));
+}
+
+function infixSpec(op: string, dialect: Dialect): OpSpec | undefined {
+  if (op === '\u2062') return COEF;
+  if (op === TRUNCDIV_OP) return TRUNCDIV;
+  return Object.prototype.hasOwnProperty.call(dialect.infix, op) ? dialect.infix[op] : undefined;
+}
+
+/** True for a template that emits one operand and nothing around it. */
+function isTransparent(latex: string): boolean {
+  const compact = latex.replace(/\s+/g, '');
+  return ['#1', '#(1)', '#[1]', '#2', '#(2)', '#[2]'].includes(compact);
+}
+
+function passThrough(latex: string): 0 | 1 | 2 {
+  const compact = latex.trim();
+  return compact === '#1' ? 1 : compact === '#2' ? 2 : 0;
+}
+
+/** True when a node is a numeric literal, possibly signed: a scalar. */
+function isScalarLiteral(node: Node): boolean {
+  if (node.t === 'num') return true;
+  if (node.t === 'unary') return isScalarLiteral(node.arg);
+  if (node.t === 'group') return isScalarLiteral(node.inner);
+  return false;
+}
+
+/**
+ * Render one node: its LaTeX and the precedence that LaTeX binds at.
  */
 export function emitNode(node: Node, dialect: Dialect): Emitted {
   switch (node.t) {
     case 'num': {
-      // A scientific literal renders as the product `m \times 10^{k}`. It
-      // binds like an atom against every operator, but a template that
-      // attaches a superscript or a `!` to it (`#(n)`) must group it, or
-      // `pow(1e-3, 2)` becomes `10^{-3}^{2}`, which TeX rejects.
-      const tex = latexNumber(node.v);
-      return { tex, prec: tex.includes('\\times') ? 99 : 100 };
+      const tex = latexNumber(node.v, dialect);
+      return { tex, prec: tex.includes('\\times') || tex.includes('\\,') ? 99 : 100 };
     }
 
-    case 'name': {
-      const qualified = splitQualified(node.v);
-      const constant: ConstSpec | undefined =
-        own(dialect.constants, node.v) ??
-        (qualified ? own(dialect.constants, qualified.last) : undefined);
-      return {
-        tex: constant ? constant.latex : latexIdent(qualified ? qualified.last : node.v),
-        prec: 100
-      };
-    }
+    case 'name':
+      return emitName(node.v, dialect);
 
     case 'group':
       return emitNode(node.inner, dialect);
 
+    case 'cast':
+      return emitCast(node.to, emitNode(node.arg, dialect));
+
     case 'index': {
       const target = emitNode(node.target, dialect);
-      const subscript = node.args.map(arg => emitNode(arg, dialect).tex).join(',');
-      // A base that already carries a subscript has to be braced before it can
-      // take another: `B_{64}` indexed again is `B_{64}_{i}`, which is not
-      // ugly LaTeX but illegal LaTeX ("double subscript"), and MathJax refuses
-      // the whole formula. Same for a chained `a[i][j]`. An open big operator
-      // is grouped first, or its subscript reads as the operand's:
-      // `\sum x_{0}` sums `x_{0}`.
+      const subscript = node.args.map((arg) => emitNode(arg, dialect).tex).join(',');
       const base = target.prec < 100 ? paren(target.tex) : (target.open ?? target.tex);
-      return { tex: `${base.includes('_') ? `{${base}}` : base}_{${subscript}}`, prec: 100 };
+      return { tex: `${base.includes('_') || base.includes('^') ? `{${base}}` : base}_{${subscript}}`, prec: 100 };
+    }
+
+    case 'postfix': {
+      const spec = dialect.postfix[node.op];
+      const arg = emitNode(node.arg, dialect);
+      if (!spec) return { tex: `${arg.tex}${node.op}`, prec: 0 };
+      if (passThrough(spec.latex) === 1) return arg;
+      return {
+        tex: applyTemplate(spec.latex, [arg.tex], [atomOrParen(arg)], [atomOrParen(arg)], [termOrParen(arg)], [unitOrParen(arg)]),
+        prec: spec.rprec
+      };
+    }
+
+    case 'cond': {
+      const test = emitNode(node.test, dialect);
+      const then = emitNode(node.then, dialect);
+      const otherwise = emitNode(node.otherwise, dialect);
+      return {
+        tex: `\\begin{cases} ${then.tex} & ${test.tex} \\\\ ${otherwise.tex} & \\text{otherwise} \\end{cases}`,
+        prec: 100
+      };
     }
 
     case 'unary': {
       const spec: OpSpec | undefined = dialect.prefix[node.op];
       const arg = emitNode(node.arg, dialect);
       if (!spec) return { tex: `${node.op}${atomOrParen(arg)}`, prec: 0 };
-      const byPrec = arg.prec < spec.prec ? paren(arg.tex) : arg.tex;
-      // A sign in front of a literal never needs a group, scientific or not.
+      if (passThrough(spec.latex) === 1 || isTransparent(spec.latex)) return arg;
+      const byPrec = arg.prec < spec.rprec ? paren(arg.tex) : arg.tex;
       const guarded = node.arg.t === 'num' ? arg.tex : atomOrParen(arg);
       const forms = [[arg.tex], [guarded], [byPrec], [termOrParen(arg)], [unitOrParen(arg)]];
       return {
         tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3], forms[4]),
-        prec: spec.prec,
+        prec: spec.rprec,
         open: openForm(spec.latex, [arg], forms)
       };
     }
 
     case 'binary': {
-      const spec: OpSpec | undefined = dialect.infix[node.op];
+      let spec = infixSpec(node.op, dialect);
       const left = emitNode(node.l, dialect);
       const right = emitNode(node.r, dialect);
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };
+      // A component-wise product with a scalar literal on either side is
+      // plain scaling, the same in every reading.
+      if (spec.sem === 'had' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = MUL;
+      if (spec.sem === 'hdiv' && (isScalarLiteral(node.l) || isScalarLiteral(node.r))) spec = DIV;
+      // MATLAB and Julia `/` is right division, X B^{-1}: drawn as a
+      // fraction unless the divisor is visibly a matrix expression.
+      if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
 
-      // An operator that renders one operand bare (Rust's `as` cast) is that
-      // operand, precedence included. Reporting the cast's own precedence
-      // instead let `(a + b) as f64 * c` lose its group: `a + b \cdot c`.
       const passed = passThrough(spec.latex);
       if (passed === 1) return left;
       if (passed === 2) return right;
 
-      // The side that binds tighter needs one more than the operator's own
-      // precedence before it can go unparenthesized.
-      const leftFloor = spec.assoc === 'left' ? spec.prec : spec.prec + 1;
-      const rightFloor = spec.assoc === 'left' ? spec.prec + 1 : spec.prec;
-      // An operator that binds tighter than `+` and `-` would be read into an
-      // open left operand's big operator, so that operand takes its open form.
-      // A `+` or `-` after a sum ends it, as convention reads it.
-      const leftBare = left.open !== undefined && spec.prec > ADDITIVE ? left.open : left.tex;
+      // Grouping by the DRAWN notation's precedence. Exponentiation reads
+      // right-to-left; everything else drawn inline reads left-to-right.
+      const rightAssoc = spec.sem === 'pow';
+      let leftFloor = rightAssoc ? spec.rprec + 1 : spec.rprec;
+      let rightFloor = rightAssoc ? spec.rprec : spec.rprec + 1;
+      // Bitwise operators and shifts have no reading precedence a reader
+      // shares: anything looser than a product beside one is bracketed.
+      if (BITWISE.has(spec.sem)) {
+        leftFloor = Math.max(leftFloor, P.MUL + 1);
+        rightFloor = Math.max(rightFloor, P.MUL + 1);
+      }
+      // A big operator's operand runs on into whatever follows it: before a
+      // product, a modulo or a bitwise operator, `\sum x` is grouped.
+      const groupsOpen = spec.rprec > P.ADD || spec.sem === 'mod' || BITWISE.has(spec.sem);
+      const leftBare = left.open !== undefined && groupsOpen ? left.open : left.tex;
       const unlessBare = (text: string): string => (text === left.tex ? leftBare : text);
       const leftByPrec = left.prec < leftFloor ? paren(left.tex) : leftBare;
       const rightByPrec = right.prec < rightFloor ? paren(right.tex) : right.tex;
+      // A coefficient against a literal would read as one number: `2 \cdot 3`.
       const forms = [
         [left.tex, right.tex],
         [unlessBare(atomOrParen(left)), atomOrParen(right)],
@@ -538,261 +669,24 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
         [unlessBare(termOrParen(left)), termOrParen(right)],
         [unlessBare(unitOrParen(left)), unitOrParen(right)]
       ];
-
+      let tex = applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3], forms[4]);
+      if (spec.sem === 'coef' && /^[0-9.]/.test(right.tex)) tex = `${forms[2][0]} \\cdot ${forms[2][1]}`;
       return {
-        tex: applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3], forms[4]),
-        prec: spec.bindsAs ?? spec.prec,
+        tex,
+        prec: spec.rprec,
         open: openForm(spec.latex, [left, right], forms),
         delimited: spec.delimited
       };
     }
 
-    case 'method': {
-      const resolved = resolveFunction(dialect, node.name, node.args.length + 1);
-      const args = [emitNode(node.recv, dialect), ...node.args.map(arg => emitNode(arg, dialect))];
-      return emitCall(resolved, node.name, args);
-    }
+    case 'method':
+      return emitMethodNode(node, dialect);
 
-    case 'call': {
-      const resolved = resolveFunction(dialect, node.name, node.args.length);
-      const args: Emitted[] = [];
-      const qualified = splitQualified(node.name);
-      if (resolved?.receiver) {
-        args.push(emitNode({ t: 'name', v: resolved.receiver }, dialect));
-      } else if (!resolved && qualified?.sep === '.') {
-        // An unresolved method call still has a receiver, and it is an operand
-        // of the expression: dropping it renders `adj_a.len()` as `len()`,
-        // which is not just terse but wrong. A `::` prefix is a module or type
-        // path and is correctly dropped.
-        args.push(emitNode({ t: 'name', v: qualified.prefix }, dialect));
-      }
-      for (const arg of node.args) args.push(emitNode(arg, dialect));
-      return emitCall(resolved, node.name, args);
-    }
+    case 'call':
+      return emitCallNode(node.name, node.args, node.named, dialect);
 
     default:
       return { tex: '\\square', prec: 100 };
-  }
-}
-
-/**
- * Render a resolved (or unresolved) call from its already-emitted arguments.
- *
- * A resolved call expands its template. An unresolved one falls back to
- * `\operatorname{...}` over the sanitised final segment of the name; if the
- * name sanitises away to nothing, only the argument list survives.
- */
-export function emitCall(
-  resolved: ResolvedFunction | undefined,
-  name: string,
-  args: Emitted[]
-): Emitted {
-  if (resolved) {
-    const { latex } = resolved.spec;
-    const last = trailingChild(latex)?.child;
-    const raw = args.map(arg => arg.tex);
-    // An argument that must be atomic (`#(n)`: a power's base, a factorial's
-    // operand) takes its open form when the template writes something after it.
-    const guarded = args.map((arg, i) =>
-      arg.prec < 100 ? paren(arg.tex) : i !== last && arg.open !== undefined ? arg.open : arg.tex
-    );
-    const forms = [raw, guarded, guarded, args.map(termOrParen), args.map(unitOrParen)];
-    const tex = applyTemplate(latex, forms[0], forms[1], forms[2], forms[3], forms[4]);
-    return {
-      tex,
-      prec: resolved.spec.prec ?? 100,
-      open: resolved.spec.open ? paren(tex) : openForm(latex, args, forms)
-    };
-  }
-
-  const qualified = splitQualified(name);
-  const safeName = (qualified ? qualified.last : name).replace(/[^A-Za-z0-9]/g, '');
-  const joined = args.map(arg => arg.tex).join(',\\;');
-  return safeName
-    ? { tex: `\\operatorname{${safeName}}\\left(${joined}\\right)`, prec: 100 }
-    : { tex: paren(joined), prec: 100 };
-}
-
-/**
- * True for a template that emits one operand and nothing around it.
- *
- * Several operators exist in the tables only so that source *parses*, not
- * because they mean anything mathematically: Rust's `&`/`*` prefixes are
- * borrow and dereference, and `as` is a cast whose template keeps just the
- * left side. All of them render to their operand unchanged.
- *
- * Such an operator must not count as evidence of mathematics, or
- * `to_isosig(&mine)` — a borrow passed to an unresolved function — reads as a
- * formula and gets drawn.
- */
-function isTransparent(latex: string): boolean {
-  const compact = latex.replace(/\s+/g, '');
-  return (
-    compact === '#1' ||
-    compact === '#(1)' ||
-    compact === '#[1]' ||
-    compact === '#2' ||
-    compact === '#(2)' ||
-    compact === '#[2]'
-  );
-}
-
-/** Which operand a template renders bare and alone (`#1`, `#2`), or 0. */
-function passThrough(latex: string): 0 | 1 | 2 {
-  const compact = latex.trim();
-  return compact === '#1' ? 1 : compact === '#2' ? 2 : 0;
-}
-
-/** True when `spec` exists and actually renders an operation. */
-function isOperation(spec: OpSpec | undefined): boolean {
-  return spec !== undefined && !isTransparent(spec.latex);
-}
-
-/**
- * Whether a tree is worth drawing as a formula.
- *
- * The extractor's `isInteresting` gate accepts any statement containing a
- * `(`, which in C almost always means `sin(x)` but in Rust, Java and C# means
- * every constructor, every `.len()` and every `println`. Rendering those
- * produces a screen of `\operatorname{new}()` noise that buries the one line
- * that is actually mathematics.
- *
- * So the real question is asked of the parsed tree instead of the raw text:
- * does it contain arithmetic, or a function this dialect knows to be
- * mathematical? A call the dialect cannot resolve is, by definition, not
- * something this extension has anything to say about.
- *
- * Deliberately NOT sufficient on their own: names, numbers, plain subscripts
- * (`B64[i]` is an array read) and unresolved calls.
- */
-export function isMathematical(node: Node, dialect: Dialect): boolean {
-  return (
-    !callsKeyword(node) &&
-    (dialect.chainsComparisons === true || !hasRelationalChain(node)) &&
-    hasMathematics(node, dialect)
-  );
-}
-
-/** The ordering comparisons, which are also the angle brackets of a generic. */
-const RELATIONAL: ReadonlySet<string> = new Set(['<', '>', '<=', '>=']);
-
-/**
- * True when an ordering comparison has another one as its unparenthesized
- * left operand: `vector < int > v`, `List < List < Integer >> rows`.
- *
- * Outside Python this is how a generic type parses, never how anyone writes a
- * comparison. A group (`(a < b) > c`) is a `group` node and does not count.
- */
-function hasRelationalChain(node: Node): boolean {
-  switch (node.t) {
-    case 'binary':
-      if (RELATIONAL.has(node.op) && node.l.t === 'binary' && RELATIONAL.has(node.l.op)) return true;
-      return hasRelationalChain(node.l) || hasRelationalChain(node.r);
-    case 'unary':
-      return hasRelationalChain(node.arg);
-    case 'group':
-      return hasRelationalChain(node.inner);
-    case 'call':
-      return node.args.some(hasRelationalChain);
-    case 'method':
-      return hasRelationalChain(node.recv) || node.args.some(hasRelationalChain);
-    case 'index':
-      return hasRelationalChain(node.target) || node.args.some(hasRelationalChain);
-    default:
-      return false;
-  }
-}
-
-/**
- * Words that open a statement in at least one dialect and are a function name
- * in none of them.
- *
- * `return (a + b) * c` and `if (x > 0)` parse as calls to a function named
- * `return` or `if`, and the parenthesized argument is arithmetic, so without
- * this the line was drawn as `\operatorname{return}(a + b) \cdot c`. Words
- * that are keywords somewhere but ordinary names elsewhere (`new`, `match`,
- * `delete`, `assert`) are left out.
- */
-const STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
-  'if',
-  'elif',
-  'else',
-  'while',
-  'for',
-  'do',
-  'switch',
-  'case',
-  'return',
-  'throw',
-  'catch',
-  'yield',
-  'await',
-  'co_return',
-  'co_yield',
-  'co_await'
-]);
-
-/** True when any call in the tree is to a bare statement keyword. */
-function callsKeyword(node: Node): boolean {
-  switch (node.t) {
-    case 'call':
-      return STATEMENT_KEYWORDS.has(node.name) || node.args.some(callsKeyword);
-    case 'method':
-      return callsKeyword(node.recv) || node.args.some(callsKeyword);
-    case 'binary':
-      return callsKeyword(node.l) || callsKeyword(node.r);
-    case 'unary':
-      return callsKeyword(node.arg);
-    case 'group':
-      return callsKeyword(node.inner);
-    case 'index':
-      return callsKeyword(node.target) || node.args.some(callsKeyword);
-    default:
-      return false;
-  }
-}
-
-/** The recursive half of {@link isMathematical}. */
-function hasMathematics(node: Node, dialect: Dialect): boolean {
-  switch (node.t) {
-    case 'binary':
-      // A dialect operator is arithmetic, comparison or logic — all of which
-      // are worth showing. An operator the dialect does not list, or one that
-      // renders to nothing at all, falls through to its operands.
-      return (
-        isOperation(dialect.infix[node.op]) ||
-        hasMathematics(node.l, dialect) ||
-        hasMathematics(node.r, dialect)
-      );
-
-    case 'unary':
-      return isOperation(dialect.prefix[node.op]) || hasMathematics(node.arg, dialect);
-
-    case 'call':
-      return (
-        resolveFunction(dialect, node.name, node.args.length) !== undefined ||
-        node.args.some(arg => hasMathematics(arg, dialect))
-      );
-
-    case 'method':
-      return (
-        resolveFunction(dialect, node.name, node.args.length + 1) !== undefined ||
-        hasMathematics(node.recv, dialect) ||
-        node.args.some(arg => hasMathematics(arg, dialect))
-      );
-
-    case 'group':
-      return hasMathematics(node.inner, dialect);
-
-    case 'index':
-      // The subscript itself is not evidence, but `a[f(i) + 1]` is.
-      return (
-        hasMathematics(node.target, dialect) ||
-        node.args.some(arg => hasMathematics(arg, dialect))
-      );
-
-    default:
-      return false;
   }
 }
 
@@ -802,14 +696,210 @@ export function toLatex(node: Node, dialect: Dialect): string {
 }
 
 /**
- * Prepare emitted LaTeX for the renderer.
- *
- * Deliberately adds no `\[...\]` delimiters. The renderer hands this string
- * straight to MathJax's `convert()` with `display: true`, and `convert()`
- * takes *bare* TeX — a delimiter reaching it is not a delimiter at all but an
- * undefined control sequence, which the `noundefined` package then draws as
- * literal red `\[` and `\]` on either side of the formula.
+ * Prepare emitted LaTeX for the renderer. Adds no delimiters: MathJax's
+ * `convert()` takes bare TeX.
  */
 export function wrapDisplay(tex: string): string {
   return tex;
+}
+
+// ---------------------------------------------------------------- the gate
+
+/** What kind of statement a tree came from. */
+export interface GateContext {
+  /** `assign` has a label; `expr` stands alone; `cond` is an if/while condition. */
+  kind: 'assign' | 'expr' | 'cond';
+}
+
+/** The ordering comparisons, which are also the angle brackets of a generic. */
+const RELATIONAL: ReadonlySet<string> = new Set(['lt', 'gt', 'le', 'ge']);
+
+function hasRelationalChain(node: Node, dialect: Dialect): boolean {
+  const children = childrenOf(node);
+  if (node.t === 'binary') {
+    const spec = infixSpec(node.op, dialect);
+    const lspec = node.l.t === 'binary' ? infixSpec(node.l.op, dialect) : undefined;
+    if (spec && lspec && RELATIONAL.has(spec.sem) && RELATIONAL.has(lspec.sem)) return true;
+  }
+  return children.some((c) => hasRelationalChain(c, dialect));
+}
+
+function childrenOf(node: Node): Node[] {
+  switch (node.t) {
+    case 'binary':
+      return [node.l, node.r];
+    case 'unary':
+    case 'postfix':
+    case 'cast':
+      return [node.arg];
+    case 'group':
+      return [node.inner];
+    case 'call':
+      return [...node.args, ...(node.named ?? []).map((n) => n.value)];
+    case 'method':
+      return [node.recv, ...node.args, ...(node.named ?? []).map((n) => n.value)];
+    case 'index':
+      return [node.target, ...node.args];
+    case 'cond':
+      return [node.test, node.then, node.otherwise];
+    default:
+      return [];
+  }
+}
+
+/** Words that open a statement in at least one language and name no function. */
+const STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
+  'if', 'elif', 'elseif', 'else', 'while', 'for', 'do', 'switch', 'case', 'return', 'throw', 'catch',
+  'yield', 'await', 'co_return', 'co_yield', 'co_await', 'until', 'call', 'print', 'println', 'printf',
+  'sizeof', 'typeof', 'assert', 'require', 'defer', 'go', 'when', 'match', 'repeat', 'function', 'local',
+  'import', 'using', 'use', 'library', 'disp', 'fprintf'
+]);
+
+function callsKeyword(node: Node): boolean {
+  if (node.t === 'call' && STATEMENT_KEYWORDS.has(node.name)) return true;
+  return childrenOf(node).some(callsKeyword);
+}
+
+/** True when a call or member resolves to the shared vocabulary somewhere in the tree. */
+function hasMathematics(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'binary': {
+      const spec = infixSpec(node.op, dialect);
+      const real = spec !== undefined && !isTransparent(spec.latex);
+      return real || hasMathematics(node.l, dialect) || hasMathematics(node.r, dialect);
+    }
+    case 'unary': {
+      const spec = dialect.prefix[node.op];
+      const real = spec !== undefined && !isTransparent(spec.latex);
+      return real || hasMathematics(node.arg, dialect);
+    }
+    case 'postfix': {
+      const spec = dialect.postfix[node.op];
+      return (spec !== undefined && !isTransparent(spec.latex)) || hasMathematics(node.arg, dialect);
+    }
+    case 'cast':
+      return node.to === 'int' || hasMathematics(node.arg, dialect);
+    case 'cond':
+      return true;
+    case 'num':
+      return /[^0-9.]/.test(latexNumber(node.v, dialect).replace(/\\times 10\^\{-?[0-9]+\}/, '').replace(/\s/g, '')) && latexNumber(node.v, dialect).includes('i');
+    case 'name':
+      return constantLatex(node.v, dialect) !== undefined || isNotationMember(node.v, dialect);
+    case 'call':
+      return isKnownCall(node.name, callArity(node.args, node.named, dialect), dialect) || node.args.some((a) => hasMathematics(a, dialect));
+    case 'method': {
+      const hit = resolveName(node.name, callArity(node.args, node.named, dialect) + 1, node.paren === false ? 'property' : 'method', dialect);
+      return (
+        (hit !== undefined && !isTransparent(hit.spec.latex)) ||
+        (node.paren !== false && node.args.length === 0 && castOf(node.name, dialect) === 'int') ||
+        hasMathematics(node.recv, dialect) ||
+        node.args.some((a) => hasMathematics(a, dialect))
+      );
+    }
+    case 'group':
+      return hasMathematics(node.inner, dialect);
+    case 'index':
+      return hasMathematics(node.target, dialect) || node.args.some((a) => hasMathematics(a, dialect));
+    default:
+      return false;
+  }
+}
+
+/** `x.abs`, `xs.sum`, `a.T`: a parenless member that is a notation. */
+function isNotationMember(name: string, dialect: Dialect): boolean {
+  const { path, last } = splitPath(name, dialect);
+  if (path.length === 0) return false;
+  return resolveName(last, 1, 'property', dialect) !== undefined || castOf(last, dialect) === 'int';
+}
+
+/** A call that reaches the vocabulary in either reading, or a known mathematical word. */
+function isKnownCall(name: string, arity: number, dialect: Dialect): boolean {
+  const { path, last } = splitPath(constructorName(name), dialect);
+  const sep = path.length ? lastSeparator(name, dialect) : '';
+  const surelyValue = path.length > 0 && !isNamespacePath(path, sep, dialect) && (dialect.dotIsValue === true || isValueQualifier(path));
+  const free = surelyValue ? undefined : resolveName(constructorName(name), arity, 'free', dialect);
+  if (free && !isTransparent(free.spec.latex)) return true;
+  const method = path.length ? resolveName(last, arity + 1, 'method', dialect) : undefined;
+  if (method && !isTransparent(method.spec.latex)) return true;
+  if (castOf(last, dialect) === 'int') return true;
+  if (arity === 0 && path.length && castOf(last, dialect) === 'float') return false;
+  return isMathWord(last, dialect) || isMathNamespace(path);
+}
+
+/** True when a call is known in any reading, transparent ones included. */
+function resolvesAtAll(name: string, arity: number, dialect: Dialect): boolean {
+  const { path, last } = splitPath(constructorName(name), dialect);
+  if (resolveName(constructorName(name), arity, 'free', dialect)) return true;
+  if (path.length && resolveName(last, arity + 1, 'method', dialect)) return true;
+  return castOf(last, dialect) !== undefined || isMathWord(last, dialect) || isMathNamespace(path);
+}
+
+/**
+ * True when the tree calls an unknown function with no arguments
+ * (`geom_line()`, `cudaGetLastError()`, `arr.length()`): a function of
+ * nothing reads state or does something; it is not a mathematical
+ * function application.
+ */
+function callsNullary(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'call' && node.args.length === 0 && !node.named?.length && !resolvesAtAll(node.name, 0, dialect)) {
+    // An accessor on a value (`list.size()`, `adj_a.len()`) is a number;
+    // a free function of nothing (`geom_line()`, `rand()`) is an action.
+    const { path } = splitPath(node.name, dialect);
+    const sep = path.length ? lastSeparator(node.name, dialect) : '';
+    const onValue = path.length > 0 && !isNamespacePath(path, sep, dialect) && (dialect.dotIsValue === true || isValueQualifier(path) || /^[a-z_]/.test(path[0]));
+    if (!onValue) return true;
+  }
+  return childrenOf(node).some((c) => callsNullary(c, dialect));
+}
+
+/**
+ * A call drawn only by the generic rule is still worth drawing as the whole
+ * value of an assignment (`K = kalman_gain(P, H, R)`), but only when it is a
+ * plain function application: a bare name, or a lower-case module path, with
+ * arguments. A method on an object (`tex.Sample(samp, uv)`,
+ * `d.Round(time.Second)`), a type's constructor (`Vec::with_capacity(n)`)
+ * or an empty call (`cudaGetLastError()`) is program structure.
+ */
+function isPlainApplication(node: Node, dialect: Dialect): boolean {
+  if (node.t !== 'call' || node.args.length === 0 || !node.name) return false;
+  if (castOf(node.name, dialect)) return false;
+  const { path, last } = splitPath(node.name, dialect);
+  if (path.length === 0) return !last.startsWith('@');
+  if (dialect.dotIsValue && lastSeparator(node.name, dialect) === '.') return false;
+  // An unknown function reached through a module path (`crate::isosig::f`)
+  // is program structure; `np.foo(x)` and `scipy.special.f(x)` stay drawn.
+  if (lastSeparator(node.name, dialect) === '::') return false;
+  return path.every((seg) => /^[a-z][a-z0-9_]*$/.test(seg)) && /^[a-z]/.test(last) && squash(last) !== 'new';
+}
+
+/**
+ * Whether a tree is worth drawing as a formula.
+ *
+ * Drawn: anything with a real operator, a notation of the shared
+ * vocabulary, a named constant or an imaginary literal; and, as an
+ * assignment's whole value, a plain function application.
+ *
+ * Not drawn: names, numbers and plain subscripts on their own, a statement
+ * that is a bare call to an unknown function (an API call, `print(...)`),
+ * a statement keyword used as a call, and outside the languages that chain
+ * comparisons, a chain of `<`/`>` that is really a generic argument list.
+ */
+export function isMathematical(node: Node, dialect: Dialect, ctx: GateContext = { kind: 'expr' }): boolean {
+  if (callsKeyword(node)) return false;
+  if (callsNullary(node, dialect)) return false;
+  if (!dialect.chainsComparisons && hasRelationalChain(node, dialect)) return false;
+  let root = node;
+  while (root.t === 'group') root = root.inner;
+  if (ctx.kind === 'cond') {
+    if (root.t !== 'binary' && root.t !== 'unary') return false;
+    return hasMathematics(root, dialect);
+  }
+  if (ctx.kind === 'expr' && (root.t === 'call' || root.t === 'method')) {
+    // A statement that is one call does something; it is a formula only
+    // when the call itself is a notation.
+    if (root.t === 'call' && !isKnownCall(root.name, callArity(root.args, root.named, dialect), dialect)) return false;
+    if (root.t === 'method' && !resolveName(root.name, callArity(root.args, root.named, dialect) + 1, root.paren === false ? 'property' : 'method', dialect)) return false;
+  }
+  if (hasMathematics(node, dialect)) return true;
+  return ctx.kind === 'assign' && isPlainApplication(root, dialect);
 }

@@ -1,0 +1,961 @@
+/**
+ * Every language's SYNTAX, and nothing else.
+ *
+ * What a language spec fixes is here: comment and string delimiters, literal
+ * forms, operators with their precedence and their meaning (`^` is `xor` in
+ * C and `pow` in Lua), how names are qualified and how a statement assigns.
+ * No function or constant name appears in any table below: those are shared
+ * by every language (`vocab.ts`, reached through `names.ts`). Adding
+ * mathematics never touches this file; adding a language adds one entry.
+ *
+ * An operator entry is `[source precedence, meaning]`, with a third element
+ * `'R'` for a right-associative one. Source precedences only have to order a
+ * language's own operators; how the drawn notation groups is decided by the
+ * meaning (see `ops.ts`). The meaning `refuse` marks a spelling that is not
+ * mathematics here (string concatenation, a channel send, an array repeat):
+ * a line containing it is not drawn.
+ *
+ * `conventions` is the one field that is not syntax: where a language's
+ * standard library reads a shared name differently (Julia's `log(b, x)` puts
+ * the base first, Fortran's `mod` truncates). It is kept apart and counted
+ * apart.
+ */
+
+import type { OpEntry, SyntaxSpec } from '../types';
+
+type Ops = Record<string, OpEntry>;
+
+/** The C operator levels, which most brace languages share. */
+const C_INFIX: Ops = {
+  '||': [10, 'lor'],
+  '&&': [12, 'land'],
+  '|': [13, 'bor'],
+  '^': [14, 'xor'],
+  '&': [15, 'band'],
+  '==': [16, 'eq'],
+  '!=': [16, 'ne'],
+  '<': [17, 'lt'],
+  '>': [17, 'gt'],
+  '<=': [17, 'le'],
+  '>=': [17, 'ge'],
+  '<<': [18, 'shl'],
+  '>>': [18, 'shr'],
+  '+': [20, 'add'],
+  '-': [20, 'sub'],
+  '*': [30, 'mul'],
+  '/': [30, 'div'],
+  // C, C++, Java, C#, JavaScript, Rust, Go, Swift, Kotlin, Scala, the
+  // shading languages: the remainder truncates toward zero.
+  '%': [30, 'rem']
+};
+
+const C_PREFIX: Ops = {
+  '-': [70, 'neg'],
+  '+': [70, 'pos'],
+  '!': [70, 'not'],
+  '~': [70, 'bnot']
+};
+
+/** The C compound assignments. */
+const C_COMPOUND = ['+=', '-=', '*=', '/=', '%=', '<<=', '>>=', '&=', '|=', '^='];
+
+/** C's arithmetic types, as cast and conversion names. */
+const C_FLOAT = ['double', 'float'];
+const C_INT = ['int', 'long', 'short', 'char', 'unsigned', 'signed', 'size_t'];
+
+const C_COMMENTS = { lineComment: ['//'], blockComment: [['/*', '*/']] as Array<[string, string]> };
+
+const C_SUFFIX = ['ULL', 'ull', 'LL', 'll', 'UL', 'ul', 'LU', 'lu', 'F', 'f', 'L', 'l', 'U', 'u'];
+
+const DECL_C = ['const', 'static', 'constexpr', 'auto', 'volatile', 'register', 'extern', 'inline', 'unsigned', 'signed'];
+
+const c: SyntaxSpec = {
+  id: 'c',
+  dotIsValue: true,
+  genericCalls: true,
+  languages: ['c', 'cpp', 'cuda', 'cuda-cpp'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['///', '/**', '//!'],
+  infix: C_INFIX,
+  prefix: { ...C_PREFIX, '&': [70, 'ref'], '*': [70, 'ref'] },
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.', '::', '->'],
+  // C++ `1i`/`2.0i` are std::complex_literals. `h`, `min`, `s`, `ms` are
+  // std::chrono literals and are left unlexed, so `2h * k` is not drawn.
+  numSuffix: C_SUFFIX,
+  imagSuffix: ['i', 'if', 'il'],
+  floatTypes: C_FLOAT,
+  intTypes: C_INT,
+  declWords: DECL_C,
+  ternary: 'c',
+  directiveLeads: ['#']
+};
+
+const java: SyntaxSpec = {
+  id: 'java',
+  genericCalls: true,
+  languages: ['java'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['///', '/**'],
+  infix: { ...C_INFIX, '>>>': [18, 'ushr'], instanceof: [17, 'refuse'] },
+  prefix: C_PREFIX,
+  assign: ['='],
+  compound: [...C_COMPOUND, '>>>='],
+  member: ['.'],
+  numSuffix: ['F', 'f', 'D', 'd', 'L', 'l'],
+  floatTypes: C_FLOAT,
+  intTypes: ['int', 'long', 'short', 'char', 'byte'],
+  declWords: ['final', 'static', 'var', 'public', 'private', 'protected'],
+  ternary: 'c',
+  directiveLeads: ['@']
+};
+
+const csharp: SyntaxSpec = {
+  id: 'csharp',
+  genericCalls: true,
+  languages: ['csharp'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['///', '/**'],
+  infix: { ...C_INFIX, '>>>': [18, 'ushr'], is: [17, 'refuse'], as: [40, 'cast'], '??': [9, 'refuse'] },
+  prefix: { ...C_PREFIX, new: [80, 'ref'] },
+  assign: ['='],
+  compound: [...C_COMPOUND, '??='],
+  member: ['.'],
+  numSuffix: ['UL', 'ul', 'F', 'f', 'D', 'd', 'M', 'm', 'L', 'l', 'U', 'u'],
+  floatTypes: [...C_FLOAT, 'decimal'],
+  intTypes: ['int', 'long', 'short', 'byte', 'uint', 'ulong'],
+  declWords: ['const', 'static', 'var', 'readonly', 'public', 'private', 'protected', 'internal'],
+  ternary: 'c',
+  directiveLeads: ['[', '#']
+};
+
+const javascript: SyntaxSpec = {
+  id: 'javascript',
+  genericCalls: true,
+  languages: ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'", '`'],
+  docMarkers: ['///', '/**'],
+  infix: {
+    ...C_INFIX,
+    '===': [16, 'eq'],
+    '!==': [16, 'ne'],
+    '>>>': [18, 'ushr'],
+    '**': [40, 'pow', 'R'],
+    as: [45, 'cast'],
+    '??': [9, 'refuse'],
+    instanceof: [17, 'refuse'],
+    in: [17, 'refuse']
+  },
+  prefix: { ...C_PREFIX, '...': [70, 'ref'], new: [80, 'ref'] },
+  postfix: { '!': [90, 'assert'] },
+  assign: ['='],
+  compound: [...C_COMPOUND, '**=', '>>>=', '??=', '||=', '&&='],
+  member: ['.'],
+  numSuffix: ['n'],
+  declWords: ['const', 'let', 'var', 'export', 'static', 'readonly', 'public', 'private', 'protected'],
+  ternary: 'c',
+  directiveLeads: ['@']
+};
+
+const rust: SyntaxSpec = {
+  id: 'rust',
+  dotIsValue: true,
+  languages: ['rust'],
+  ...C_COMMENTS,
+  stringDelims: ['"'],
+  docMarkers: ['///', '//!', '/**'],
+  // Rust puts the bitwise operators above the comparisons:
+  // `a & b == 0` is `(a & b) == 0`.
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    '|': [17, 'bor'],
+    '^': [18, 'xor'],
+    '&': [19, 'band'],
+    '<<': [20, 'shl'],
+    '>>': [20, 'shr'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '%': [30, 'rem'],
+    as: [40, 'cast'],
+    '..': [8, 'refuse'],
+    '..=': [8, 'refuse']
+  },
+  prefix: { '-': [70, 'neg'], '!': [70, 'not'], '&': [70, 'ref'], '*': [70, 'ref'] },
+  postfix: { '?': [90, 'assert'] },
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.', '::'],
+  numSuffix: ['isize', 'usize', 'i128', 'u128', 'f32', 'f64', 'i16', 'i32', 'i64', 'u16', 'u32', 'u64', 'i8', 'u8'],
+  floatTypes: ['f32', 'f64'],
+  declWords: ['let', 'mut', 'const', 'static', 'pub'],
+  directiveLeads: ['#']
+};
+
+const python: SyntaxSpec = {
+  id: 'python',
+  languages: ['python'],
+  lineComment: ['#'],
+  blockComment: [],
+  stringDelims: ['"', "'"],
+  docMarkers: ['"""', "'''"],
+  infix: {
+    or: [10, 'lor'],
+    and: [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    in: [16, 'refuse'],
+    is: [16, 'refuse'],
+    '|': [17, 'bor'],
+    '^': [18, 'xor'],
+    '&': [19, 'band'],
+    '<<': [20, 'shl'],
+    '>>': [20, 'shr'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '@': [30, 'matmul'],
+    '/': [30, 'div'],
+    '//': [30, 'floordiv'],
+    // Python's `%` is floored: the sign follows the divisor.
+    '%': [30, 'mod'],
+    '**': [60, 'pow', 'R']
+  },
+  // A sign binds looser than `**` on its right: `-x**2` is `-(x**2)`.
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '~': [50, 'bnot'], not: [14, 'not'], '*': [50, 'ref'] },
+  assign: ['='],
+  compound: ['+=', '-=', '*=', '/=', '//=', '%=', '**=', '@=', '&=', '|=', '^=', '<<=', '>>='],
+  member: ['.'],
+  numSuffix: [],
+  imagSuffix: ['j', 'J'],
+  floatTypes: ['float'],
+  intTypes: ['int'],
+  chainsComparisons: true,
+  ternary: 'python',
+  directiveLeads: ['@']
+};
+
+const hpppl: SyntaxSpec = {
+  id: 'hpppl',
+  languages: ['hpppl', 'hp-ppl', 'hpprime', 'hpprgm'],
+  ...C_COMMENTS,
+  stringDelims: ['"'],
+  docMarkers: [],
+  infix: {
+    OR: [10, 'lor'],
+    or: [10, 'lor'],
+    XOR: [11, 'xor'],
+    AND: [12, 'land'],
+    and: [12, 'land'],
+    '==': [16, 'eq'],
+    '≠': [16, 'ne'],
+    '<>': [16, 'ne'],
+    '<': [17, 'lt'],
+    '>': [17, 'gt'],
+    '<=': [17, 'le'],
+    '≤': [17, 'le'],
+    '>=': [17, 'ge'],
+    '≥': [17, 'ge'],
+    '+': [20, 'add'],
+    '-': [20, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    MOD: [40, 'mod'],
+    mod: [40, 'mod'],
+    '^': [60, 'pow', 'R']
+  },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], NOT: [70, 'not'], not: [70, 'not'], '√': [70, 'sqrt'] },
+  assign: [':='],
+  storeRight: ['▶'],
+  compound: [],
+  member: ['.'],
+  numSuffix: [],
+  identExtra: 'π∞θαβγΔσμ',
+  chainsComparisons: true,
+  caseInsensitive: true,
+  declWords: ['LOCAL', 'local'],
+  // HP PPL's LOG is the common logarithm; LN is the natural one.
+  conventions: { 'log/1': 'log10' }
+};
+
+const go: SyntaxSpec = {
+  id: 'go',
+  languages: ['go'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'", '`'],
+  docMarkers: [],
+  // Five levels; `&`, `<<`, `&^` bind like `*`, and `|`, `^` like `+`.
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '|': [25, 'bor'],
+    '^': [25, 'xor'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '%': [30, 'rem'],
+    '<<': [30, 'shl'],
+    '>>': [30, 'shr'],
+    '&': [30, 'band'],
+    '<-': [5, 'refuse']
+  },
+  // Unary `^` is the bitwise complement; `&^` lexes as `&` then `^`.
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '^': [70, 'bnot'], '&': [70, 'ref'], '*': [70, 'ref'], '<-': [70, 'refuse'] },
+  assign: ['=', ':='],
+  compound: [...C_COMPOUND, '&^='],
+  member: ['.'],
+  numSuffix: [],
+  imagSuffix: ['i'],
+  floatTypes: ['float64', 'float32'],
+  intTypes: ['int', 'int64', 'int32', 'uint', 'uint64', 'uint32'],
+  declWords: ['var', 'const'],
+  typeAfterName: true,
+  // Go's math.Mod truncates: its sign follows the dividend.
+  conventions: { 'mod/2': 'rem' }
+};
+
+const kotlin: SyntaxSpec = {
+  id: 'kotlin',
+  genericCalls: true,
+  languages: ['kotlin'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['/**'],
+  // Named infix functions sit between the additive operators and the
+  // comparisons, all at one level: `a and b == 0` is `(a and b) == 0`.
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '===': [16, 'eq'],
+    '!==': [16, 'ne'],
+    '<': [17, 'lt'],
+    '>': [17, 'gt'],
+    '<=': [17, 'le'],
+    '>=': [17, 'ge'],
+    '?:': [18, 'refuse'],
+    and: [20, 'band'],
+    or: [20, 'bor'],
+    xor: [20, 'xor'],
+    shl: [20, 'shl'],
+    shr: [20, 'shr'],
+    ushr: [20, 'ushr'],
+    '..': [22, 'refuse'],
+    '..<': [22, 'refuse'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '%': [30, 'rem'],
+    as: [40, 'cast']
+  },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'] },
+  postfix: { '!!': [90, 'assert'] },
+  assign: ['='],
+  compound: ['+=', '-=', '*=', '/=', '%='],
+  member: ['.', '::'],
+  numSuffix: ['F', 'f', 'L', 'u', 'U', 'uL', 'UL'],
+  floatTypes: ['toDouble', 'toFloat'],
+  intTypes: ['toInt', 'toLong'],
+  declWords: ['val', 'var', 'const', 'private', 'public', 'internal'],
+  directiveLeads: ['@']
+};
+
+const swift: SyntaxSpec = {
+  id: 'swift',
+  genericCalls: true,
+  languages: ['swift'],
+  ...C_COMMENTS,
+  stringDelims: ['"'],
+  docMarkers: ['///', '/**'],
+  // Shifts above multiplication; `&` with `*`; `|` and `^` with `+`.
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    '??': [17, 'refuse'],
+    '..<': [18, 'refuse'],
+    '...': [18, 'refuse'],
+    as: [19, 'cast'],
+    is: [19, 'refuse'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '|': [25, 'bor'],
+    '^': [25, 'xor'],
+    '&+': [25, 'refuse'],
+    '&-': [25, 'refuse'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '%': [30, 'rem'],
+    '&': [30, 'band'],
+    '&*': [30, 'refuse'],
+    '<<': [40, 'shl'],
+    '>>': [40, 'shr']
+  },
+  // `.pi`: an implicit member, the member itself.
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'], '.': [80, 'implicit'] },
+  postfix: { '!': [90, 'assert'] },
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.'],
+  numSuffix: [],
+  floatTypes: ['Double', 'Float', 'CGFloat', 'Float32', 'Float64'],
+  intTypes: ['Int', 'Int32', 'Int64'],
+  declWords: ['let', 'var', 'private', 'public', 'static'],
+  directiveLeads: ['@', '#']
+};
+
+const scala: SyntaxSpec = {
+  id: 'scala',
+  languages: ['scala'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['/**'],
+  // Precedence follows an operator's first character; an alphanumeric
+  // method written infix (`a max b`) is the loosest of all.
+  infix: {
+    '||': [6, 'lor'],
+    '|': [6, 'bor'],
+    '^': [7, 'xor'],
+    '&&': [8, 'land'],
+    '&': [8, 'band'],
+    '==': [9, 'eq'],
+    '!=': [9, 'ne'],
+    '<': [10, 'lt'],
+    '>': [10, 'gt'],
+    '<=': [10, 'le'],
+    '>=': [10, 'ge'],
+    '<<': [10, 'shl'],
+    '>>': [10, 'shr'],
+    '>>>': [10, 'ushr'],
+    '+': [12, 'add'],
+    '-': [12, 'sub'],
+    '*': [13, 'mul'],
+    '/': [13, 'div'],
+    '%': [13, 'rem'],
+    // `**` is not a standard Double operator; library power operators spell
+    // it so, and it binds at the level of `*`, left to right.
+    '**': [13, 'pow']
+  },
+  prefix: { '-': [70, 'neg'], '+': [70, 'pos'], '!': [70, 'not'], '~': [70, 'bnot'] },
+  assign: ['='],
+  compound: ['+=', '-=', '*=', '/=', '%='],
+  member: ['.'],
+  numSuffix: ['F', 'f', 'D', 'd', 'L', 'l'],
+  floatTypes: ['toDouble', 'toFloat'],
+  intTypes: ['toInt', 'toLong'],
+  declWords: ['val', 'var', 'lazy', 'private', 'final'],
+  infixWords: true,
+  directiveLeads: ['@']
+};
+
+const dart: SyntaxSpec = {
+  id: 'dart',
+  genericCalls: true,
+  languages: ['dart'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['///', '/**'],
+  infix: {
+    '??': [8, 'refuse'],
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [17, 'lt'],
+    '>': [17, 'gt'],
+    '<=': [17, 'le'],
+    '>=': [17, 'ge'],
+    is: [17, 'refuse'],
+    as: [17, 'cast'],
+    '|': [19, 'bor'],
+    '^': [20, 'xor'],
+    '&': [21, 'band'],
+    '<<': [22, 'shl'],
+    '>>': [22, 'shr'],
+    '>>>': [22, 'ushr'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '~/': [30, 'truncdiv'],
+    // Dart's `%` is Euclidean: never negative.
+    '%': [30, 'mod']
+  },
+  prefix: { '-': [70, 'neg'], '!': [70, 'not'], '~': [70, 'bnot'] },
+  postfix: { '!': [90, 'assert'] },
+  assign: ['='],
+  compound: [...C_COMPOUND, '~/=', '??='],
+  member: ['.'],
+  numSuffix: [],
+  floatTypes: ['toDouble'],
+  intTypes: ['toInt'],
+  declWords: ['final', 'var', 'const', 'late', 'static', 'double', 'int', 'num'],
+  directiveLeads: ['@']
+};
+
+const ZIG_FLOAT = ['f16', 'f32', 'f64', 'f80', 'f128', 'comptime_float', '@floatFromInt', '@floatCast', '@as'];
+const zig: SyntaxSpec = {
+  id: 'zig',
+  languages: ['zig'],
+  lineComment: ['//'],
+  blockComment: [],
+  stringDelims: ['"', "'"],
+  docMarkers: ['///', '//!'],
+  // `& ^ |` share one level above the comparisons. `**` repeats an array
+  // and `++` concatenates one; the `%` and `|` forms wrap and saturate.
+  infix: {
+    or: [10, 'lor'],
+    and: [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    '&': [20, 'band'],
+    '^': [20, 'xor'],
+    '|': [20, 'bor'],
+    orelse: [20, 'refuse'],
+    catch: [20, 'refuse'],
+    '<<': [22, 'shl'],
+    '>>': [22, 'shr'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '++': [25, 'refuse'],
+    '+%': [25, 'refuse'],
+    '-%': [25, 'refuse'],
+    '+|': [25, 'refuse'],
+    '-|': [25, 'refuse'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '%': [30, 'rem'],
+    '**': [30, 'refuse'],
+    '*%': [30, 'refuse'],
+    '*|': [30, 'refuse'],
+    '||': [30, 'refuse']
+  },
+  prefix: { '-': [70, 'neg'], '!': [70, 'not'], '~': [70, 'bnot'], '&': [70, 'ref'], '-%': [70, 'refuse'], try: [70, 'refuse'] },
+  assign: ['='],
+  compound: ['+=', '-=', '*=', '/=', '%=', '<<=', '>>=', '&=', '|=', '^='],
+  member: ['.'],
+  numSuffix: [],
+  identLead: '@',
+  floatTypes: ZIG_FLOAT,
+  intTypes: ['@intFromFloat', 'i8', 'i16', 'i32', 'i64', 'i128', 'u8', 'u16', 'u32', 'u64', 'u128', 'usize', 'isize', 'comptime_int'],
+  declWords: ['const', 'var', 'pub', 'comptime'],
+  // std.math.log(T, base, x) puts the base before the value.
+  conventions: { 'log/2': 'base-first' }
+};
+
+const julia: SyntaxSpec = {
+  id: 'julia',
+  languages: ['julia'],
+  lineComment: ['#'],
+  blockComment: [['#=', '=#']],
+  stringDelims: ['"'],
+  docMarkers: ['"""'],
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '≠': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '≤': [16, 'le'],
+    '>=': [16, 'ge'],
+    '≥': [16, 'ge'],
+    '.==': [16, 'eq'],
+    '.<': [16, 'lt'],
+    '.>': [16, 'gt'],
+    '|>': [17, 'refuse'],
+    ':': [18, 'refuse'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '.+': [25, 'add'],
+    '.-': [25, 'sub'],
+    '|': [25, 'bor'],
+    '⊻': [25, 'xor'],
+    '*': [30, 'mul'],
+    '.*': [30, 'had'],
+    '/': [30, 'div'],
+    './': [30, 'hdiv'],
+    '÷': [30, 'truncdiv'],
+    // Julia's `%` is `rem`, truncated; `mod` is the floored one.
+    '%': [30, 'rem'],
+    '&': [30, 'band'],
+    '\\': [30, 'ldiv'],
+    '⋅': [30, 'dotp'],
+    '×': [30, 'cross'],
+    '//': [35, 'div'],
+    '<<': [37, 'shl'],
+    '>>': [37, 'shr'],
+    '^': [60, 'pow', 'R'],
+    '.^': [60, 'pow', 'R']
+  },
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '!': [50, 'not'], '~': [50, 'bnot'], '√': [50, 'sqrt'], '∛': [50, 'cbrt'] },
+  postfix: { "'": [90, 'adjoint'] },
+  assign: ['=', '.='],
+  compound: ['+=', '-=', '*=', '/=', '^=', '÷=', '%=', '.+=', '.-=', '.*=', './=', '.^='],
+  member: ['.'],
+  numSuffix: [],
+  imagSuffix: ['im'],
+  // `im` is the imaginary unit itself.
+  imagNames: ['im'],
+  expLetters: 'f',
+  identExtra: 'αβγδεζηθικλμνξπρσςτυφχψωΓΔΘΛΞΠΣΦΨΩ∇ℯ∂′₀₁₂₃₄₅₆₇₈₉',
+  chainsComparisons: true,
+  juxtapose: true,
+  quotePostfix: true,
+  ternary: 'c',
+  floatTypes: ['Float64', 'Float32', 'float'],
+  declWords: ['const', 'local', 'global'],
+  directiveLeads: ['@'],
+  // Julia's log(b, x) takes the base first.
+  conventions: { 'log/2': 'base-first' }
+};
+
+/** MATLAB and Octave share a table: Octave's extras are spellings MATLAB never uses. */
+const matlab: SyntaxSpec = {
+  id: 'matlab',
+  languages: ['matlab', 'octave'],
+  lineComment: ['%', '#'],
+  blockComment: [],
+  stringDelims: ['"'],
+  docMarkers: [],
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '|': [13, 'lor'],
+    '&': [15, 'land'],
+    '==': [16, 'eq'],
+    '~=': [16, 'ne'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    ':': [18, 'refuse'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '.+': [25, 'add'],
+    '.-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '\\': [30, 'ldiv'],
+    '.*': [30, 'had'],
+    './': [30, 'hdiv'],
+    '.\\': [30, 'refuse'],
+    // MATLAB powers associate to the LEFT: 2^3^2 is (2^3)^2.
+    '^': [60, 'pow'],
+    '.^': [60, 'pow'],
+    '**': [60, 'pow']
+  },
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '~': [50, 'not'], '!': [50, 'not'] },
+  // Transposes bind at the level of the powers, left to right.
+  postfix: { "'": [60, 'adjoint'], ".'": [60, 'transpose'] },
+  assign: ['='],
+  compound: ['+=', '-=', '*=', '/=', '^='],
+  member: ['.'],
+  numSuffix: [],
+  imagSuffix: ['i', 'j', 'I', 'J'],
+  indexParens: true,
+  quotePostfix: true,
+  conditionWords: ['if', 'elseif', 'while', 'until'],
+  directiveLeads: ['@']
+};
+
+const r: SyntaxSpec = {
+  id: 'r',
+  languages: ['r'],
+  lineComment: ['#'],
+  blockComment: [],
+  stringDelims: ['"', "'", '`'],
+  docMarkers: ["#'"],
+  infix: {
+    '||': [10, 'lor'],
+    '|': [10, 'lor'],
+    '&&': [12, 'land'],
+    '&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '%%': [35, 'mod'],
+    '%/%': [35, 'floordiv'],
+    '%*%': [35, 'matmul'],
+    '%in%': [35, 'refuse'],
+    '%o%': [35, 'refuse'],
+    '|>': [35, 'refuse'],
+    ':': [40, 'refuse'],
+    '^': [60, 'pow', 'R'],
+    '**': [60, 'pow', 'R']
+  },
+  // Unary minus binds tighter than `%%` and `:` but looser than `^`; `!`
+  // binds looser than a comparison: `!a == b` is `!(a == b)`.
+  prefix: { '-': [45, 'neg'], '+': [45, 'pos'], '!': [14, 'not'] },
+  assign: ['<-', '<<-', '='],
+  storeRight: ['->', '->>'],
+  compound: [],
+  member: ['$', '@', '::'],
+  numSuffix: ['L'],
+  imagSuffix: ['i'],
+  directiveLeads: [],
+  // R's t(X) is the transpose and Mod(z) the complex modulus.
+  conventions: { 't/1': 'transpose', 'mod/1': 'abs' }
+};
+
+const FORTRAN_OPS: Ops = {
+  '.eqv.': [8, 'eq'],
+  '.neqv.': [8, 'ne'],
+  '.or.': [10, 'lor'],
+  '.and.': [12, 'land'],
+  '==': [16, 'eq'],
+  '/=': [16, 'ne'],
+  '<': [16, 'lt'],
+  '>': [16, 'gt'],
+  '<=': [16, 'le'],
+  '>=': [16, 'ge'],
+  '.eq.': [16, 'eq'],
+  '.ne.': [16, 'ne'],
+  '.lt.': [16, 'lt'],
+  '.gt.': [16, 'gt'],
+  '.le.': [16, 'le'],
+  '.ge.': [16, 'ge'],
+  '//': [18, 'refuse'],
+  '+': [25, 'add'],
+  '-': [25, 'sub'],
+  '*': [30, 'mul'],
+  '/': [30, 'div'],
+  '**': [60, 'pow', 'R']
+};
+const fortranBase = {
+  stringDelims: ['"', "'"],
+  docMarkers: ['!>'],
+  infix: FORTRAN_OPS,
+  // A sign is at the level of binary `+`: `-a*b` is `-(a*b)`.
+  prefix: { '-': [25, 'neg'], '+': [25, 'pos'], '.not.': [14, 'not'] } as Ops,
+  assign: ['='],
+  compound: [],
+  member: ['%'],
+  numSuffix: ['_*'],
+  expLetters: 'dDqQ',
+  indexParens: true,
+  dottedOps: true,
+  caseInsensitive: true,
+  floatTypes: ['real', 'dble', 'dfloat'],
+  intTypes: ['int', 'nint'],
+  conditionWords: ['if', 'IF', 'elseif', 'ELSEIF'],
+  // Fortran's MOD truncates (sign of the dividend); MODULO is the floored one.
+  conventions: { 'mod/2': 'rem' }
+};
+
+const fortran: SyntaxSpec = {
+  id: 'fortran',
+  languages: ['FortranFreeForm', 'fortran', 'fortran90', 'fortran-modern'],
+  lineComment: ['!'],
+  blockComment: [],
+  ...fortranBase
+};
+
+const fortranFixed: SyntaxSpec = {
+  id: 'fortran-fixed',
+  languages: ['FortranFixedForm', 'fortran_fixed-form'],
+  lineComment: ['!'],
+  blockComment: [],
+  ...fortranBase,
+  fixedForm: true
+};
+
+const lua: SyntaxSpec = {
+  id: 'lua',
+  languages: ['lua'],
+  lineComment: ['--'],
+  blockComment: [['--[[', ']]']],
+  stringDelims: ['"', "'"],
+  docMarkers: ['---'],
+  infix: {
+    or: [10, 'lor'],
+    and: [12, 'land'],
+    '==': [16, 'eq'],
+    '~=': [16, 'ne'],
+    '<': [16, 'lt'],
+    '>': [16, 'gt'],
+    '<=': [16, 'le'],
+    '>=': [16, 'ge'],
+    '|': [17, 'bor'],
+    '~': [18, 'xor'],
+    '&': [19, 'band'],
+    '<<': [20, 'shl'],
+    '>>': [20, 'shr'],
+    '..': [22, 'refuse', 'R'],
+    '+': [25, 'add'],
+    '-': [25, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '//': [30, 'floordiv'],
+    // Lua's `%` is floored.
+    '%': [30, 'mod'],
+    '^': [60, 'pow', 'R']
+  },
+  prefix: { '-': [50, 'neg'], not: [50, 'not'], '~': [50, 'bnot'], '#': [50, 'refuse'] },
+  assign: ['='],
+  compound: [],
+  member: ['.', ':'],
+  numSuffix: [],
+  declWords: ['local'],
+  conditionWords: ['if', 'elseif', 'while', 'until'],
+  refuse: ['[[']
+};
+
+/** GLSL: C's operators and literals, plus `^^`, the logical exclusive or. */
+const glsl: SyntaxSpec = {
+  id: 'glsl',
+  dotIsValue: true,
+  genericCalls: true,
+  languages: ['glsl', 'vert', 'frag', 'comp', 'geom', 'tesc', 'tese'],
+  ...C_COMMENTS,
+  stringDelims: ['"'],
+  docMarkers: [],
+  infix: { ...C_INFIX, '^^': [11, 'lxor'] },
+  prefix: C_PREFIX,
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.'],
+  numSuffix: ['lf', 'LF', 'f', 'F', 'u', 'U'],
+  floatTypes: ['float', 'double'],
+  intTypes: ['int', 'uint'],
+  declWords: ['const', 'highp', 'mediump', 'lowp', 'in', 'out', 'inout', 'uniform', 'precise'],
+  ternary: 'c',
+  directiveLeads: ['#']
+};
+
+/** HLSL: `*` on vectors and matrices is component-wise; `mul` is the matrix product. */
+const hlsl: SyntaxSpec = {
+  id: 'hlsl',
+  dotIsValue: true,
+  genericCalls: true,
+  languages: ['hlsl'],
+  ...C_COMMENTS,
+  stringDelims: ['"'],
+  docMarkers: [],
+  infix: { ...C_INFIX, '*': [30, 'had'] },
+  prefix: C_PREFIX,
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.', '::'],
+  numSuffix: ['f', 'F', 'h', 'H', 'l', 'L', 'u', 'U'],
+  floatTypes: ['float', 'half', 'double'],
+  intTypes: ['int', 'uint'],
+  declWords: ['const', 'static', 'uniform', 'precise', 'groupshared'],
+  ternary: 'c',
+  directiveLeads: ['#', '[']
+};
+
+const wgsl: SyntaxSpec = {
+  id: 'wgsl',
+  dotIsValue: true,
+  genericCalls: true,
+  languages: ['wgsl'],
+  ...C_COMMENTS,
+  stringDelims: ['"'],
+  docMarkers: [],
+  infix: C_INFIX,
+  prefix: { ...C_PREFIX, '&': [70, 'ref'], '*': [70, 'ref'] },
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.'],
+  // `2i` is an i32 literal, `2u` a u32, `2h` an f16: type suffixes, never
+  // the imaginary unit.
+  numSuffix: ['f', 'h', 'i', 'u'],
+  floatTypes: ['f32', 'f16'],
+  intTypes: ['i32', 'u32'],
+  declWords: ['let', 'var', 'const', 'override'],
+  directiveLeads: ['@']
+};
+
+const metal: SyntaxSpec = {
+  id: 'metal',
+  dotIsValue: true,
+  genericCalls: true,
+  languages: ['metal'],
+  ...C_COMMENTS,
+  stringDelims: ['"', "'"],
+  docMarkers: ['///'],
+  infix: C_INFIX,
+  prefix: { ...C_PREFIX, '&': [70, 'ref'], '*': [70, 'ref'] },
+  assign: ['='],
+  compound: C_COMPOUND,
+  member: ['.', '::'],
+  numSuffix: ['f', 'F', 'h', 'H', 'u', 'U', 'l', 'L'],
+  floatTypes: ['float', 'half', 'double'],
+  intTypes: ['int', 'uint', 'short', 'ushort'],
+  declWords: DECL_C,
+  ternary: 'c',
+  directiveLeads: ['#']
+};
+
+/** Every language, in registration order. */
+export const syntaxes: SyntaxSpec[] = [
+  c,
+  python,
+  rust,
+  java,
+  csharp,
+  javascript,
+  hpppl,
+  go,
+  kotlin,
+  swift,
+  scala,
+  dart,
+  zig,
+  julia,
+  matlab,
+  r,
+  fortran,
+  fortranFixed,
+  lua,
+  glsl,
+  hlsl,
+  wgsl,
+  metal
+];

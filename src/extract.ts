@@ -163,7 +163,10 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i++;
       continue;
     }
-    if (dialect.lineComment.some((m) => line.startsWith(m, i))) {
+    if (
+      !dialect.blockComment.some(([o]) => line.startsWith(o, i)) &&
+      dialect.lineComment.some((m) => line.startsWith(m, i))
+    ) {
       return { region: i >= column ? 'code' : 'comment', inBlock };
     }
     const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
@@ -260,7 +263,10 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       i++;
       continue;
     }
-    const lineMarker = dialect.lineComment.find((m) => line.startsWith(m, i));
+    // A block opener that begins with a line marker (`#=` in Julia, `--[[`
+    // in Lua) is the block comment.
+    const blockFirst = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const lineMarker = blockFirst ? undefined : dialect.lineComment.find((m) => line.startsWith(m, i));
     if (lineMarker) {
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
       commentAt = i + lineMarker.length;

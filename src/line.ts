@@ -2,28 +2,266 @@
  * One source line in, the formulas it means out.
  *
  * This is the whole per-line pipeline without VS Code: split off the comment,
- * find the statements, parse each one, ask whether it is mathematics, and
- * emit it with its label. The extension, the tests and the corpus runner all
- * go through here, so what the editor draws and what the tests check cannot
- * drift apart.
+ * read the statements through the language's syntax, parse each expression,
+ * ask whether it is mathematics, and emit it with its label. The extension,
+ * the tests and the corpus runner all go through here, so what the editor
+ * draws and what the tests check cannot drift apart.
  */
 
 import { dialectFor } from './dialects/index';
-import { isMathematical, latexIdent, toLatex, wrapDisplay } from './emit';
-import { extractLineStatements, splitLineComment, type StatementExtraction } from './extract';
+import { TRUNCDIV_OP, calleeTex, emitNode, isDrawableName, isMathematical, latexIdent, paren, wrapDisplay } from './emit';
+import { resolveName } from './names';
+import { splitLineComment } from './extract';
+import { splitPath } from './names';
 import { Parser } from './parser';
-import { DEFAULT_LIMITS, type Dialect, type Limits } from './types';
+import { lineStatements, type Statement } from './statement';
+import { DEFAULT_LIMITS, type Dialect, type Limits, type Node } from './types';
+
+/** Split `text` at commas outside brackets. */
+function splitCommas(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(text.slice(from));
+  return out.map((s) => s.trim());
+}
 
 /**
- * The display LaTeX for one extracted statement, or `undefined` when it is
- * not drawn. Never throws: a line that does not parse is simply not a formula.
+ * The label for an assignment target, or `undefined` when the target is not
+ * something a formula can be labelled with.
+ *
+ * A plain name is typeset as a name, never as a constant: `E = m * c^2`
+ * labels with `E`. An indexed target keeps its index (`w[j]` is `w_j`, and
+ * MATLAB's or Fortran's `y(k)` is `y_k`); a field keeps its object.
  */
-export function statementLatex(statement: StatementExtraction, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
+export function labelLatex(target: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): { tex: string; fn?: boolean } | undefined {
+  let node: Node;
   try {
-    const tree = Parser.parse(statement.text, dialect, limits);
-    if (!isMathematical(tree, dialect)) return undefined;
-    const body = toLatex(tree, dialect);
-    return wrapDisplay(statement.assignedTo ? `${latexIdent(statement.assignedTo)} = ${body}` : body);
+    node = Parser.parse(target, dialect, limits);
+  } catch {
+    return undefined;
+  }
+  while (node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref') node = node.arg;
+  switch (node.t) {
+    case 'name': {
+      const { path } = splitPath(node.v, dialect);
+      if (path.length === 0) return { tex: latexIdent(node.v) };
+      return { tex: emitNode(node, dialect).tex };
+    }
+    case 'index':
+    case 'method':
+      return { tex: emitNode(node, dialect).tex };
+    case 'call': {
+      if (!node.name || node.named?.length) return undefined;
+      if (dialect.indexParens) {
+        const base = labelLatex(node.name, dialect, limits);
+        if (!base) return undefined;
+        const sub = node.args.map((a) => emitNode(a, dialect).tex).join(',');
+        return { tex: `${/[_^]/.test(base.tex) ? `{${base.tex}}` : base.tex}_{${sub}}` };
+      }
+      if (dialect.juxtapose && node.args.every((a) => a.t === 'name')) {
+        const head = calleeTex(node.name);
+        if (!head) return undefined;
+        return { tex: `${head}\\left(${node.args.map((a) => emitNode(a, dialect).tex).join(',\\;')}\\right)`, fn: true };
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** True when a target is subscripted by arithmetic: `c[row * n + col]`. */
+function hasComputedIndex(target: string, dialect: Dialect, limits: Limits): boolean {
+  try {
+    const node = Parser.parse(target, dialect, limits);
+    return node.t === 'index' && node.args.some((a) => a.t === 'binary' && isMathematical(a, dialect, { kind: 'assign' }));
+  } catch {
+    return false;
+  }
+}
+
+/** Meanings whose drawn form is a relation or a logical connective: as a value they are bracketed. */
+const RELATIONS: ReadonlySet<string> = new Set(['eq', 'ne', 'lt', 'gt', 'le', 'ge', 'lor', 'land', 'lxor']);
+
+/** The value side of `label = value`, bracketed when it is itself a relation: `res = (a = b)`. */
+function valueTex(node: Node, dialect: Dialect): string {
+  const tex = emitNode(node, dialect).tex;
+  let root = node;
+  while (root.t === 'group') root = root.inner;
+  if (root.t === 'binary' && RELATIONS.has(dialect.infix[root.op]?.sem ?? '')) return paren(tex);
+  if (root.t === 'unary' && dialect.prefix[root.op]?.sem === 'not') return paren(tex);
+  return tex;
+}
+
+/** True when a subtree holds a floating-point literal (`2.0`, `1e-3`, `0.5f`). */
+function hasFloatLiteral(node: Node): boolean {
+  if (node.t === 'num') return /[.eE]|[fF]$/.test(node.v) && !/^0[xX]/.test(node.v);
+  if (node.t === 'call' || node.t === 'method' || node.t === 'cast') return true; // a value of unknown type
+  const kids: Node[] =
+    node.t === 'binary' ? [node.l, node.r] : node.t === 'unary' || node.t === 'postfix' ? [node.arg] : node.t === 'group' ? [node.inner] : [];
+  return kids.some(hasFloatLiteral);
+}
+
+/**
+ * In a statement that declares an integer (`int half = n / 2 * 2;`), a
+ * division whose operands hold no floating-point value divides integers:
+ * it truncates. Rewritten so the emitter draws it so.
+ */
+function integerDivision(node: Node, dialect: Dialect): Node {
+  switch (node.t) {
+    case 'binary': {
+      const l = integerDivision(node.l, dialect);
+      const r = integerDivision(node.r, dialect);
+      const isDiv = dialect.infix[node.op]?.sem === 'div';
+      return { t: 'binary', op: isDiv && !hasFloatLiteral(node.l) && !hasFloatLiteral(node.r) ? TRUNCDIV_OP : node.op, l, r };
+    }
+    case 'group':
+      return { t: 'group', inner: integerDivision(node.inner, dialect) };
+    case 'unary':
+      return { t: 'unary', op: node.op, arg: integerDivision(node.arg, dialect) };
+    default:
+      return node;
+  }
+}
+
+/** Parse an expression, or a comma separated list of them for a tuple. */
+function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple: boolean): Node[] | undefined {
+  try {
+    return [Parser.parse(text, dialect, limits)];
+  } catch {
+    if (!allowTuple) return undefined;
+  }
+  const parts = splitCommas(text);
+  if (parts.length < 2) return undefined;
+  try {
+    return parts.map((p) => Parser.parse(p, dialect, limits));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The display LaTeX for one statement, or `undefined` when it is not drawn. Never throws. */
+export function statementLatex(statement: Statement, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
+  try {
+    return render(statement, dialect, limits);
+  } catch {
+    return undefined;
+  }
+}
+
+function render(statement: Statement, dialect: Dialect, limits: Limits): string | undefined {
+  switch (statement.kind) {
+    case 'expr':
+    case 'cond': {
+      const tree = Parser.parse(statement.text, dialect, limits);
+      if (!isMathematical(tree, dialect, { kind: statement.kind })) return undefined;
+      return wrapDisplay(emitNode(tree, dialect).tex);
+    }
+    case 'define': {
+      const tree = Parser.parse(statement.text, dialect, limits);
+      if (!isMathematical(tree, dialect, { kind: 'assign' })) return undefined;
+      const fn = statement.fn!;
+      const head = calleeTex(fn.name);
+      if (!head) return undefined;
+      const params = fn.params.map((p) => latexIdent(p)).join(',\\;');
+      return wrapDisplay(`${head}\\left(${params}\\right) = ${valueTex(tree, dialect)}`);
+    }
+    case 'update': {
+      const target = statement.targets![0];
+      const label = labelLatex(target, dialect, limits);
+      if (!label || label.fn) return undefined;
+      const rhs = Parser.parse(statement.text, dialect, limits);
+      const op = statement.op!;
+      const spec = dialect.infix[op];
+      if (!spec || spec.sem === 'refuse') return undefined;
+      // A step by a constant (`count += 1`, `n -= 2`) is bookkeeping.
+      if ((spec.sem === 'add' || spec.sem === 'sub') && rhs.t === 'num' && /^[0-9]+$/.test(rhs.v)) return undefined;
+      if (spec.sem === 'add' || spec.sem === 'sub') {
+        const body = emitNode(rhs, dialect).tex;
+        return wrapDisplay(`${label.tex} \\mathrel{${spec.sem === 'add' ? '+' : '-'}}= ${body}`);
+      }
+      // Any other update is the operation it applies: `x **= 2` is x <- x^2.
+      const targetNode = Parser.parse(target, dialect, limits);
+      const applied: Node = { t: 'binary', op, l: targetNode, r: { t: 'group', inner: rhs } };
+      return wrapDisplay(`${label.tex} \\leftarrow ${emitNode(applied, dialect).tex}`);
+    }
+    case 'assign': {
+      const targets = statement.targets!;
+      let values = parseValues(statement.text, dialect, limits, targets.length > 1);
+      if (!values) return undefined;
+      if (values.length > 1 && values.length !== targets.length) return undefined;
+      // Several targets from one value: only a function the vocabulary does
+      // not know can be read as returning them all (`q, r = divmod(a, b)`).
+      // A notation draws one value, and `lg, sign = ln|Γ(x)|` would be false.
+      if (targets.length > 1 && values.length === 1) {
+        const v = values[0];
+        if (v.t !== 'call' || resolveName(v.name, v.args.length, 'free', dialect)) return undefined;
+      }
+      if (statement.declaredInt) values = values.map((v) => integerDivision(v, dialect));
+      // A label with a letter that has no glyph here is left off, rather
+      // than drawn cut short (`caf` for `café`): the value alone is drawn.
+      if (targets.length === 1 && !isDrawableName(targets[0])) {
+        return values.length === 1 && isMathematical(values[0], dialect, { kind: 'expr' }) ? wrapDisplay(emitNode(values[0], dialect).tex) : undefined;
+      }
+      const labels = targets.map((t) => labelLatex(t, dialect, limits));
+      if (labels.some((l) => !l)) return undefined;
+      // Storing into a computed index (`c[row * n + col] = acc`) is a
+      // formula for the index even when the value is a plain name.
+      const computedIndex = targets.length === 1 && hasComputedIndex(targets[0], dialect, limits);
+      if (!computedIndex && !values.some((v) => isMathematical(v, dialect, { kind: 'assign' }))) return undefined;
+      if (computedIndex && values.some((v) => !isMathematical(v, dialect, { kind: 'assign' }) && v.t !== 'name' && v.t !== 'num' && v.t !== 'index')) return undefined;
+      const labelTex = labels.length === 1 ? labels[0]!.tex : paren(labels.map((l) => l!.tex).join(',\\;'));
+      const body = values.length === 1 ? valueTex(values[0], dialect) : paren(values.map((v) => emitNode(v, dialect).tex).join(',\\;'));
+      return wrapDisplay(`${labelTex} = ${body}`);
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The code half of a line, or `undefined` when the line holds no code. */
+export function codeOf(line: string, dialect: Dialect): string | undefined {
+  let text = line;
+  if (dialect.fixedForm) {
+    // Fortran fixed form: a letter or `*` in column 1 is a comment, a mark in
+    // column 6 continues the previous line, columns 1-5 are a label and
+    // nothing after column 72 is read.
+    if (/^[cC*!dD]/.test(text)) return undefined;
+    if (text.length > 5 && text[5] !== ' ' && text[5] !== '0' && text[5] !== '\t') return undefined;
+    text = text.length > 6 ? ' '.repeat(6) + text.slice(6, 72) : '';
+  }
+  const code = splitLineComment(text, dialect, false).code;
+  return code.trim() ? code : undefined;
+}
+
+/** Every formula in a piece of code that holds no comment, in order. */
+export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
+  const out: string[] = [];
+  for (const statement of lineStatements(code, dialect, limits)) {
+    const latex = statementLatex(statement, dialect, limits);
+    if (latex) out.push(latex);
+  }
+  return out;
+}
+
+/**
+ * The formula for one expression on its own (the call under a cursor), or
+ * `undefined`. Never throws.
+ */
+export function expressionLatex(text: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
+  try {
+    const tree = Parser.parse(text, dialect, limits);
+    return isMathematical(tree, dialect, { kind: 'expr' }) ? wrapDisplay(emitNode(tree, dialect).tex) : undefined;
   } catch {
     return undefined;
   }
@@ -36,14 +274,9 @@ export function statementLatex(statement: StatementExtraction, dialect: Dialect,
 export function lineFormulas(languageId: string, line: string, limits: Limits = DEFAULT_LIMITS): string[] {
   const dialect = dialectFor(languageId);
   if (!dialect) return [];
-  const parts = splitLineComment(line, dialect, false);
-  if (!parts.code.trim()) return [];
-  const out: string[] = [];
-  for (const statement of extractLineStatements(parts.code, limits)) {
-    const latex = statementLatex(statement, dialect, limits);
-    if (latex) out.push(latex);
-  }
-  return out;
+  const code = codeOf(line, dialect);
+  if (!code) return [];
+  return formulasInCode(code, dialect, limits);
 }
 
 /** {@link lineFormulas} joined the way the corpus runner wants: `\quad` between, `null` for none. */

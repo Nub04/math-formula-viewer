@@ -11,9 +11,7 @@
  */
 
 import { dialectFor } from '../src/dialects/index';
-import { isMathematical, latexIdent, toLatex, wrapDisplay } from '../src/emit';
-import { extractLineStatements } from '../src/extract';
-import { Parser } from '../src/parser';
+import { lineFormulas } from '../src/line';
 import { DEFAULT_LIMITS } from '../src/types';
 
 /** `math` must render; `noise` must be refused by the mathematical-content gate. */
@@ -110,24 +108,11 @@ async function main(): Promise<void> {
       failures++;
       continue;
     }
-    // Exactly the extension's chain: extract -> parse -> gate -> emit.
-    const statements = extractLineStatements(source, DEFAULT_LIMITS);
-    let latex: string | undefined;
-    let shown = '';
-    for (const statement of statements) {
-      try {
-        const tree = Parser.parse(statement.text, dialect, DEFAULT_LIMITS);
-        if (!isMathematical(tree, dialect)) continue;
-        const body = toLatex(tree, dialect);
-        latex = wrapDisplay(
-          statement.assignedTo ? `${latexIdent(statement.assignedTo)} = ${body}` : body
-        );
-        shown = statement.text;
-        break;
-      } catch {
-        /* try the next statement on the line */
-      }
-    }
+    // Exactly the extension's chain: comment split -> statements read
+    // through the language's syntax -> parse -> gate -> emit.
+    const formulas = lineFormulas(language, source, DEFAULT_LIMITS);
+    const latex: string | undefined = formulas[0];
+    const shown = source.trim();
 
     if (!latex) {
       const ok = expect === 'noise';

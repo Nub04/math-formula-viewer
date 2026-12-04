@@ -120,6 +120,10 @@ export interface MethodNode {
   recv: Node;
   /** The explicit arguments, in source order. */
   args: Node[];
+  /** Keyword arguments. */
+  named?: NamedArg[];
+  /** False for a parenless member access (`x.abs`, `a.T`), which may still be a property. */
+  paren?: boolean;
 }
 
 /**
@@ -133,6 +137,36 @@ export interface CallNode {
   name: string;
   /** The arguments, in source order. */
   args: Node[];
+  /** Keyword arguments. */
+  named?: NamedArg[];
+}
+
+/** A postfix operator application (`A'`, `x!`). */
+export interface PostfixNode {
+  t: 'postfix';
+  op: string;
+  arg: Node;
+}
+
+/** A conditional expression, `test ? then : otherwise`. */
+export interface CondNode {
+  t: 'cond';
+  test: Node;
+  then: Node;
+  otherwise: Node;
+}
+
+/** A conversion to a built-in numeric type: transparent to a float, truncating to an integer. */
+export interface CastNode {
+  t: 'cast';
+  to: 'float' | 'int';
+  arg: Node;
+}
+
+/** A keyword argument, `name = value` or Swift's `label: value`. */
+export interface NamedArg {
+  name: string;
+  value: Node;
 }
 
 /** The expression AST. Discriminated on `t`. */
@@ -144,45 +178,36 @@ export type Node =
   | UnaryNode
   | BinaryNode
   | MethodNode
-  | CallNode;
+  | CallNode
+  | PostfixNode
+  | CondNode
+  | CastNode;
 
 /**
- * One entry in a dialect's `prefix` or `infix` operator table.
+ * One operator of a language, as the parser and emitter use it.
  *
- * Prefix entries carry only `prec` and `latex`; `assoc` is meaningful for
- * infix entries, where it selects which side gets the tighter binding power
- * both when parsing and when deciding whether an operand needs parentheses.
+ * Built at load time from the language's compact syntax entry (spelling ->
+ * source precedence and meaning) and the shared notation for that meaning
+ * in `ops.ts`. `prec`/`assoc` drive parsing only; `rprec` is how the drawn
+ * notation binds and is all the emitter groups by.
  */
 export interface OpSpec {
-  /** Binding power. Higher binds tighter. Atoms are treated as 100. */
+  /** Source binding power. Higher binds tighter. */
   prec: number;
   /** Associativity; infix entries only. */
   assoc?: 'left' | 'right';
-  /**
-   * LaTeX template. `#1`/`#2` raw, `#(n)` atomic-guarded, `#[n]`
-   * precedence-guarded, `#<n>` guarded as a term after a minus sign, `#{n}`
-   * guarded unless it reads as one unit.
-   */
+  /** The shared meaning, a key of the notation tables in `ops.ts`. */
+  sem: string;
+  /** LaTeX template of the meaning (see `ops.ts` for the placeholders). */
   latex: string;
-  /**
-   * Precedence the rendered LaTeX binds at, when that differs from `prec`.
-   * Only the emitter reads it. `\bmod` is set with wide spaces and reads
-   * looser than `+`, so `%` parses at `*`'s precedence but renders like
-   * something below `+`, and gets a group wherever it meets other arithmetic
-   * (a fraction or a power beside it already reads as one unit).
-   */
-  bindsAs?: number;
-  /**
-   * The template encloses every operand in its own shape (`\frac{#1}{#2}`,
-   * a floor), so the result reads as one unit beside a loosely set operator
-   * such as `\bmod`, whatever `prec` says.
-   */
+  /** Precedence the drawn notation binds at. */
+  rprec: number;
+  /** The template encloses every operand in its own shape. */
   delimited?: boolean;
 }
 
 /**
- * One entry in a dialect's `functions` table, keyed by `"name/arity"`
- * (for example `"hypot/3"`).
+ * One notation of the shared vocabulary at one arity.
  */
 export interface FuncSpec {
   /** LaTeX template; placeholders are numbered by argument position. */
@@ -197,58 +222,116 @@ export interface FuncSpec {
   open?: boolean;
 }
 
-/** One entry in a dialect's `constants` table, keyed by identifier. */
-export interface ConstSpec {
-  /** LaTeX for this constant. */
-  latex: string;
-}
+/** A compact operator entry: `[source precedence, meaning, 'R' when right-associative]`. */
+export type OpEntry = [number, string] | [number, string, 'R'];
 
 /**
- * Everything the parser and emitter need to know about one language family.
- * Adding a language means adding one of these and nothing else.
+ * Everything one language's SYNTAX fixes, and nothing about mathematical
+ * content: comments, strings, literal forms, operators with their
+ * precedence and meaning, how names are qualified, how a statement assigns.
+ * No function or constant names appear here; those are shared by every
+ * language (see `vocab.ts` and `names.ts`).
+ *
+ * This compact form is what `dist/dialects/<id>.json` holds.
  */
-export interface Dialect {
-  /** Stable identifier for this dialect, e.g. `"c"`, `"python"`. */
+export interface SyntaxSpec {
+  /** Stable identifier, e.g. `"c"`, `"python"`. */
   id: string;
-  /** VS Code language ids this dialect handles. */
+  /** VS Code language ids this syntax handles. */
   languages: string[];
-  /** Line comment introducers, e.g. `["//"]`. */
+  /** Line comment introducers. */
   lineComment: string[];
-  /** Block comment delimiters as `[open, close]` pairs; empty when unsupported. */
+  /** Block comment delimiters. */
   blockComment: Array<[string, string]>;
   /** Characters that open and close a string literal. */
   stringDelims: string[];
-  /** Documentation comment markers, e.g. `["///", "/**", "//!"]`. */
+  /** Documentation comment markers. */
   docMarkers: string[];
-  /** Namespace/module prefixes stripped during function resolution, e.g. `"std::"`, `"np."`. */
-  namespaces: string[];
+  /** Infix operators by spelling. Word operators (`and`, `MOD`) are spelled as words. */
+  infix: Record<string, OpEntry>;
+  /** Prefix operators by spelling. */
+  prefix: Record<string, OpEntry>;
+  /** Postfix operators by spelling. */
+  postfix?: Record<string, OpEntry>;
+  /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
+  assign: string[];
+  /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */
+  storeRight?: string[];
+  /** Compound assignment operators (`+=`, `.-=`). */
+  compound: string[];
+  /** Member and path separators (`.`, `::`, Fortran `%`, R `$`). */
+  member: string[];
+  /** Numeric suffixes that only fix a type and are dropped (`f`, `u64`, `_dp`). */
+  numSuffix: string[];
+  /** Numeric suffixes that make the literal imaginary (`j`, `im`, `i`). */
+  imagSuffix?: string[];
+  /** Exponent letters other than `e`/`E` (Fortran `d`, Julia `f`). */
+  expLetters?: string;
+  /** Hexadecimal and binary literals (`0x1F`) exist. */
+  radixLiterals?: boolean;
+  /** `name(args)` may be an array element, as in MATLAB and Fortran. */
+  indexParens?: boolean;
+  /** Extra characters allowed in identifiers, beyond ASCII letters, digits, `_` and `$`. */
+  identExtra?: string;
+  /** Characters that may start an identifier here but are not letters (`@` in Zig). */
+  identLead?: string;
+  /** `a < b < c` is a chained comparison. */
+  chainsComparisons?: boolean;
+  /** A numeric literal written against a name or `(` multiplies it (Julia `2x`). */
+  juxtapose?: boolean;
+  /** `'` straight after a value is a postfix operator, not a string (MATLAB, Julia). */
+  quotePostfix?: boolean;
+  /** Fortran `.and.`, `.gt.`: operators spelled between dots, case-insensitive. */
+  dottedOps?: boolean;
+  /** Alphanumeric method names written infix (`a max b`, Scala). */
+  infixWords?: boolean;
+  /** Conditional expression form. */
+  ternary?: 'c' | 'python';
+  /** Names that convert to a floating type and are transparent (`float64`, `Double`). */
+  floatTypes?: string[];
+  /** Names that convert a float to an integer type by truncation (`int`). */
+  intTypes?: string[];
+  /** Words that open a declaration before the name (`let`, `val`, `local`). */
+  declWords?: string[];
+  /** In a declaration the name comes first and the type after it (`var d float64 =`). */
+  typeAfterName?: boolean;
+  /** Spellings whose presence means the line is not mathematics (`..` in Lua, `<-` in Go). */
+  refuse?: string[];
+  /** Words opening a statement whose operand is a condition (`if`, `until`). */
+  conditionWords?: string[];
+  /** A line that starts with one of these is a directive, attribute or macro, never a formula. */
+  directiveLeads?: string[];
+  /** Names that are the imaginary unit itself (Julia `im`). */
+  imagNames?: string[];
+  /** `name<T>(x)` is a generic call (`static_cast<double>(x)`, `vec3<f32>(...)`). */
+  genericCalls?: boolean;
+  /** `.` always selects from a value; namespaces are written `::` (C++, Rust). */
+  dotIsValue?: boolean;
+  /** Fortran fixed form: columns 1-6 are labels, comments and continuation marks. */
+  fixedForm?: boolean;
+  /** Identifiers ignore case, so the shared vocabulary may be reached in any case. */
+  caseInsensitive?: boolean;
+  /**
+   * Library conventions this language's standard functions follow where they
+   * differ from the shared reading: `"log/2": "base-first"`, `"mod/2": "rem"`.
+   * Not syntax, so kept and counted apart from it.
+   */
+  conventions?: Record<string, string>;
+}
+
+/**
+ * A language as the parser and emitter use it: the compact syntax with its
+ * operators joined to their shared notation.
+ */
+export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'> {
   /** Prefix operator table, keyed by operator text. */
   prefix: Record<string, OpSpec>;
   /** Infix operator table, keyed by operator text. */
   infix: Record<string, OpSpec>;
-  /** Function table, keyed by `"name/arity"`. */
-  functions: Record<string, FuncSpec>;
-  /** Constant table, keyed by identifier. */
-  constants: Record<string, ConstSpec>;
-  /**
-   * Extra characters this dialect allows inside an identifier, beyond ASCII
-   * letters, digits, `_` and `$`.
-   *
-   * Scoped to the dialect on purpose. HP PPL source contains literal `π` and
-   * `√`, but widening the identifier alphabet globally would let stray
-   * non-ASCII text in a C or Python comment lex as a name and render as a
-   * formula, so each dialect opts in to exactly the characters it needs.
-   */
-  identExtra?: string;
-  /**
-   * Whether `a < b < c` means `a < b and b < c` here, as it does in Python.
-   *
-   * Where it does not, an unparenthesized chain of `<`/`>` is never
-   * mathematics: it is a generic argument list (`std::vector<int> v`,
-   * `List<Double> xs`) that happens to parse as two comparisons, and it is
-   * not drawn.
-   */
-  chainsComparisons?: boolean;
+  /** Postfix operator table, keyed by operator text. */
+  postfix: Record<string, OpSpec>;
+  /** Every operator spelling the lexer must recognise, longest first. */
+  operators: string[];
 }
 
 /** What kind of text a source offset falls in. */

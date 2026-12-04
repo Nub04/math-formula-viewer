@@ -1,5 +1,7 @@
 /**
  * The dialect registry: VS Code language id -> dialect, loaded on first use.
+ * This module is part of the lazily loaded engine; the activation bundle
+ * holds only `./manifest`.
  *
  * Production build (`node esbuild.js --production`): esbuild defines
  * `process.env.MFV_DIALECTS` as "json" and `DIALECT_MANIFEST` as the
@@ -17,48 +19,33 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import type { Dialect } from '../types';
+import type { Dialect, SyntaxSpec } from '../types';
+import { hydrate } from './hydrate';
+import { dialectIdFor, hasDialect, languageIds } from './manifest';
 
-declare const DIALECT_MANIFEST: Record<string, string>;
+export { hasDialect, languageIds };
 
-/** Language id -> dialect id. */
-let manifest: Record<string, string>;
 /** Reads one dialect by id. May throw; `dialectFor` catches. */
 let load: (dialectId: string) => Dialect;
 
 if (process.env.MFV_DIALECTS === 'json') {
-  manifest = DIALECT_MANIFEST;
   load = (id) => {
-    const dialect = JSON.parse(readFileSync(join(__dirname, 'dialects', `${id}.json`), 'utf8')) as Dialect;
+    const spec = JSON.parse(readFileSync(join(__dirname, 'dialects', `${id}.json`), 'utf8')) as SyntaxSpec;
     // A file that is not the table it is named for is treated as unreadable.
-    if (typeof dialect !== 'object' || dialect === null || dialect.id !== id) {
+    if (typeof spec !== 'object' || spec === null || spec.id !== id) {
       throw new Error(`dialects/${id}.json does not hold dialect ${id}`);
     }
-    return dialect;
+    return hydrate(spec);
   };
 } else {
   const { dialects } = require('./all') as typeof import('./all');
-  manifest = {};
   const byId = new Map<string, Dialect>();
-  for (const dialect of dialects) {
-    byId.set(dialect.id, dialect);
-    for (const language of dialect.languages) manifest[language] = dialect.id;
-  }
+  for (const dialect of dialects) byId.set(dialect.id, dialect);
   load = (id) => byId.get(id)!;
 }
 
 /** Dialect id -> dialect, or null when it could not be loaded. */
 const loaded = new Map<string, Dialect | null>();
-
-/** True when some dialect claims `languageId`. Never loads a dialect. */
-export function hasDialect(languageId: string): boolean {
-  return Object.prototype.hasOwnProperty.call(manifest, languageId);
-}
-
-/** Every language id some dialect claims. Never loads a dialect. */
-export function languageIds(): string[] {
-  return Object.keys(manifest);
-}
 
 /**
  * Look up the dialect that handles a VS Code language id, loading it on
@@ -70,8 +57,8 @@ export function languageIds(): string[] {
  *          language then renders nothing rather than anything partial.
  */
 export function dialectFor(languageId: string): Dialect | undefined {
-  if (!hasDialect(languageId)) return undefined;
-  const id = manifest[languageId];
+  const id = dialectIdFor(languageId);
+  if (id === undefined) return undefined;
   let dialect = loaded.get(id);
   if (dialect === undefined) {
     try {

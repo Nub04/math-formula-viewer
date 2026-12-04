@@ -30,7 +30,7 @@ test('dialectFor resolves each language to the dialect that claims it', () => {
 });
 
 test('a language no dialect claims has no dialect', () => {
-  for (const language of ['plaintext', 'markdown', '', 'CPP', 'go']) {
+  for (const language of ['plaintext', 'markdown', '', 'CPP', 'cobol']) {
     assert.equal(hasDialect(language), false, language);
     assert.equal(dialectFor(language), undefined, language);
   }

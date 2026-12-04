@@ -1,24 +1,42 @@
 /**
  * Pratt parser.
  *
- * The grammar lives entirely in the dialect's `prefix` and `infix` tables:
- * this file only knows how to drive them. Nothing here is language specific,
- * so adding a language never means touching the parser.
+ * The grammar lives entirely in the language's syntax table: this file only
+ * knows how to drive it. Nothing here is language specific, so adding a
+ * language never means touching the parser.
  *
  * Every construction point is guarded by a budget so that a hostile line can
  * only ever cost a bounded amount of work: `budget()` caps the number of AST
  * nodes and `expr()` caps recursion depth.
+ *
+ * Anything the parser does not understand throws, and a line that throws is
+ * not drawn. That is the cardinal rule at this level: never guess at syntax.
  */
 
 import { syntaxError, tokenize } from './lexer';
+import { REFUSE } from './ops';
 import {
   DEFAULT_LIMITS,
   Dialect,
   Limits,
+  NamedArg,
   Node,
   OpSpec,
   Token
 } from './types';
+
+/** Precedence of a conditional expression: below every binary operator. */
+const COND_PREC = 4;
+/** Precedence of an alphanumeric method written infix (Scala `a max b`). */
+const WORD_PREC = 5;
+/** Precedence of a numeric coefficient written against a name (Julia `2x`). */
+const COEF_PREC = 59;
+
+/** Postfix operators at or below this precedence bind like a binary operator, not like a call. */
+const LATE_POSTFIX = 60;
+
+/** Words that start a lambda or a block: never part of an expression here. */
+const LAMBDA_TOKENS: ReadonlySet<string> = new Set(['=>', '->']);
 
 /**
  * A single-use parser over one expression string.
@@ -37,7 +55,7 @@ export class Parser {
     private d: Dialect,
     private limits: Limits = DEFAULT_LIMITS
   ) {
-    this.toks = tokenize(input, limits, d.identExtra);
+    this.toks = tokenize(input, limits, d.identExtra, d);
   }
 
   /** The full token array, always terminated by an `eof` token. */
@@ -65,8 +83,8 @@ export class Parser {
   }
 
   /** The token under the cursor. Never undefined: `eof` is always present. */
-  private peek(): Token {
-    return this.toks[this.i];
+  private peek(offset = 0): Token {
+    return this.toks[Math.min(this.i + offset, this.toks.length - 1)];
   }
 
   /** Consume and return the token under the cursor. */
@@ -75,8 +93,8 @@ export class Parser {
   }
 
   /** True when the cursor is on a non-`eof` token whose text is exactly `text`. */
-  private at(text: string): boolean {
-    const tok = this.peek();
+  private at(text: string, offset = 0): boolean {
+    const tok = this.peek(offset);
     return tok.kind !== 'eof' && tok.text === text;
   }
 
@@ -92,13 +110,13 @@ export class Parser {
   /**
    * Look `text` up in one of the dialect's operator tables.
    *
-   * The own-property check is load bearing. Word operators mean identifiers
-   * now reach this lookup, and a plain `table[text]` walks the prototype
-   * chain: a variable called `constructor`, `toString` or `valueOf` would
-   * find a truthy `Object.prototype` member, be mistaken for an operator, and
-   * be spliced into the AST with an `undefined` precedence and template.
+   * The own-property check is load bearing: word operators mean identifiers
+   * reach this lookup, and a plain `table[text]` would find
+   * `Object.prototype` members for a variable called `constructor`.
    */
-  private op(table: Record<string, OpSpec>, text: string): OpSpec | undefined {
+  private op(table: Record<string, OpSpec>, tok: Token): OpSpec | undefined {
+    if (tok.kind !== 'op' && tok.kind !== 'ident') return undefined;
+    const text = tok.text;
     return Object.prototype.hasOwnProperty.call(table, text) ? table[text] : undefined;
   }
 
@@ -109,36 +127,30 @@ export class Parser {
     }
   }
 
-  /**
-   * Parse an expression whose operators bind at least as tightly as `minPrec`.
-   *
-   * This is the depth-guarded wrapper: the counter is decremented in a
-   * `finally` so an exception thrown from deep inside still unwinds it, and
-   * decremented explicitly before the depth error itself is thrown, since in
-   * that case the `try` was never entered.
-   */
+  /** A spelling that marks the line as not mathematics. */
+  private refuse(spec: OpSpec | undefined, tok: Token): void {
+    if (spec?.sem === REFUSE) throw syntaxError(`not mathematics: ${tok.text}`);
+  }
+
+  /** Parse an expression whose operators bind at least as tightly as `minPrec`. */
   private expr(minPrec: number): Node {
     if (++this.depth > this.limits.maxDepth) {
       this.depth--;
       throw syntaxError('nesting too deep');
     }
     try {
-      return this.exprInner(minPrec);
+      return this.climb(this.unary(), minPrec);
     } finally {
       this.depth--;
     }
   }
 
-  /**
-   * The actual precedence climbing loop: a unary/atom on the left, then as
-   * many infix operators as bind tightly enough.
-   *
-   * A left-associative operator recurses at `prec + 1` so an operator of equal
-   * precedence stops the inner loop and folds into the left spine; a
-   * right-associative one recurses at `prec` so it keeps folding rightwards.
-   */
-  private exprInner(minPrec: number): Node {
-    return this.climb(this.unary(), minPrec);
+  /** True when the token under the cursor can start an operand. */
+  private startsOperand(offset = 0): boolean {
+    const tok = this.peek(offset);
+    if (tok.kind === 'num' || tok.kind === 'ident') return true;
+    if (tok.kind === 'punct') return tok.text === '(';
+    return tok.kind === 'op' && this.op(this.d.prefix, tok) !== undefined;
   }
 
   /**
@@ -148,19 +160,64 @@ export class Parser {
   private climb(left: Node, minPrec: number): Node {
     for (;;) {
       const tok = this.peek();
-      // `ident` is admitted so a dialect can spell an operator as a word:
-      // Rust's `as`, HP PPL's `AND`/`MOD`. An identifier that is not in the
-      // table falls straight through to the same `break` as before, so this
-      // is inert for dialects with no word operators.
-      if (tok.kind !== 'op' && tok.kind !== 'ident') {
+      if (tok.kind === 'eof' || tok.kind === 'punct' || tok.kind === 'num') break;
+      if (LAMBDA_TOKENS.has(tok.text)) throw syntaxError('lambda');
+
+      // Conditional expressions.
+      if (tok.text === '?' && this.d.ternary === 'c' && minPrec <= COND_PREC) {
+        this.next();
+        const then = this.expr(COND_PREC + 1);
+        if (!this.eat(':')) throw syntaxError('malformed conditional');
+        const otherwise = this.expr(COND_PREC);
+        this.budget();
+        left = { t: 'cond', test: left, then, otherwise };
+        continue;
+      }
+      if (tok.kind === 'ident' && tok.text === 'if' && this.d.ternary === 'python' && minPrec <= COND_PREC) {
+        this.next();
+        const test = this.expr(COND_PREC + 1);
+        if (!this.at('else')) throw syntaxError('malformed conditional');
+        this.next();
+        const otherwise = this.expr(COND_PREC);
+        this.budget();
+        left = { t: 'cond', test, then: left, otherwise };
+        continue;
+      }
+
+      // A postfix operator that binds no tighter than a binary one is
+      // applied here, at its level: MATLAB's `x.^2'` is `(x.^2)'`.
+      const late = this.op(this.d.postfix, tok);
+      if (late && late.prec <= LATE_POSTFIX && !this.op(this.d.infix, tok)) {
+        if (late.prec < minPrec) break;
+        this.refuse(late, tok);
+        this.next();
+        this.budget();
+        left = { t: 'postfix', op: tok.text, arg: left };
+        continue;
+      }
+
+      const spec = this.op(this.d.infix, tok);
+      if (!spec) {
+        // An alphanumeric method written infix: Scala's `a max b`.
+        if (
+          this.d.infixWords &&
+          tok.kind === 'ident' &&
+          minPrec <= WORD_PREC &&
+          this.startsOperand(1) &&
+          !Object.prototype.hasOwnProperty.call(this.d.prefix, tok.text)
+        ) {
+          this.next();
+          const right = this.expr(WORD_PREC + 1);
+          this.budget();
+          left = { t: 'method', name: tok.text, recv: left, args: [right], paren: true };
+          continue;
+        }
         break;
       }
-      const op = this.op(this.d.infix, tok.text);
-      if (!op || op.prec < minPrec) {
-        break;
-      }
+      if (spec.prec < minPrec) break;
+      this.refuse(spec, tok);
       this.next();
-      const right = this.expr(op.assoc === 'left' ? op.prec + 1 : op.prec);
+      const right = this.expr(spec.assoc === 'left' ? spec.prec + 1 : spec.prec);
       this.budget();
       left = { t: 'binary', op: tok.text, l: left, r: right };
     }
@@ -169,17 +226,16 @@ export class Parser {
 
   /**
    * A prefix operator applied to another unary, or a postfix-extended atom.
-   * Prefix operators are right-nested by recursion.
    *
    * The operand also takes any infix operator that binds tighter than the
-   * prefix itself. In the C family no infix operator does, so this changes
-   * nothing there; in Python `**` does, which is what makes `-x**2` mean
-   * `-(x**2)` rather than `(-x)**2`.
+   * prefix itself, which is what makes Python's `-x**2` mean `-(x**2)`.
    */
   private unary(): Node {
     const tok = this.peek();
-    const spec = tok.kind === 'op' || tok.kind === 'ident' ? this.op(this.d.prefix, tok.text) : undefined;
-    if (spec) {
+    const spec = tok.kind === 'op' || tok.kind === 'ident' ? this.op(this.d.prefix, tok) : undefined;
+    // A word prefix (`not`, `new`) followed by an infix operator is a name.
+    if (spec && !(tok.kind === 'ident' && !this.startsOperand(1))) {
+      this.refuse(spec, tok);
       this.next();
       const arg = this.climb(this.unary(), spec.prec + 1);
       this.budget();
@@ -188,43 +244,98 @@ export class Parser {
     return this.postfix(this.atom());
   }
 
+  /** The set of names that convert to a float, and to an integer. */
+  private castKind(name: string): 'float' | 'int' | undefined {
+    if (this.d.floatTypes?.includes(name)) return 'float';
+    if (this.d.intTypes?.includes(name)) return 'int';
+    return undefined;
+  }
+
   /** A number, an identifier, or a parenthesized sub-expression. */
   private atom(): Node {
-    {
-      const tok = this.next();
-      if (tok.kind === 'num') {
+    const tok = this.next();
+    if (tok.kind === 'num') {
+      this.budget();
+      const num: Node = { t: 'num', v: tok.text };
+      // Julia: a numeric literal written against a name or a `(` is a
+      // coefficient, `2x` and `2(x + 1)`, binding tighter than `*` and `/`.
+      const after = this.peek();
+      if (
+        this.d.juxtapose &&
+        after.pos === tok.pos + tok.text.length &&
+        (after.kind === 'ident' || after.text === '(')
+      ) {
+        const factor = this.climb(this.postfix(this.atom()), COEF_PREC + 1);
         this.budget();
-        return { t: 'num', v: tok.text };
+        return { t: 'binary', op: '\u2062', l: num, r: factor };
       }
-      if (tok.kind === 'ident') {
-        this.budget();
-        return { t: 'name', v: tok.text };
-      }
-      if (tok.kind === 'punct' && tok.text === '(') {
-        const inner = this.expr(0);
-        if (!this.eat(')')) {
-          throw syntaxError('unbalanced parenthesis');
-        }
-        this.budget();
-        return { t: 'group', inner };
-      }
-      throw syntaxError(`unexpected token '${tok.text}'`);
+      return num;
     }
+    if (tok.kind === 'ident') {
+      this.budget();
+      return { t: 'name', v: tok.text };
+    }
+    if (tok.kind === 'punct' && tok.text === '(') {
+      // A C cast: `(double)sum`, `(float) Math.sqrt(x)`.
+      const typeTok = this.peek();
+      if (typeTok.kind === 'ident' && this.at(')', 1) && this.castKind(typeTok.text) && this.startsOperand(2)) {
+        this.next();
+        this.next();
+        const arg = this.unary();
+        this.budget();
+        return { t: 'cast', to: this.castKind(typeTok.text)!, arg };
+      }
+      const inner = this.expr(0);
+      if (!this.eat(')')) {
+        throw syntaxError('unbalanced parenthesis');
+      }
+      this.budget();
+      return { t: 'group', inner };
+    }
+    throw syntaxError(`unexpected token '${tok.text}'`);
+  }
+
+  /** Skip a generic argument list `<...>` at the cursor; true when one was skipped. */
+  private skipGenerics(): boolean {
+    if (!this.at('<')) return false;
+    let depth = 0;
+    let j = 0;
+    for (;; j++) {
+      const t = this.peek(j);
+      if (t.kind === 'eof') return false;
+      if (t.text === '<') depth++;
+      else if (t.text === '>') depth--;
+      else if (t.text === '>>') depth -= 2;
+      else if (!(t.kind === 'ident' || t.kind === 'num' || t.text === ',' || t.text === '::' || t.text === '*' || t.text === '&')) return false;
+      if (depth <= 0) break;
+    }
+    if (depth !== 0) return false;
+    // Only a generic call: `static_cast<double>(x)`, `vec3<f32>(...)`.
+    if (!this.at('(', j + 1)) return false;
+    this.i += j + 1;
+    return true;
   }
 
   /**
-   * Everything that can trail an atom: member access, call application and
-   * subscripting, applied left to right until none of them matches.
+   * Everything that can trail an atom: member access, call application,
+   * subscripting and postfix operators, applied left to right.
    *
-   * Member access on a plain `name` is folded straight back into a longer
-   * `name` (`std` `::` `sqrt` becomes the single name `std::sqrt`), so a
-   * qualified callee reaches the call branch below as one identifier. Member
-   * access on anything else becomes a `method`, with an empty argument list
-   * when no `(` follows.
+   * Member access on a plain `name` is folded into a longer `name`
+   * (`std::sqrt`), so a qualified callee reaches the call branch as one
+   * identifier. Member access on anything else becomes a `method`.
    */
   private postfix(node: Node): Node {
+    /** The single type argument of a generic call just skipped. */
+    let typeArg: string | undefined;
     for (;;) {
-      if ((this.at('.') || this.at('::')) && this.toks[this.i + 1]?.kind === 'ident') {
+      const tok = this.peek();
+      // Rust's turbofish, `sum::<f64>()`: type arguments, no mathematics.
+      if (tok.text === '::' && this.at('<', 1)) {
+        this.next();
+        if (!this.skipGenerics()) throw syntaxError('malformed generic arguments');
+        continue;
+      }
+      if (tok.kind === 'op' && this.d.member.includes(tok.text) && this.peek(1).kind === 'ident') {
         const sep = this.next().text;
         const member = this.next().text;
         this.budget();
@@ -232,26 +343,64 @@ export class Parser {
           node = { t: 'name', v: node.v + sep + member };
         } else if (this.at('(')) {
           this.next();
-          node = { t: 'method', name: member, recv: node, args: this.argList(')') };
+          const { args, named } = this.argList(')');
+          node = { t: 'method', name: member, recv: node, args, named, paren: true };
         } else {
-          node = { t: 'method', name: member, recv: node, args: [] };
+          node = { t: 'method', name: member, recv: node, args: [], paren: false };
         }
+        continue;
+      }
+      // Julia broadcasting, `sin.(x)`: the same function, element-wise.
+      if (tok.text === '.' && this.at('(', 1) && this.d.juxtapose) {
+        this.next();
+        continue;
+      }
+      if (node.t === 'name' && this.d.genericCalls && this.at('<')) {
+        const single = this.at('>', 2) && this.peek(1).kind === 'ident' ? this.peek(1).text : undefined;
+        if (this.skipGenerics()) {
+          typeArg = single;
+          continue;
+        }
+      }
+      // A variable template over a numeric type: `std::numbers::pi_v<float>`.
+      if (node.t === 'name' && this.d.genericCalls && this.at('<') && this.at('>', 2) && this.castKind(this.peek(1).text)) {
+        this.i += 3;
         continue;
       }
       if (this.at('(')) {
         this.next();
-        const args = this.argList(')');
+        const { args, named } = this.argList(')');
         this.budget();
-        node = node.t === 'name'
-          ? { t: 'call', name: node.v, args }
-          : { t: 'call', name: '', args };
+        if (node.t === 'name') {
+          let kind = named.length === 0 && args.length === 1 ? this.castKind(node.v) : undefined;
+          let arg = args[0];
+          // `static_cast<double>(x)`: a cast to the type in the brackets.
+          if (!kind && typeArg && /cast$/i.test(node.v) && args.length === 1 && named.length === 0) kind = this.castKind(typeArg);
+          // Zig's `@as(f64, x)`: a coercion to the type given first.
+          if (!kind && args.length === 2 && named.length === 0 && args[0].t === 'name' && this.castKind(args[0].v) && this.castKind(node.v)) {
+            kind = this.castKind(args[0].v);
+            arg = args[1];
+          }
+          node = kind ? { t: 'cast', to: kind, arg } : { t: 'call', name: node.v, args, named };
+        } else {
+          node = { t: 'call', name: '', args, named };
+        }
         continue;
       }
       if (this.at('[')) {
         this.next();
-        const args = this.argList(']');
+        const { args, named } = this.argList(']');
+        if (named.length) throw syntaxError('named subscript');
         this.budget();
         node = { t: 'index', target: node, args };
+        continue;
+      }
+      const post = this.op(this.d.postfix, tok);
+      if (post && post.prec > LATE_POSTFIX && !(tok.text === '!' && this.startsOperand(1))) {
+        this.refuse(post, tok);
+        this.next();
+        this.budget();
+        node = { t: 'postfix', op: tok.text, arg: node };
         continue;
       }
       break;
@@ -261,15 +410,24 @@ export class Parser {
 
   /**
    * A comma separated argument list, the opening bracket already consumed.
-   * `close` is the expected closing bracket, `)` or `]`.
+   * `name = value` and Swift's `label: value` are keyword arguments.
    */
-  private argList(close: string): Node[] {
+  private argList(close: string): { args: Node[]; named: NamedArg[] } {
     const args: Node[] = [];
+    const named: NamedArg[] = [];
     if (this.eat(close)) {
-      return args;
+      return { args, named };
     }
     for (;;) {
-      args.push(this.expr(0));
+      const tok = this.peek();
+      if (tok.kind === 'ident' && (this.at('=', 1) || (this.at(':', 1) && close === ')'))) {
+        this.next();
+        this.next();
+        named.push({ name: tok.text, value: this.expr(0) });
+      } else {
+        if (named.length > 0) throw syntaxError('positional argument after a keyword argument');
+        args.push(this.expr(0));
+      }
       if (!this.eat(',')) {
         if (this.eat(close)) {
           break;
@@ -277,6 +435,6 @@ export class Parser {
         throw syntaxError('malformed argument list');
       }
     }
-    return args;
+    return { args, named };
   }
 }

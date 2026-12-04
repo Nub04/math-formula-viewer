@@ -13,18 +13,9 @@
 import * as vscode from 'vscode';
 
 import { LruCache } from './cache';
-import { dialectFor, hasDialect, languageIds } from './dialects/index';
-import { isMathematical, latexIdent, toLatex, wrapDisplay } from './emit';
-import {
-  classifyRegion,
-  extractAtCursor,
-  extractLineStatements,
-  extractStatement,
-  scanLine,
-  splitLineComment,
-  type LineParts
-} from './extract';
-import { Parser } from './parser';
+import { hasDialect, languageIds } from './dialects/manifest';
+import type * as EngineModule from './engine';
+import type { LineParts } from './extract';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
 
 /**
@@ -260,6 +251,19 @@ function logFailure(stage: string, context: string, err: unknown): void {
   channel.appendLine(`  ${context}`);
 }
 
+/** The engine, loaded the first time it is needed. */
+let engineModule: typeof EngineModule | undefined;
+
+/**
+ * The parser, emitter and vocabulary. A plain runtime `require` in the
+ * production build (`./engine` is external there and ships as
+ * `dist/engine.js`), so activation never loads them.
+ */
+function engine(): typeof EngineModule {
+  engineModule = engineModule ?? (require('./engine') as typeof EngineModule);
+  return engineModule;
+}
+
 /**
  * Turn a cursor position into a display-math LaTeX string.
  *
@@ -273,8 +277,9 @@ function computeLatex(
   position: vscode.Position
 ): string | undefined {
   const config = currentConfig();
-  const dialect = dialectFor(document.languageId);
-  if (!config.enable || !dialect) return undefined;
+  if (!config.enable || !hasDialect(document.languageId)) return undefined;
+  const dialect = engine().dialectFor(document.languageId);
+  if (!dialect) return undefined;
 
   const limits = limitsFor(config.maxLength);
   const lineText = document.lineAt(position.line).text;
@@ -287,15 +292,7 @@ function computeLatex(
   // that is exactly what the extension is for. `extractStatement` recovers the
   // whole assignment; the call under the cursor stays as the fallback for lines
   // that are not assignments.
-  const statement = extractStatement(lineText, position.character, limits);
-  const call = extractAtCursor(lineText, position.character, limits);
-
-  const candidates: Array<{ text: string; assignedTo?: string }> = [];
-  if (statement) candidates.push(statement);
-  // A zero-argument call is never a formula: `main()` would render as
-  // \operatorname{main}(). It does not earn a fallback.
-  if (call?.isCall && !hasEmptyArgs(call.text)) candidates.push({ text: call.text });
-  if (candidates.length === 0) return undefined;
+  const call = engine().extractAtCursor(lineText, position.character, limits);
 
   if (!config.inComments) {
     // Block comments can be opened far above the cursor, so a bounded window of
@@ -308,15 +305,18 @@ function computeLatex(
     // Classify where the cursor actually is. Classifying the start of the
     // candidate instead would call a fully commented-out line "code", because
     // its first character is the comment marker itself.
-    if (classifyRegion(windowLines, position.line - from, position.character, dialect) !== 'code') {
+    if (engine().classifyRegion(windowLines, position.line - from, position.character, dialect) !== 'code') {
       return undefined;
     }
   }
 
-  for (const candidate of candidates) {
-    const latex = latexFor(candidate.text, candidate.assignedTo, dialect, limits);
-    if (latex) return latex;
-  }
+  // The statement under the cursor, read through the language's syntax:
+  // the line's own formulas. The call under the cursor is the fallback for
+  // a line that holds none. A zero-argument call is never a formula.
+  const code = engine().codeOf(lineText, dialect);
+  const line = code ? latexFor(code, dialect, limits) : undefined;
+  if (line) return line;
+  if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits);
   return undefined;
 }
 
@@ -329,29 +329,16 @@ function computeLatex(
  * remembering, because the viewport scanner asks about the same unchanged
  * lines on every scroll tick.
  */
-function latexFor(
-  text: string,
-  assignedTo: string | undefined,
-  dialect: Dialect,
-  limits: Limits
-): string | undefined {
-  const key = `${dialect.id}\0${limits.maxChars}\0${assignedTo ?? ''}\0${text}`;
+function latexFor(code: string, dialect: Dialect, limits: Limits): string | undefined {
+  const key = `${dialect.id}\0${limits.maxChars}\0${code}`;
   const hit = latexCache.get(key);
   if (hit !== undefined) return hit || undefined;
 
-  let latex = '';
-  try {
-    const tree = Parser.parse(text, dialect, limits);
-    // Parsing succeeding is not the same as the statement being mathematics.
-    // `HashSet::new()` and `theirs.insert(c)` parse perfectly well; drawing
-    // them buries the one line on screen that is actually a formula.
-    if (isMathematical(tree, dialect)) {
-      const body = toLatex(tree, dialect);
-      latex = wrapDisplay(assignedTo ? `${latexIdent(assignedTo)} = ${body}` : body);
-    }
-  } catch {
-    latex = '';
-  }
+  // Parsing succeeding is not the same as the statement being mathematics.
+  // `HashSet::new()` and `theirs.insert(c)` parse perfectly well; drawing
+  // them buries the one line on screen that is actually a formula. The
+  // gate in `line.ts` decides.
+  const latex = engine().formulasInCode(code, dialect, limits).join(' \\quad ');
   latexCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
 }
@@ -376,20 +363,21 @@ function stripCommentDecor(text: string): string {
  * comment half.
  */
 function formulaOnLine(
+  text: string,
   parts: LineParts,
   dialect: Dialect,
   config: ViewerConfig,
   limits: Limits
 ): string | undefined {
   const halves: string[] = [];
-  if (parts.code.length > 0) halves.push(parts.code);
+  // Fortran fixed form reads columns, which the plain split does not know.
+  const code = dialect.fixedForm ? (parts.endsInBlock ? undefined : engine().codeOf(text, dialect)) : parts.code;
+  if (code && code.trim().length > 0) halves.push(code);
   if (config.inComments && parts.comment) halves.push(stripCommentDecor(parts.comment));
 
   for (const half of halves) {
-    for (const statement of extractLineStatements(half, limits)) {
-      const latex = latexFor(statement.text, statement.assignedTo, dialect, limits);
-      if (latex) return latex;
-    }
+    const latex = latexFor(half, dialect, limits);
+    if (latex) return latex;
   }
   return undefined;
 }
@@ -420,7 +408,7 @@ function scanVisibleFormulas(
     const replayFrom = Math.max(0, range.start.line - COMMENT_LOOKBACK);
     for (let line = replayFrom; line < range.start.line; line++) {
       const text = document.lineAt(line).text;
-      inBlock = scanLine(text, text.length, dialect, inBlock).inBlock;
+      inBlock = engine().scanLine(text, text.length, dialect, inBlock).inBlock;
     }
 
     const last = Math.min(range.end.line, document.lineCount - 1);
@@ -431,10 +419,10 @@ function scanVisibleFormulas(
       // end of the line as well, which is all a separate `scanLine` pass
       // here used to compute. On a 5 MB minified line that pass alone cost
       // about 50 ms per redraw.
-      const parts = splitLineComment(text, dialect, inBlock);
+      const parts = engine().splitLineComment(text, dialect, inBlock);
       inBlock = parts.endsInBlock;
       if (seen.has(line)) continue;
-      const latex = formulaOnLine(parts, dialect, config, limits);
+      const latex = formulaOnLine(text, parts, dialect, config, limits);
       if (latex) {
         seen.add(line);
         found.push({ line, latex });
@@ -550,8 +538,9 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   const transientBefore = transientRenderFailures;
 
   const config = currentConfig();
-  const dialect = dialectFor(editor.document.languageId);
-  if (!config.enable || !config.inline || !dialect) {
+  const wanted = config.enable && config.inline && hasDialect(editor.document.languageId);
+  const dialect = wanted ? engine().dialectFor(editor.document.languageId) : undefined;
+  if (!dialect) {
     clearDecorations(editor);
     settled.set(editor, pass);
     return;
