@@ -472,5 +472,8 @@ export const FLOAT_FORMATS: Readonly<Record<string, FloatFormat>> = {
   Single: BINARY32
 };
 
-/** Squashed member spellings of a format's largest finite value. */
-export const FORMAT_MAX: ReadonlySet<string> = new Set(['max', 'maxvalue', 'greatestfinitemagnitude']);
+/**
+ * The member spellings of a format's largest finite value, exactly as
+ * written: Rust's function `f64::max` is not the constant `f64::MAX`.
+ */
+export const FORMAT_MAX: ReadonlySet<string> = new Set(['MAX', 'MAX_VALUE', 'MaxValue', 'greatestFiniteMagnitude']);

@@ -411,7 +411,7 @@ function constantGrammar(body: string, bare: boolean): string | undefined {
 function formatLimit(path: string[], last: string, dialect: Dialect | undefined): string | undefined {
   if (path.length !== 1 || !Object.prototype.hasOwnProperty.call(FLOAT_FORMATS, path[0])) return undefined;
   const format = FLOAT_FORMATS[path[0]];
-  if (FORMAT_MAX.has(squash(last))) return format.max;
+  if (FORMAT_MAX.has(last)) return format.max;
   if (dialect?.conventions && Object.prototype.hasOwnProperty.call(dialect.conventions, last) && dialect.conventions[last] === 'subnormal') return format.subnormal;
   return undefined;
 }

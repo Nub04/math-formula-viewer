@@ -584,6 +584,9 @@ line('rust f32::MAX squared is grouped', 'rust', 'let m = f32::MAX.powi(2);', 'm
 // smallest subnormal in Java), are not this.
 silent('rust i32::MAX stays undrawn', 'rust', 'let m = i32::MAX;');
 silent('rust f64::MIN stays undrawn', 'rust', 'let m = f64::MIN;');
+// The function `f64::max` is not the constant `f64::MAX`.
+silent('rust the function f64::max', 'rust', 'let f = f64::max;');
+eq('rust f64::max folded over is not the largest double', lineFormulas('rust', 'let m = xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max);', DEFAULT_LIMITS).join('').includes('2^{1023}'), false);
 // .NET's Epsilon is the smallest subnormal, not the machine epsilon.
 line('csharp float.Epsilon', 'csharp', 'float fe = float.Epsilon;', '\\mathit{fe} = 2^{-149}');
 line('csharp double.Epsilon times x', 'csharp', 'double eps = double.Epsilon * x;', '\\mathit{eps} = 2^{-1074} \\cdot x');
