@@ -55,7 +55,10 @@
     "onLanguage:tese",
     "onLanguage:hlsl",
     "onLanguage:wgsl",
-    "onLanguage:metal"
+    "onLanguage:metal",
+    "onLanguage:latex",
+    "onLanguage:markdown",
+    "onNotebook:jupyter-notebook"
   ],
   "capabilities": {
     "untrustedWorkspaces": {

@@ -33,11 +33,15 @@ export function fire(name: string, event: unknown): void {
 
 const configListeners: Array<(e: unknown) => void> = [];
 
-/** Replace the settings and raise the change event VS Code would raise. */
-export function changeSettings(next: Record<string, unknown>): void {
+/**
+ * Replace the settings and raise the change event VS Code would raise.
+ * Every section reads the same settings here; `section` names the one the
+ * event reports as changed.
+ */
+export function changeSettings(next: Record<string, unknown>, section = 'mathViewer'): void {
   for (const key of Object.keys(settings)) delete settings[key];
   Object.assign(settings, next);
-  const event = { affectsConfiguration: (s: string) => s === 'mathViewer' || s.startsWith('mathViewer.') };
+  const event = { affectsConfiguration: (s: string) => s === section || s.startsWith(`${section}.`) || section.startsWith(`${s}.`) };
   for (const listener of configListeners) listener(event);
 }
 
@@ -107,11 +111,12 @@ export function writeStub(file: string): void {
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== stub) fs.writeFileSync(file, stub);
 }
 
-export function makeEditor(lines: string[], languageId = 'cpp') {
+export function makeEditor(lines: string[], languageId = 'cpp', scheme = 'file') {
   const editor = {
     decorations: [] as unknown[][],
     document: {
       languageId,
+      uri: { scheme },
       version: 1,
       get lineCount() {
         return lines.length;

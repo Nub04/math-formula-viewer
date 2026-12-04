@@ -16,6 +16,8 @@ import { LruCache } from './cache';
 import { hasDialect, languageIds } from './dialects/manifest';
 import type * as EngineModule from './engine';
 import type { BlockState, LineParts } from './extract';
+import type * as TexMathModule from './texmath';
+import type { DocKind } from './texmath';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
 
 /**
@@ -95,6 +97,59 @@ function documentKey(document: vscode.TextDocument): string {
 
 /** The renderer chunk. Loaded on first render, released when idle (see {@link releaseWhenIdle}). */
 let renderModule: RenderModule | undefined;
+
+/**
+ * Documents whose math is already TeX: `latex` (VS Code's built-in latex
+ * extension and LaTeX Workshop, `.tex`) and `markdown` (`.md`, and the
+ * Markdown cells of a notebook). They have no dialect; their math is found
+ * by the document scanner, `dist/texmath.js`.
+ */
+const DOC_LANGUAGES = ['latex', 'markdown'];
+
+function isDocLanguage(languageId: string): boolean {
+  return languageId === 'latex' || languageId === 'markdown';
+}
+
+/** True for a language this extension draws formulas in. */
+function supports(languageId: string): boolean {
+  return hasDialect(languageId) || isDocLanguage(languageId);
+}
+
+/** The settings of other extensions that decide what a document renders. */
+interface DocConfig {
+  /** `markdown.math.enabled`: the preview draws no math when it is off, and neither does this. */
+  markdownMath: boolean;
+  /** `markdown.math.macros`, as the preview uses them. */
+  macros: Readonly<Record<string, unknown>> | undefined;
+}
+
+/** {@link DocConfig}, read on first use after any change to it. */
+let cachedDocConfig: DocConfig | undefined;
+
+/**
+ * Bumped whenever {@link DocConfig} changes. A document's own macros are
+ * part of its text, so its version names them; the settings macros are not,
+ * so every cached document result is keyed by this as well.
+ */
+let docConfigEpoch = 0;
+
+function docConfig(): DocConfig {
+  if (!cachedDocConfig) {
+    const markdown = vscode.workspace.getConfiguration('markdown');
+    const macros = markdown.get<unknown>('math.macros');
+    cachedDocConfig = {
+      markdownMath: markdown.get<boolean>('math.enabled', true) !== false,
+      macros: macros && typeof macros === 'object' ? (macros as Record<string, unknown>) : undefined
+    };
+  }
+  return cachedDocConfig;
+}
+
+/** Which delimiter rules apply: notebook Markdown cells also take bare `\begin{...}` blocks. */
+function docKind(document: vscode.TextDocument): DocKind {
+  if (document.languageId === 'latex') return 'latex';
+  return document.uri?.scheme === 'vscode-notebook-cell' ? 'notebook-markdown' : 'markdown';
+}
 
 /** The single decoration type used for inline previews. */
 let decorationType: vscode.TextEditorDecorationType | undefined;
@@ -300,6 +355,20 @@ function logDialectFailure(dialectId: string, err: unknown): void {
 /** The engine, loaded the first time it is needed, released when idle. */
 let engineModule: typeof EngineModule | undefined;
 
+/** The document scanner, loaded the first time a LaTeX or Markdown document needs it, released when idle. */
+let texModule: typeof TexMathModule | undefined;
+
+/**
+ * The document scanner. A plain runtime `require` in the production build
+ * (`./texmath` is external there and ships as `dist/texmath.js`), so neither
+ * activation nor a code file ever loads it.
+ */
+function texmath(): typeof TexMathModule {
+  releaseWhenIdle();
+  texModule = texModule ?? (require('./texmath') as typeof TexMathModule);
+  return texModule;
+}
+
 /**
  * The parser, emitter and vocabulary. A plain runtime `require` in the
  * production build (`./engine` is external there and ships as
@@ -359,8 +428,10 @@ function onIdleTimer(): void {
 function releaseOnDemandModules(): void {
   renderModule = undefined;
   engineModule = undefined;
+  texModule = undefined;
   unload('./render.js');
   unload('./engine');
+  unload('./texmath');
 }
 
 /**
@@ -397,7 +468,9 @@ function computeLatex(
   position: vscode.Position
 ): string | undefined | null {
   const config = currentConfig();
-  if (!config.enable || !hasDialect(document.languageId)) return undefined;
+  if (!config.enable) return undefined;
+  if (isDocLanguage(document.languageId)) return docFormulaAt(document, position)?.latex;
+  if (!hasDialect(document.languageId)) return undefined;
   const key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${position.line}\0${position.character}`;
   const hit = hoverCache.get(key);
   if (hit !== undefined) return hit || undefined;
@@ -408,6 +481,31 @@ function computeLatex(
   const latex = latexAt(document, position, dialect, config) ?? '';
   hoverCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
+}
+
+/**
+ * The math region under `position` in a LaTeX or Markdown document: its TeX
+ * and the line it ends on (where the inline preview draws it). Cached like a
+ * code hover, as `line NUL tex`.
+ */
+function docFormulaAt(document: vscode.TextDocument, position: vscode.Position): LineFormula | undefined {
+  const doc = docConfig();
+  if (document.languageId === 'markdown' && !doc.markdownMath) return undefined;
+  const kind = docKind(document);
+  const key = `${documentKey(document)}\0${kind}\0${docConfigEpoch}\0${position.line}\0${position.character}`;
+  let entry = hoverCache.get(key);
+  if (entry === undefined) {
+    entry = '';
+    try {
+      const found = texmath().formulaAt(document, kind, position.line, position.character, { settingsMacros: doc.macros });
+      if (found) entry = `${found.endLine}\0${found.tex}`;
+    } catch (err) {
+      logFailure('document math', `${document.languageId} line ${position.line + 1}`, err);
+    }
+    hoverCache.set(key, entry, key.length + entry.length);
+  }
+  const split = entry.indexOf('\0');
+  return split < 0 ? undefined : { line: Number(entry.slice(0, split)), latex: entry.slice(split + 1) };
 }
 
 /** {@link computeLatex} without its cache, for a language whose table loaded. */
@@ -682,7 +780,7 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
   const transientBefore = transientRenderFailures;
 
   const config = currentConfig();
-  const wanted = config.enable && config.inline && hasDialect(editor.document.languageId);
+  const wanted = config.enable && config.inline && supports(editor.document.languageId);
   const targets = wanted ? inlineTargets(editor, config) : undefined;
   if (!targets) {
     clearDecorations(editor);
@@ -743,20 +841,52 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
 function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonly LineFormula[] | undefined {
   const document = editor.document;
   const ranges = config.inlineScope === 'visibleRange' ? editor.visibleRanges : undefined;
-  let key: string | undefined;
-  if (ranges?.length) {
-    key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${config.maxInline}`;
-    for (const range of ranges) key += `\0${range.start.line}-${range.end.line}`;
-    const hit = scanCache.get(key);
-    if (hit) return hit;
+  if (!ranges?.length) return cursorLineFormula(editor);
+  const isDoc = isDocLanguage(document.languageId);
+  // A document's results also depend on its kind and on the Markdown settings.
+  let key = isDoc
+    ? `${documentKey(document)}\0${docKind(document)}\0${docConfigEpoch}\0${config.maxInline}`
+    : `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${config.maxInline}`;
+  for (const range of ranges) key += `\0${range.start.line}-${range.end.line}`;
+  const hit = scanCache.get(key);
+  if (hit) return hit;
+  let found: LineFormula[];
+  if (isDoc) {
+    found = docFormulasOnScreen(editor, config);
+  } else {
+    const dialect = engine().dialectFor(document.languageId, logDialectFailure);
+    if (!dialect) return undefined;
+    found = scanVisibleFormulas(editor, dialect, config);
   }
-  if (key === undefined) return cursorLineFormula(editor);
-  const dialect = engine().dialectFor(document.languageId, logDialectFailure);
-  if (!dialect) return undefined;
-  const found = scanVisibleFormulas(editor, dialect, config);
   let weight = key.length;
   for (const item of found) weight += item.latex.length + 16;
   scanCache.set(key, found, weight);
+  return found;
+}
+
+/**
+ * The display formulas on screen in a LaTeX or Markdown document, one per
+ * line, drawn at the end of the line where each one ends. Inline math in
+ * prose would put a formula beside every paragraph; it still has a hover.
+ */
+function docFormulasOnScreen(editor: vscode.TextEditor, config: ViewerConfig): LineFormula[] {
+  const document = editor.document;
+  const doc = docConfig();
+  if (document.languageId === 'markdown' && !doc.markdownMath) return [];
+  const from = Math.min(...editor.visibleRanges.map((r) => r.start.line));
+  const to = Math.max(...editor.visibleRanges.map((r) => r.end.line));
+  const found: LineFormula[] = [];
+  try {
+    for (const f of texmath().formulasIn(document, docKind(document), from, to, { settingsMacros: doc.macros })) {
+      if (!f.display || f.endLine < from || f.endLine > to) continue;
+      if (found.length >= config.maxInline) break;
+      if (found.length && found[found.length - 1].line === f.endLine) continue;
+      found.push({ line: f.endLine, latex: f.tex });
+    }
+  } catch (err) {
+    logFailure('document math', `${document.languageId} lines ${from + 1}-${to + 1}`, err);
+    return [];
+  }
   return found;
 }
 
@@ -774,7 +904,14 @@ function clearDecorations(editor: vscode.TextEditor): void {
  */
 function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] | undefined {
   const position = editor.selection.active;
-  const latex = computeLatex(editor.document, position);
+  const document = editor.document;
+  if (isDocLanguage(document.languageId)) {
+    // A document formula is drawn at the end of the line where it ends.
+    if (!currentConfig().enable) return [];
+    const found = docFormulaAt(document, position);
+    return found ? [found] : [];
+  }
+  const latex = computeLatex(document, position);
   if (latex === null) return undefined;
   return latex ? [{ line: position.line, latex }] : [];
 }
@@ -797,7 +934,7 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   if (!editor) return;
   const config = currentConfig();
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
-  if (!config.enable || !config.inline || !hasDialect(editor.document.languageId)) {
+  if (!config.enable || !config.inline || !supports(editor.document.languageId)) {
     if (!showsPreview) return;
   } else if (
     cursorOnly &&
@@ -815,6 +952,18 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
     debounceTimer = undefined;
     updateDecorations(editor);
   }, config.debounceMs);
+}
+
+/**
+ * A setting of another extension that decides what a document renders
+ * changed: drop it, and redraw a preview computed from the old one.
+ */
+function onDocSettingsChanged(): void {
+  cachedDocConfig = undefined;
+  docConfigEpoch++;
+  decorationGeneration++;
+  paintEpoch++;
+  scheduleUpdate(vscode.window.activeTextEditor);
 }
 
 /** Drop the cached settings and clear any preview the new settings hide. */
@@ -839,7 +988,9 @@ export function activate(context: vscode.ExtensionContext): void {
   // hover registry) instead of one per id. Matching is the same, because an
   // array selector scores each language id exactly as it would alone. No
   // dialect table is read here; each is read on its language's first use.
-  context.subscriptions.push(vscode.languages.registerHoverProvider(languageIds(), hoverProvider));
+  // The document languages join the same registration; nothing of the
+  // document scanner is loaded until one of them is hovered or drawn.
+  context.subscriptions.push(vscode.languages.registerHoverProvider([...languageIds(), ...DOC_LANGUAGES], hoverProvider));
 
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),
@@ -853,6 +1004,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('mathViewer')) onSettingsChanged();
+      if (e.affectsConfiguration('markdown.math')) onDocSettingsChanged();
     }),
     vscode.window.onDidChangeActiveColorTheme(() => {
       // The glyph colour is baked into every cached SVG.
@@ -893,5 +1045,6 @@ export function deactivate(): void {
   hoverCache.clear();
   scanCache.clear();
   cachedConfig = undefined;
+  cachedDocConfig = undefined;
   paintEpoch++;
 }

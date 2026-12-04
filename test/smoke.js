@@ -261,6 +261,15 @@ async function main() {
     engineSrc !== '' && !engineSrc.includes(SENTINEL),
     'a syntax table was bundled into dist/engine.js'
   );
+  // The document scanner is its own chunk: "filecontents" is one of its
+  // verbatim environments and appears nowhere else.
+  const texPath = path.join(DIST, 'texmath.js');
+  check('dist/texmath.js exists', fs.existsSync(texPath));
+  check(
+    'the document scanner is NOT on the activation path',
+    !extSrc.includes('filecontents') && /require\(\s*["']\.\/texmath["']\s*\)/.test(extSrc),
+    'dist/extension.js holds the scanner, or does not require ./texmath'
+  );
   check(
     'MathJax is NOT on the activation path',
     !/mathjax/i.test(extSrc),
@@ -374,8 +383,16 @@ async function main() {
     unactivated.length === 0,
     `missing onLanguage for: ${unactivated.join(', ')}`
   );
-  // Every registered language must be claimed by exactly one dialect file,
-  // and every dialect file must claim only registered languages.
+  // LaTeX and Markdown documents have no dialect: their math is TeX already,
+  // found by the document scanner (dist/texmath.js).
+  const DOC_LANGS = ['latex', 'markdown'];
+  check('hover provider registered for the document languages', DOC_LANGS.every((l) => langs.includes(l)));
+  check(
+    'Jupyter notebooks activate the extension',
+    manifest.activationEvents.includes('onNotebook:jupyter-notebook')
+  );
+  // Every registered code language must be claimed by exactly one dialect
+  // file, and every dialect file must claim only registered languages.
   const dialectFiles = fs.existsSync(DIALECT_DIR) ? fs.readdirSync(DIALECT_DIR).sort() : [];
   check('dist/dialects/ holds one JSON table per dialect', dialectFiles.length > 0 && dialectFiles.every((f) => f.endsWith('.json')), dialectFiles.join(', '));
   const claimedBy = new Map();
@@ -392,7 +409,7 @@ async function main() {
     for (const l of dialect.languages || []) claimedBy.set(l, [...(claimedBy.get(l) || []), file]);
   }
   check('every dialect file parses and is named after its id', badFile === '', badFile);
-  const unclaimed = langs.filter((l) => (claimedBy.get(l) || []).length !== 1);
+  const unclaimed = langs.filter((l) => !DOC_LANGS.includes(l) && (claimedBy.get(l) || []).length !== 1);
   const unregistered = [...claimedBy.keys()].filter((l) => !langs.includes(l));
   check(
     'every registered language has exactly one dialect file, and no file claims more',
@@ -729,6 +746,19 @@ async function main() {
   );
   injectedLines.push(...outputLines.slice(linesBeforeLua));
 
+  // --- document math ----------------------------------------------------
+  // Code hovers never load the scanner; the first Markdown or LaTeX hover
+  // does, and draws with the same renderer.
+  check('code hovers do not load the document scanner', !require.cache[texPath]);
+  const mdDoc = makeDoc('markdown', ['# Norms', '', 'Let $\\sqrt{a^2 + b^2}$ be the norm.']);
+  const mdHover = await provider0.provideHover(mdDoc, new Position(2, 8), liveToken);
+  check('a Markdown hover renders its math', !!imageUri(mdHover), mdHover ? String(mdHover.contents.value).slice(0, 80) : 'no hover');
+  check('the first Markdown hover loads the document scanner', !!require.cache[texPath]);
+  check('no hover on Markdown prose', (await provider0.provideHover(mdDoc, new Position(2, 1), liveToken)) === undefined);
+  const texDoc = makeDoc('latex', ['\\newcommand{\\R}{\\mathbb{R}}', 'Take $x \\in \\R^n$.']);
+  const texHover = await provider0.provideHover(texDoc, new Position(1, 7), liveToken);
+  check('a LaTeX hover renders, with the document macro expanded', !!imageUri(texHover), texHover ? String(texHover.contents.value).slice(0, 80) : 'no hover');
+
   // --- every language loads its table, and renders from it -----------------
   const SAMPLE = {
     python: '    y = math.sqrt(a * a + b * b)',
@@ -790,7 +820,10 @@ async function main() {
   check('the renderer and the engine are loaded after a render', !!require.cache[renderFile] && !!require.cache[engineFile]);
   check('the idle-release timer is armed and does not hold the process open', idleTimers.length === 1 && idleTimers[0].unrefd);
   for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
-  check('an idle release drops the renderer and the engine', !require.cache[renderFile] && !require.cache[engineFile]);
+  check(
+    'an idle release drops the renderer, the engine and the document scanner',
+    !require.cache[renderFile] && !require.cache[engineFile] && !require.cache[path.join(DIST, 'texmath.js')]
+  );
   check('nothing re-arms the timer until the next use', idleTimers.length === 0);
   const readsBeforeRepeat = dialectReads.length;
   const idleRepeat = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
@@ -824,7 +857,7 @@ async function main() {
   check('the reload re-arms the timer', idleTimers.length === 1);
 
   const builtEngine = require(path.join(DIST, 'engine.js'));
-  const unresolved = langs.filter((l) => !['lua', 'rust'].includes(l) && !builtEngine.dialectFor(l));
+  const unresolved = langs.filter((l) => !['lua', 'rust', ...DOC_LANGS].includes(l) && !builtEngine.dialectFor(l));
   check('every other language id has a dialect from its JSON table', unresolved.length === 0, unresolved.join(', '));
   console.error = consoleError;
   fs.readFileSync = readFileSync;
