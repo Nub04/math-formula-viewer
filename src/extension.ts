@@ -16,8 +16,7 @@ import { LruCache } from './cache';
 import { hasDialect, languageIds } from './dialects/manifest';
 import type * as EngineModule from './engine';
 import type { BlockState, LineParts } from './extract';
-import type * as TexMathModule from './texmath';
-import type { DocKind } from './texmath';
+import type * as DocsModule from './docs';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
 
 /**
@@ -101,8 +100,8 @@ let renderModule: RenderModule | undefined;
 /**
  * Documents whose math is already TeX: `latex` (VS Code's built-in latex
  * extension and LaTeX Workshop, `.tex`) and `markdown` (`.md`, and the
- * Markdown cells of a notebook). They have no dialect; their math is found
- * by the document scanner, `dist/texmath.js`.
+ * Markdown cells of a notebook). They have no dialect; everything about
+ * them is in the `dist/docs.js` chunk (see {@link docs}).
  */
 const DOC_LANGUAGES = ['latex', 'markdown'];
 
@@ -115,49 +114,13 @@ function supports(languageId: string): boolean {
   return hasDialect(languageId) || isDocLanguage(languageId);
 }
 
-/** The settings of other extensions that decide what a document renders. */
-interface DocConfig {
-  /** `markdown.math.enabled`: the preview draws no math when it is off, and neither does this. */
-  markdownMath: boolean;
-  /** `markdown.math.macros`, as the preview uses them. */
-  macros: Readonly<Record<string, unknown>> | undefined;
-  /**
-   * `latex-workshop.hover.preview.enabled`. LaTeX Workshop already shows a
-   * formula hover in `.tex` files, so this one stays out while it does. The
-   * setting reads `undefined` when LaTeX Workshop is not installed, and
-   * then this hover shows.
-   */
-  latexWorkshopHover: boolean;
-}
-
-/** {@link DocConfig}, read on first use after any change to it. */
-let cachedDocConfig: DocConfig | undefined;
-
 /**
- * Bumped whenever {@link DocConfig} changes. A document's own macros are
- * part of its text, so its version names them; the settings macros are not,
- * so every cached document result is keyed by this as well.
+ * Bumped when a setting that decides what a document renders changes
+ * (`markdown.math.*`, LaTeX Workshop's hover). A document's own macros are
+ * part of its text, so its version names them; the settings are not, so
+ * every cached document result is keyed by this as well.
  */
-let docConfigEpoch = 0;
-
-function docConfig(): DocConfig {
-  if (!cachedDocConfig) {
-    const markdown = vscode.workspace.getConfiguration('markdown');
-    const macros = markdown.get<unknown>('math.macros');
-    cachedDocConfig = {
-      markdownMath: markdown.get<boolean>('math.enabled', true) !== false,
-      macros: macros && typeof macros === 'object' ? (macros as Record<string, unknown>) : undefined,
-      latexWorkshopHover: vscode.workspace.getConfiguration('latex-workshop').get<boolean>('hover.preview.enabled') === true
-    };
-  }
-  return cachedDocConfig;
-}
-
-/** Which delimiter rules apply: notebook Markdown cells also take bare `\begin{...}` blocks. */
-function docKind(document: vscode.TextDocument): DocKind {
-  if (document.languageId === 'latex') return 'latex';
-  return document.uri?.scheme === 'vscode-notebook-cell' ? 'notebook-markdown' : 'markdown';
-}
+let docSettingsEpoch = 0;
 
 /** The single decoration type used for inline previews. */
 let decorationType: vscode.TextEditorDecorationType | undefined;
@@ -363,18 +326,18 @@ function logDialectFailure(dialectId: string, err: unknown): void {
 /** The engine, loaded the first time it is needed, released when idle. */
 let engineModule: typeof EngineModule | undefined;
 
-/** The document scanner, loaded the first time a LaTeX or Markdown document needs it, released when idle. */
-let texModule: typeof TexMathModule | undefined;
+/** The document chunk, loaded the first time a LaTeX or Markdown document needs it, released when idle. */
+let docsModule: typeof DocsModule | undefined;
 
 /**
- * The document scanner. A plain runtime `require` in the production build
- * (`./texmath` is external there and ships as `dist/texmath.js`), so neither
- * activation nor a code file ever loads it.
+ * The document chunk: settings, delimiter rules and the scanner. A plain
+ * runtime `require` in the production build (`./docs` is external there and
+ * ships as `dist/docs.js`), so neither activation nor a code file loads it.
  */
-function texmath(): typeof TexMathModule {
+function docs(): typeof DocsModule {
   releaseWhenIdle();
-  texModule = texModule ?? (require('./texmath') as typeof TexMathModule);
-  return texModule;
+  docsModule = docsModule ?? (require('./docs') as typeof DocsModule);
+  return docsModule;
 }
 
 /**
@@ -436,10 +399,10 @@ function onIdleTimer(): void {
 function releaseOnDemandModules(): void {
   renderModule = undefined;
   engineModule = undefined;
-  texModule = undefined;
+  docsModule = undefined;
   unload('./render.js');
   unload('./engine');
-  unload('./texmath');
+  unload('./docs');
 }
 
 /**
@@ -497,16 +460,13 @@ function computeLatex(
  * code hover, as `line NUL tex`.
  */
 function docFormulaAt(document: vscode.TextDocument, position: vscode.Position): LineFormula | undefined {
-  const doc = docConfig();
-  if (document.languageId === 'markdown' && !doc.markdownMath) return undefined;
-  const kind = docKind(document);
-  const key = `${documentKey(document)}\0${kind}\0${docConfigEpoch}\0${position.line}\0${position.character}`;
+  const key = `${documentKey(document)}\0${docSettingsEpoch}\0${position.line}\0${position.character}`;
   let entry = hoverCache.get(key);
   if (entry === undefined) {
     entry = '';
     try {
-      const found = texmath().formulaAt(document, kind, position.line, position.character, { settingsMacros: doc.macros });
-      if (found) entry = `${found.endLine}\0${found.tex}`;
+      const found = docs().formulaUnder(vscode, docSettingsEpoch, document, position);
+      if (found) entry = `${found.line}\0${found.latex}`;
     } catch (err) {
       logFailure('document math', `${document.languageId} line ${position.line + 1}`, err);
     }
@@ -739,7 +699,7 @@ const hoverProvider: vscode.HoverProvider = {
     // LaTeX Workshop's own hover already shows the formula; a second image
     // in the same hover box would only repeat it. The inline preview, which
     // LaTeX Workshop does not have, is unaffected.
-    if (document.languageId === 'latex' && docConfig().latexWorkshopHover) return undefined;
+    if (document.languageId === 'latex' && docs().hoverIsTaken(vscode, docSettingsEpoch, document)) return undefined;
     const latex = computeLatex(document, position);
     if (!latex || token.isCancellationRequested) return undefined;
 
@@ -855,16 +815,21 @@ function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonl
   const ranges = config.inlineScope === 'visibleRange' ? editor.visibleRanges : undefined;
   if (!ranges?.length) return cursorLineFormula(editor);
   const isDoc = isDocLanguage(document.languageId);
-  // A document's results also depend on its kind and on the Markdown settings.
+  // A document's results also depend on the settings of other extensions.
   let key = isDoc
-    ? `${documentKey(document)}\0${docKind(document)}\0${docConfigEpoch}\0${config.maxInline}`
+    ? `${documentKey(document)}\0${docSettingsEpoch}\0${config.maxInline}`
     : `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${config.maxInline}`;
   for (const range of ranges) key += `\0${range.start.line}-${range.end.line}`;
   const hit = scanCache.get(key);
   if (hit) return hit;
   let found: LineFormula[];
   if (isDoc) {
-    found = docFormulasOnScreen(editor, config);
+    try {
+      found = docs().formulasOnScreen(vscode, docSettingsEpoch, editor, config.maxInline);
+    } catch (err) {
+      logFailure('document math', `${document.languageId} on screen`, err);
+      found = [];
+    }
   } else {
     const dialect = engine().dialectFor(document.languageId, logDialectFailure);
     if (!dialect) return undefined;
@@ -873,32 +838,6 @@ function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonl
   let weight = key.length;
   for (const item of found) weight += item.latex.length + 16;
   scanCache.set(key, found, weight);
-  return found;
-}
-
-/**
- * The display formulas on screen in a LaTeX or Markdown document, one per
- * line, drawn at the end of the line where each one ends. Inline math in
- * prose would put a formula beside every paragraph; it still has a hover.
- */
-function docFormulasOnScreen(editor: vscode.TextEditor, config: ViewerConfig): LineFormula[] {
-  const document = editor.document;
-  const doc = docConfig();
-  if (document.languageId === 'markdown' && !doc.markdownMath) return [];
-  const from = Math.min(...editor.visibleRanges.map((r) => r.start.line));
-  const to = Math.max(...editor.visibleRanges.map((r) => r.end.line));
-  const found: LineFormula[] = [];
-  try {
-    for (const f of texmath().formulasIn(document, docKind(document), from, to, { settingsMacros: doc.macros })) {
-      if (!f.display || f.endLine < from || f.endLine > to) continue;
-      if (found.length >= config.maxInline) break;
-      if (found.length && found[found.length - 1].line === f.endLine) continue;
-      found.push({ line: f.endLine, latex: f.tex });
-    }
-  } catch (err) {
-    logFailure('document math', `${document.languageId} lines ${from + 1}-${to + 1}`, err);
-    return [];
-  }
   return found;
 }
 
@@ -966,18 +905,6 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   }, config.debounceMs);
 }
 
-/**
- * A setting of another extension that decides what a document renders
- * changed: drop it, and redraw a preview computed from the old one.
- */
-function onDocSettingsChanged(): void {
-  cachedDocConfig = undefined;
-  docConfigEpoch++;
-  decorationGeneration++;
-  paintEpoch++;
-  scheduleUpdate(vscode.window.activeTextEditor);
-}
-
 /** Drop the cached settings and clear any preview the new settings hide. */
 function onSettingsChanged(): void {
   cachedConfig = undefined;
@@ -1017,7 +944,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('mathViewer')) onSettingsChanged();
       if (e.affectsConfiguration('markdown.math') || e.affectsConfiguration('latex-workshop.hover.preview.enabled')) {
-        onDocSettingsChanged();
+        // What a document renders changed: redraw a preview computed from the old settings.
+        docSettingsEpoch++;
+        decorationGeneration++;
+        paintEpoch++;
+        scheduleUpdate(vscode.window.activeTextEditor);
       }
     }),
     vscode.window.onDidChangeActiveColorTheme(() => {
@@ -1059,6 +990,5 @@ export function deactivate(): void {
   hoverCache.clear();
   scanCache.clear();
   cachedConfig = undefined;
-  cachedDocConfig = undefined;
   paintEpoch++;
 }

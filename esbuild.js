@@ -7,14 +7,14 @@
 //   dist/engine.js     lexer, parser, emitter, shared vocabulary and the
 //                      syntax loader, loaded by a runtime require the first
 //                      time a code document is hovered or scanned
-//   dist/texmath.js    the LaTeX and Markdown math scanner, loaded by a
-//                      runtime require the first time such a document is
-//                      hovered or scanned
+//   dist/docs.js       math in LaTeX and Markdown documents (settings and
+//                      the scanner), loaded by a runtime require the first
+//                      time such a document is hovered or scanned
 //   dist/render.js     MathJax, loaded lazily by a runtime require
 //
 // src/extension.ts reaches the renderer through `require('./render.js')`,
-// the engine through `require('./engine')` and the scanner through
-// `require('./texmath')`. Marking them external is what keeps them runtime
+// the engine through `require('./engine')` and the document chunk through
+// `require('./docs')`. Marking them external is what keeps them runtime
 // loads instead of esbuild inlining them back into the activation bundle, so
 // they have to resolve, at runtime, next to dist/extension.js.
 //
@@ -51,7 +51,7 @@ const extensionConfig = {
   ...common,
   entryPoints: ['src/extension.ts'],
   outfile: 'dist/extension.js',
-  external: ['vscode', './render.js', './engine', './texmath']
+  external: ['vscode', './render.js', './engine', './docs']
 };
 
 /** @type {import('esbuild').BuildOptions} */
@@ -62,10 +62,10 @@ const engineConfig = {
 };
 
 /** @type {import('esbuild').BuildOptions} */
-const texmathConfig = {
+const docsConfig = {
   ...common,
-  entryPoints: ['src/texmath.ts'],
-  outfile: 'dist/texmath.js'
+  entryPoints: ['src/docs.ts'],
+  outfile: 'dist/docs.js'
 };
 
 /** @type {import('esbuild').BuildOptions} */
@@ -136,7 +136,7 @@ function reportAll() {
   console.log(production ? 'build (production):' : 'build (development):');
   report(extensionConfig.outfile);
   report(engineConfig.outfile);
-  report(texmathConfig.outfile);
+  report(docsConfig.outfile);
   report(rendererConfig.outfile);
   if (production && !inlineDialects) {
     const dir = path.join(__dirname, 'dist', 'dialects');
@@ -159,7 +159,7 @@ async function main() {
       define: inlineDialects ? { ...define, MFV_JSON_DIALECTS: 'false' } : define
     });
     if (inlineDialects) fs.rmSync(path.join(__dirname, 'dist', 'dialects'), { recursive: true, force: true });
-    await esbuild.build(texmathConfig);
+    await esbuild.build(docsConfig);
     await esbuild.build(rendererConfig);
     reportAll();
     return;
@@ -168,7 +168,7 @@ async function main() {
   const contexts = await Promise.all([
     esbuild.context(extensionConfig),
     esbuild.context(engineConfig),
-    esbuild.context(texmathConfig),
+    esbuild.context(docsConfig),
     esbuild.context(rendererConfig)
   ]);
   await Promise.all(contexts.map((ctx) => ctx.watch()));

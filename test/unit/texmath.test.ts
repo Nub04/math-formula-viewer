@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formulaAt, formulasIn, type DocKind, type ScanOptions } from '../../src/texmath';
+import { displayFormulas, formulaAt, formulasIn, type DocKind, type ScanOptions } from '../../src/texmath';
 
 function doc(text: string) {
   const lines = text.split('\n');
@@ -193,4 +193,15 @@ test('a document over a million characters renders nothing', () => {
   const big = `$a$\n${'x'.repeat(1_000_001)}`;
   assert.deepEqual(all('markdown', big), []);
   assert.deepEqual(all('latex', big), []);
+});
+
+test('the inline preview takes display formulas only, one per line, at most max', () => {
+  const d = doc('$a$ and $$b$$ and $$c$$\n\\[ d \\]\n\\[ e \\]\n\\[ f \\]');
+  assert.deepEqual(displayFormulas(d, 'latex', 0, 3, 3), [
+    { line: 0, latex: 'b' },
+    { line: 1, latex: ' d ' },
+    { line: 2, latex: ' e ' }
+  ]);
+  // A formula that ends below the range is not drawn in it.
+  assert.deepEqual(displayFormulas(doc('\\[ x\ny \\]'), 'latex', 0, 0, 10), []);
 });

@@ -261,14 +261,14 @@ async function main() {
     engineSrc !== '' && !engineSrc.includes(SENTINEL),
     'a syntax table was bundled into dist/engine.js'
   );
-  // The document scanner is its own chunk: "filecontents" is one of its
+  // Document math is its own chunk: "filecontents" is one of the scanner's
   // verbatim environments and appears nowhere else.
-  const texPath = path.join(DIST, 'texmath.js');
-  check('dist/texmath.js exists', fs.existsSync(texPath));
+  const texPath = path.join(DIST, 'docs.js');
+  check('dist/docs.js exists', fs.existsSync(texPath));
   check(
     'the document scanner is NOT on the activation path',
-    !extSrc.includes('filecontents') && /require\(\s*["']\.\/texmath["']\s*\)/.test(extSrc),
-    'dist/extension.js holds the scanner, or does not require ./texmath'
+    !extSrc.includes('filecontents') && /require\(\s*["']\.\/docs["']\s*\)/.test(extSrc),
+    'dist/extension.js holds the scanner, or does not require ./docs'
   );
   check(
     'MathJax is NOT on the activation path',
@@ -384,7 +384,7 @@ async function main() {
     `missing onLanguage for: ${unactivated.join(', ')}`
   );
   // LaTeX and Markdown documents have no dialect: their math is TeX already,
-  // found by the document scanner (dist/texmath.js).
+  // found by the document chunk (dist/docs.js).
   const DOC_LANGS = ['latex', 'markdown'];
   check('hover provider registered for the document languages', DOC_LANGS.every((l) => langs.includes(l)));
   check(
@@ -822,7 +822,7 @@ async function main() {
   for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
   check(
     'an idle release drops the renderer, the engine and the document scanner',
-    !require.cache[renderFile] && !require.cache[engineFile] && !require.cache[path.join(DIST, 'texmath.js')]
+    !require.cache[renderFile] && !require.cache[engineFile] && !require.cache[path.join(DIST, 'docs.js')]
   );
   check('nothing re-arms the timer until the next use', idleTimers.length === 0);
   const readsBeforeRepeat = dialectReads.length;

@@ -11,8 +11,8 @@
 // It reports
 //   - the size of dist/extension.js (raw and gzip), of dist/engine.js (the
 //     parser, emitter and vocabulary, required on the first formula), of
-//     dist/texmath.js (the LaTeX and Markdown scanner, required on the first
-//     document formula) and of dist/dialects/;
+//     dist/docs.js (math in LaTeX and Markdown documents, required on the
+//     first document formula) and of dist/dialects/;
 //   - heap used after forced GC, as a delta from a baseline taken in the same
 //     fresh `node --expose-gc` process, median over --runs processes:
 //       act   after require('extension.js') + activate() with a stub vscode
@@ -20,7 +20,7 @@
 //       use3  after hovers in Python and Rust documents as well
 //       useDoc  after a Markdown and a LaTeX hover as well
 //       all   after a hover in a document of every activation language
-//   and whether dist/texmath.js was loaded after the code hovers (it must
+//   and whether dist/docs.js was loaded after the code hovers (it must
 //   not be) and after the document hovers.
 //
 // The hover runs the whole pipeline (dialect lookup, extract, parse, emit,
@@ -131,8 +131,8 @@ function main() {
     fs.copyFileSync(extFile, path.join(work, 'extension.js'));
     const engineFile = path.join(dist, 'engine.js');
     if (fs.existsSync(engineFile)) fs.copyFileSync(engineFile, path.join(work, 'engine.js'));
-    const texFile = path.join(dist, 'texmath.js');
-    if (fs.existsSync(texFile)) fs.copyFileSync(texFile, path.join(work, 'texmath.js'));
+    const docsFile = path.join(dist, 'docs.js');
+    if (fs.existsSync(docsFile)) fs.copyFileSync(docsFile, path.join(work, 'docs.js'));
     const dialectDir = path.join(dist, 'dialects');
     const dialectFiles = fs.existsSync(dialectDir) ? fs.readdirSync(dialectDir) : [];
     if (dialectFiles.length) fs.cpSync(dialectDir, path.join(work, 'dialects'), { recursive: true });
@@ -144,7 +144,7 @@ function main() {
     // The same files with the real renderer, for the idle-release figures.
     const real = path.join(work, 'real');
     fs.mkdirSync(real);
-    for (const f of ['extension.js', 'engine.js', 'warm.js', 'texmath.js']) {
+    for (const f of ['extension.js', 'engine.js', 'warm.js', 'docs.js']) {
       if (fs.existsSync(path.join(work, f))) fs.copyFileSync(path.join(work, f), path.join(real, f));
     }
     if (dialectFiles.length) fs.cpSync(dialectDir, path.join(real, 'dialects'), { recursive: true });
@@ -152,7 +152,7 @@ function main() {
 
     const bundle = fs.readFileSync(extFile);
     const engine = fs.existsSync(engineFile) ? fs.readFileSync(engineFile) : Buffer.alloc(0);
-    const texmath = fs.existsSync(texFile) ? fs.readFileSync(texFile) : Buffer.alloc(0);
+    const docsChunk = fs.existsSync(docsFile) ? fs.readFileSync(docsFile) : Buffer.alloc(0);
     const dialectBytes = dialectFiles.reduce((n, f) => n + fs.statSync(path.join(dialectDir, f)).size, 0);
 
     const samples = [];
@@ -194,10 +194,10 @@ function main() {
       bundleGzipBytes: zlib.gzipSync(bundle, { level: 9 }).length,
       engineBytes: engine.length,
       engineGzipBytes: engine.length ? zlib.gzipSync(engine, { level: 9 }).length : 0,
-      texmathBytes: texmath.length,
-      texmathGzipBytes: texmath.length ? zlib.gzipSync(texmath, { level: 9 }).length : 0,
-      texmathAfterCode: first.texAfterCode,
-      texmathAfterDocs: first.texAfterDocs,
+      docsBytes: docsChunk.length,
+      docsGzipBytes: docsChunk.length ? zlib.gzipSync(docsChunk, { level: 9 }).length : 0,
+      docsAfterCode: first.docsAfterCode,
+      docsAfterDocs: first.docsAfterDocs,
       dialectFiles: dialectFiles.length,
       dialectBytes,
       registrations: first.registrations,
@@ -228,7 +228,7 @@ function main() {
     console.log(`node ${result.node}, ${runs} runs, heap after forced GC, median [min..max]`);
     console.log(`  bundle dist/extension.js   ${result.bundleBytes} B (gzip ${result.bundleGzipBytes} B)`);
     if (result.engineBytes) console.log(`  dist/engine.js (first use) ${result.engineBytes} B (gzip ${result.engineGzipBytes} B)`);
-    if (result.texmathBytes) console.log(`  dist/texmath.js (first document use) ${result.texmathBytes} B (gzip ${result.texmathGzipBytes} B)`);
+    if (result.docsBytes) console.log(`  dist/docs.js (first document use) ${result.docsBytes} B (gzip ${result.docsGzipBytes} B)`);
     console.log(
       `  dist/dialects/             ${result.dialectFiles ? `${result.dialectFiles} files, ${result.dialectBytes} B, read on first use` : 'none'}`
     );
@@ -237,8 +237,8 @@ function main() {
     console.log(`  heap after activate()      ${kb(result.heap.act)}`);
     console.log(`  heap after activate(), settled ${kb(result.heap.actSettled)}`);
     console.log(`  heap after one C++ hover   ${kb(result.heap.use1)}`);
-    console.log(`  heap after C++, Python, Rust hovers ${kb(result.heap.use3)}  (document scanner loaded: ${result.texmathAfterCode})`);
-    console.log(`  ... then a Markdown and a LaTeX hover ${kb(result.heap.useDoc)}  (document scanner loaded: ${result.texmathAfterDocs})`);
+    console.log(`  heap after C++, Python, Rust hovers ${kb(result.heap.use3)}  (dist/docs.js loaded: ${result.docsAfterCode})`);
+    console.log(`  ... then a Markdown and a LaTeX hover ${kb(result.heap.useDoc)}  (dist/docs.js loaded: ${result.docsAfterDocs})`);
     console.log(`  heap after a hover in every language ${kb(result.heap.all)}  (hovers rendered ${result.hovers})`);
     const ms = (s) => `${s.median.toFixed(1)} ms [${s.min.toFixed(1)}..${s.max.toFixed(1)}]`;
     const us = (s) => `${s.median.toFixed(2)} us [${s.min.toFixed(2)}..${s.max.toFixed(2)}]`;
@@ -388,18 +388,18 @@ function child({ dir, languages }) {
     await hover('rust');
     gc(4);
     const use3 = at();
-    const texLoaded = () => Object.keys(require.cache).some((f) => path.basename(f) === 'texmath.js');
-    const texAfterCode = texLoaded();
+    const docsLoaded = () => Object.keys(require.cache).some((f) => path.basename(f) === 'docs.js');
+    const docsAfterCode = docsLoaded();
     await hover('markdown');
     await hover('latex');
     gc(4);
     const useDoc = at();
-    const texAfterDocs = texLoaded();
+    const docsAfterDocs = docsLoaded();
     for (const l of languages) await hover(l);
     gc(4);
     const all = at();
     console.log(
-      JSON.stringify({ act, actSettled, use1, use3, useDoc, texAfterCode, texAfterDocs, all, cppRendered, shown, attempted, registrations, keep: !!ext && !!ctx })
+      JSON.stringify({ act, actSettled, use1, use3, useDoc, docsAfterCode, docsAfterDocs, all, cppRendered, shown, attempted, registrations, keep: !!ext && !!ctx })
     );
   })().catch((err) => {
     console.error(err);

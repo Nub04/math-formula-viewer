@@ -6,9 +6,10 @@
  * module finds the math regions of a document, drops comments, expands the
  * document's own macro definitions, and returns TeX for the renderer.
  *
- * It is a separate chunk (`dist/texmath.js`), required on the first hover or
- * redraw in a LaTeX or Markdown document and released with the engine when
- * idle, so a session with only code files never loads it.
+ * It is bundled into the `dist/docs.js` chunk (see `docs.ts`), required on
+ * the first hover or redraw in a LaTeX or Markdown document and released
+ * with the engine when idle, so a session with only code files never loads
+ * it.
  *
  * Rules kept from the rest of the extension:
  *   - no regular expression is applied to document text: every scan is a
@@ -1169,4 +1170,28 @@ export function formulaAt(
     if (afterStart && beforeEnd) return f;
   }
   return undefined;
+}
+
+/**
+ * What the inline preview draws for lines `fromLine..toLine`: the display
+ * formulas that end there, at most one per line (the first), at most `max`.
+ * Inline math in prose would put a formula beside every paragraph; it still
+ * has a hover.
+ */
+export function displayFormulas(
+  src: LineSource,
+  kind: DocKind,
+  fromLine: number,
+  toLine: number,
+  max: number,
+  options: ScanOptions = {}
+): Array<{ line: number; latex: string }> {
+  const found: Array<{ line: number; latex: string }> = [];
+  for (const f of formulasIn(src, kind, fromLine, toLine, options)) {
+    if (!f.display || f.endLine < fromLine || f.endLine > toLine) continue;
+    if (found.length >= max) break;
+    if (found.length && found[found.length - 1].line === f.endLine) continue;
+    found.push({ line: f.endLine, latex: f.tex });
+  }
+  return found;
 }

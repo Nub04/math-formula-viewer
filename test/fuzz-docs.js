@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// Fuzz of the document path: dist/texmath.js (the LaTeX and Markdown
-// scanner) and what dist/render.js does with its output.
+// Fuzz of the document path: the LaTeX and Markdown scanner in
+// dist/docs.js, and what dist/render.js does with its output.
 //
 //   node test/fuzz-docs.js            quick run, part of `npm test`
 //   node test/fuzz-docs.js --long     more documents and larger inputs
@@ -56,7 +56,7 @@ if (process.argv[2] !== '--child') {
 // ---------------------------------------------------------------- child
 const [, , , part, sizeArg, seedArg] = process.argv;
 const size = Number(sizeArg);
-const tex = require(path.join(DIST, 'texmath.js'));
+const tex = require(path.join(DIST, 'docs.js'));
 
 let failures = 0;
 function check(name, cond, detail) {
