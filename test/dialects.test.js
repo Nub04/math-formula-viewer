@@ -465,6 +465,17 @@ line('julia indexed pi is a variable', 'julia', 'res = pi[k] + 1', '\\mathit{res
 line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} = \\mathit{pi} + 1');
 line('python assigned inf is a variable', 'python', 'inf = inf * 2', '\\mathit{inf} = \\mathit{inf} \\cdot 2');
 
+// Traps that caught one of the earlier prototypes, held here for good.
+line('rust statrs gamma is the capital Gamma', 'rust', 'let g = statrs::function::gamma::gamma(x) * statrs::function::erf::erf(y);', 'g = \\Gamma\\left(x\\right) \\cdot \\operatorname{erf}\\left(y\\right)');
+line('c lgamma is the log of the absolute value', 'c', 'double e = erf(x) - lgamma(x);', 'e = \\operatorname{erf}\\left(x\\right) - \\ln\\left|\\Gamma\\left(x\\right)\\right|');
+line('c j0 and y1 are the cylindrical Bessel functions', 'c', 'double j = j0(x) + y1(x);', 'j = J_{0}\\left(x\\right) + Y_{1}\\left(x\\right)');
+line('julia right division by a matrix', 'julia', "K = P * H' / (H * P * H' + R)", 'K = P \\cdot H^{\\mathsf{H}} \\, \\left(H \\cdot P \\cdot H^{\\mathsf{H}} + R\\right)^{-1}');
+line('matlab mrdivide', 'matlab', "K = P*H'/(H*P*H' + R);", 'K = P \\cdot H^{\\mathsf{H}} \\, \\left(H \\cdot P \\cdot H^{\\mathsf{H}} + R\\right)^{-1}');
+line('cuda a label pi stays a name', 'cuda-cpp', 'float pi = CUDART_PI_F * r;', '\\mathit{pi} = \\pi \\cdot r');
+// A receiver path is never drawn as an argument: `NextDouble(Shared)` would
+// be a call with an argument the source does not pass.
+silent('csharp Random.Shared.NextDouble', 'csharp', 'var rn = Random.Shared.NextDouble() * 2 - 1;');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one
