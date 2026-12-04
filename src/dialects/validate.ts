@@ -111,6 +111,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   parenlessCalls: 'b',
   arrayTransposes: 'b',
   viewConstants: 'l',
+  blockCommentLines: 'b',
   functionScope: 's',
   intBits: 'n',
   colonsAnnotate: 'b',

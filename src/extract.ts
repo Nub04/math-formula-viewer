@@ -126,10 +126,10 @@ function skipStep(line: string, i: number, dialect: Dialect, state: Skipped): [n
     return line.startsWith(inner, i) ? [i + inner.length, { skip: state.skip, inner: false }] : [i + 1, state];
   }
   if (inner) {
-    const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
+    const close = blockCloser(line, i, dialect);
     return close ? [i + close[1].length, { skip: state.skip, inner: false }] : [i + 1, state];
   }
-  const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+  const open = blockOpener(line, i, dialect);
   if (open) return [i + open[0].length, { skip: state.skip, inner: true }];
   if (dialect.lineComment.some((m) => line.startsWith(m, i))) return [line.length, state];
   const ch = line[i];
@@ -153,6 +153,21 @@ function skipAt(line: string, i: number, dialect: Dialect): number {
   return line[j] === '(' ? j + 1 : -1;
 }
 
+/**
+ * The block comment opening at `i`, if any. Where block comments take lines
+ * of their own (MATLAB's `%{`), only a line holding the opener alone opens one.
+ */
+function blockOpener(line: string, i: number, dialect: Dialect): [string, string] | undefined {
+  const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+  return open && (!dialect.blockCommentLines || line.trim() === open[0]) ? open : undefined;
+}
+
+/** The block comment closing at `i`, if any (alone on its line where {@link blockOpener} asks so). */
+function blockCloser(line: string, i: number, dialect: Dialect): [string, string] | undefined {
+  const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
+  return close && (!dialect.blockCommentLines || line.trim() === close[1]) ? close : undefined;
+}
+
 /** True when a state is inside a block comment, at any depth. */
 const inComment = (state: BlockState): boolean => state === true || typeof state === 'number';
 
@@ -163,10 +178,10 @@ const inComment = (state: BlockState): boolean => state === true || typeof state
  */
 function commentStep(line: string, i: number, dialect: Dialect, state: BlockState): [number, BlockState] {
   if (dialect.nestedComments) {
-    const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const open = blockOpener(line, i, dialect);
     if (open) return [i + open[0].length, (state as number) + 1];
   }
-  const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
+  const close = blockCloser(line, i, dialect);
   if (!close) return [i + 1, state];
   const depth = typeof state === 'number' ? state - 1 : 0;
   return [i + close[1].length, depth > 0 ? depth : false];
@@ -272,12 +287,12 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       continue;
     }
     if (
-      !dialect.blockComment.some(([o]) => line.startsWith(o, i)) &&
+      !blockOpener(line, i, dialect) !== undefined &&
       dialect.lineComment.some((m) => line.startsWith(m, i))
     ) {
       return { region: i >= column ? 'code' : 'comment', inBlock };
     }
-    const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const open = blockOpener(line, i, dialect);
     if (open) {
       inBlock = dialect.nestedComments ? 1 : true;
       i += open[0].length;
@@ -409,7 +424,7 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
     }
     // A block opener that begins with a line marker (`#=` in Julia, `--[[`
     // in Lua) is the block comment.
-    const blockFirst = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const blockFirst = blockOpener(line, i, dialect);
     const lineMarker = blockFirst ? undefined : dialect.lineComment.find((m) => line.startsWith(m, i));
     if (lineMarker) {
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
@@ -417,7 +432,7 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
       comment = line.slice(commentAt);
       return { code: noCode ? '' : codeParts.join(' '), comment, commentAt, endsInBlock: false };
     }
-    const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+    const open = blockOpener(line, i, dialect);
     if (open) {
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
       codeFrom = -1;

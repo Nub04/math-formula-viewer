@@ -488,6 +488,8 @@ export interface SyntaxSpec {
    * or its function does.
    */
   viewConstants?: string[];
+  /** Block comment delimiters count only alone on their line (MATLAB's `%{` and `%}`). */
+  blockCommentLines?: boolean;
   /** How a function's body is found: by `end` (MATLAB, Octave), by indentation (Sage), or `BEGIN`/`END` (HP PPL). */
   functionScope?: 'end' | 'indent' | 'begin';
   /** `name::Type` annotates the name before it with a type (Julia), where Fortran's `real :: x` names after. */

@@ -1921,6 +1921,13 @@ console.log('long lines in view');
 // A line over the length limit above may bind anything: the constant is not drawn.
 silent('matlab a long line above', 'matlab', 'x = [' + '1, '.repeat(3000) + '1];\ny = exp(i*w*t);');
 
+console.log('matlab block comments alone on a line');
+// MATLAB's %{ and %} open and close a block only alone on their line.
+line('matlab %{ after code is a line comment', 'matlab', 'y = a*b; %{ note\nz = c*d;', R`z = c \cdot d`);
+line('matlab %{ with text is a line comment', 'matlab', '%{ text }\nz = c*d;', R`z = c \cdot d`);
+silent('matlab inside a block', 'matlab', '%{\nz = c*d;');
+line('octave after a block', 'octave', '%{\nfor e = 1:n\n%}\nz = c*d;', R`z = c \cdot d`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

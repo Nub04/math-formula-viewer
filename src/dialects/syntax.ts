@@ -781,6 +781,7 @@ const matlab: SyntaxSpec = {
   lineComment: ['%', '#'],
   // `%{ ... %}` on lines of their own.
   blockComment: [['%{', '%}']],
+  blockCommentLines: true,
   stringDelims: ['"'],
   docMarkers: [],
   infix: {
