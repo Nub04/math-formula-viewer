@@ -632,6 +632,26 @@ function assignedNames(statements: Statement[], dialect: Dialect, limits: Limits
   return out;
 }
 
+/**
+ * The names the statements of a line declare with a number type (`float s`,
+ * `let a: f32`): numbers in the line's other statements. A name declared
+ * twice, once otherwise, is left out.
+ */
+function scalarNames(statements: Statement[], dialect: Dialect, limits: Limits): Set<string> {
+  const scalarTypes = [...(dialect.floatTypes ?? []), ...(dialect.intTypes ?? [])];
+  const out = new Set<string>();
+  const other = new Set<string>();
+  for (const s of statements) {
+    const scalar = (s.typeWords ?? []).some((w) => scalarTypes.includes(w)) || (s.annotation !== undefined && scalarTypes.includes(s.annotation));
+    for (const target of s.targets ?? []) {
+      const name = targetName(target, dialect, limits);
+      if (name) (scalar ? out : other).add(name);
+    }
+  }
+  for (const name of other) out.delete(name);
+  return out;
+}
+
 /** The names a reader sees assigned in the code beside a formula, as `[key, tex]`. */
 function namesShown(names: string[], dialect: Dialect, seed?: ReadonlySet<string>): Array<[string, string]> {
   const out: Array<[string, string]> = [];
@@ -753,7 +773,9 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   // (`pi = 2; c = pi * r`), whichever comes first.
   const assigned = assignedNames(statements, dialect, limits);
   const lineVariables = assigned.length ? new Set(assigned.map((n) => foldCase(n, dialect))) : undefined;
-  const drawAll = (seed?: ReadonlySet<string>): Array<Drawing | undefined> => statements.map((s) => statementDrawing(s, dialect, limits, seed, lineVariables));
+  const scalars = scalarNames(statements, dialect, limits);
+  const lineDialect: Dialect = scalars.size ? { ...dialect, scalarNames: scalars } : dialect;
+  const drawAll = (seed?: ReadonlySet<string>): Array<Drawing | undefined> => statements.map((s) => statementDrawing(s, lineDialect, limits, seed, lineVariables));
   // What the line shows: every drawn source, each wrapping width as its own
   // statement's (two widths may differ), and the names of statements that
   // are not drawn, which the reader sees in the code beside the formula.

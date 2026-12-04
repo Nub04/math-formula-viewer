@@ -1407,6 +1407,16 @@ line('c long double keeps a real quotient', 'c', 'long double y = 1.0 / 3.0;', R
 line('cpp long double keeps a root', 'cpp', 'long double y = std::sqrt(x);', R`y = \sqrt{x}`);
 line('c long int still truncates', 'c', 'long int k = x * 0.5;', R`k = \operatorname{trunc}\left(x \cdot 0.5\right)`);
 
+console.log('a scalar declared on the line');
+// A name the line declares with a scalar type is a scalar in a shader product.
+eq('wgsl a product of names declared f32', lineFormulas('wgsl', 'let a: f32 = 2.0; let y = a * a;', DEFAULT_LIMITS).join(' | '), R`y = a \cdot a`);
+eq('metal a scalar declared on the line scales', lineFormulas('metal', 'float s = 2.0; auto y = s * r;', DEFAULT_LIMITS).join(' | '), R`y = s \cdot r`);
+eq('glsl a scalar declared on the line scales a vector', lineFormulas('glsl', 'float s = 2.0; vec3 y = s * v;', DEFAULT_LIMITS).join(' | '), R`y = s \cdot v`);
+// A name declared as a vector is not.
+silent('wgsl a product of names declared vec3f', 'wgsl', 'let a: vec3f = v; let y = a * a;');
+// Neither operand certainly scalar: still undrawn.
+silent('glsl an update of array elements', 'glsl', 'c += w[i] * v[i];');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

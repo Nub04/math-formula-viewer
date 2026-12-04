@@ -696,7 +696,7 @@ function isScalarValue(node: Node, dialect: Dialect): boolean {
     case 'num':
       return true;
     case 'name':
-      return constantLatex(node.v, dialect) !== undefined;
+      return constantLatex(node.v, dialect) !== undefined || dialect.scalarNames?.has(node.v) === true;
     case 'group':
       return isScalarValue(node.inner, dialect);
     case 'unary':

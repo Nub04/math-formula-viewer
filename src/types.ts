@@ -612,6 +612,11 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
   variables?: ReadonlySet<string>;
   /** For one statement only: it declares a BigInt type, so every value in it is one. */
   allBigInt?: boolean;
+  /**
+   * For one line only: names a statement on it declares with a number type
+   * (`float s = 2.0;`), which are numbers, not vectors, in its other statements.
+   */
+  scalarNames?: ReadonlySet<string>;
   /** For one statement only: it declares a number type (`float y = ...`), so its value is a number, not a vector. */
   scalarResult?: boolean;
   /** For one statement only: it declares an unsigned integer type, so wrapping arithmetic in it is mod 2^n. */

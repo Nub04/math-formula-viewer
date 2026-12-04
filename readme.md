@@ -820,7 +820,9 @@ matrices or multiplies vectors component-wise, by the operands' types, and
 `a \cdot b` between two vectors would read as their dot product. It is
 drawn `\cdot` only where the line shows a number: a literal or constant on
 one side, a conversion to a number type (`f32(k)`), `dot` or `length`, a
-statement that declares a number (`float y = a * b;`), or a subscript.
+name another statement of the line declares a number (`float s = 2.0;
+auto y = s * r;`), a statement that declares a number
+(`float y = a * b;`), or a subscript.
 Otherwise (`vec3 y = a * b;`, `p = mvp * vec4f(pos, 1.0)`) it is not drawn.
 HLSL's `*` is always component-wise and is drawn `\odot`, or `\cdot` for a
 number.
