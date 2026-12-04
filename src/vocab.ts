@@ -404,6 +404,32 @@ export function templateAt(n: Notation, arity: number): FuncSpec | undefined {
   return Object.prototype.hasOwnProperty.call(n.at, arity) ? n.at[arity] : undefined;
 }
 
+/**
+ * Probability distributions, by name and number of parameters: drawn only
+ * on the right of a sampling statement (`y ~ normal(mu, sigma)`), never as
+ * a function, so the Beta function `beta(a, b)` stays B(a, b). A closed
+ * table; a name not here is drawn by the generic rule. Each entry fixes its
+ * parameters' meaning: Stan's `normal` takes the standard deviation, so the
+ * variance is its square.
+ */
+const DISTRIBUTIONS: Readonly<Record<string, FuncSpec>> = {
+  'normal/2': fn('\\mathcal{N}\\left(#1,\\;#(2)^{2}\\right)'),
+  'multinormal/2': fn('\\mathcal{N}\\left(#1,\\;#2\\right)'),
+  'uniform/2': fn('\\mathcal{U}\\left(#1,\\;#2\\right)'),
+  'bernoulli/1': fn('\\operatorname{Bernoulli}\\left(#1\\right)'),
+  'binomial/2': fn('\\operatorname{Binomial}\\left(#1,\\;#2\\right)'),
+  'poisson/1': fn('\\operatorname{Poisson}\\left(#1\\right)'),
+  'beta/2': fn('\\operatorname{Beta}\\left(#1,\\;#2\\right)'),
+  'cauchy/2': fn('\\operatorname{Cauchy}\\left(#1,\\;#2\\right)'),
+  'dirichlet/1': fn('\\operatorname{Dir}\\left(#1\\right)')
+};
+
+/** The notation of a distribution written with `arity` parameters, by its squashed name, or undefined. */
+export function distribution(squashed: string, arity: number): FuncSpec | undefined {
+  const key = `${squashed}/${arity}`;
+  return Object.prototype.hasOwnProperty.call(DISTRIBUTIONS, key) ? DISTRIBUTIONS[key] : undefined;
+}
+
 /** Number of entries and aliases, for the report. */
 export const VOCABULARY_SIZE = { entries: Object.keys(N).length, aliases: Object.keys(ALIASES).length };
 

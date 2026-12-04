@@ -32,6 +32,7 @@ export interface OpNotation {
 
 /** Render precedences, named for readability. */
 export const P = {
+  SIM: 5,
   LOR: 10,
   LAND: 12,
   BOR: 13,
@@ -115,7 +116,15 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   irem: op('\\operatorname{rem}\\left(#1,\\;#2\\right)', P.ATOM),
   pow: op('#(1)^{#2}', P.POW),
   /** A cast or type ascription: renders its left operand alone. */
-  cast: op('#1', P.ATOM)
+  cast: op('#1', P.ATOM),
+  /**
+   * A sampling statement, Stan's `y ~ normal(mu, sigma)`: the left side is
+   * distributed as the right, which the emitter reads against the closed
+   * table of distributions (`vocab.ts`), never the function vocabulary.
+   */
+  sim: op('#1 \\sim #2', P.SIM),
+  /** The bar of a conditional density, Stan's `normal_lpdf(y | mu, sigma)`. */
+  given: op('#1 \\mid #2', P.SIM)
 };
 
 /** Prefix meanings. */

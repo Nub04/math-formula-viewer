@@ -269,6 +269,11 @@ function direct(stem: string, arity: number, pos: Position, path: string[], dial
   if (convention === 'base-first' && canonical(stem) === 'log' && arity === 2) {
     return { spec: { latex: '\\log_{#1}\\left(#2\\right)' }, key: 'log' };
   }
+  // A constant the library spells as a call of nothing: Stan's `pi()`.
+  if (convention === 'constant') {
+    const tex = arity === 0 ? atom(stem.toUpperCase()) : undefined;
+    return tex ? { spec: { latex: tex }, key: 'constant' } : undefined;
+  }
   let key = convention ?? stem;
   let n = notation(key);
   if (!n || !reachable(n, pos)) return undefined;

@@ -155,6 +155,18 @@ function trailingTarget(toks: Token[], from: number, to: number, dialect: Dialec
   }
 }
 
+/** The index of the `>` that closes the `<` at `open`, or -1. */
+function closingAngle(toks: Token[], open: number): number {
+  let depth = 0;
+  for (let i = open; i < toks.length; i++) {
+    if (toks[i].text === '<') depth++;
+    else if (toks[i].text === '>') depth--;
+    else if (toks[i].text === '>>' || toks[i].text === '>=' || toks[i].text === '<=') return -1;
+    if (depth === 0) return i;
+  }
+  return -1;
+}
+
 /** The `<`/`>` nesting at token `at`, counted from `from`. */
 function angleDepth(toks: Token[], from: number, at: number): number {
   let depth = 0;
@@ -273,6 +285,13 @@ function readStatement(seg: string, dialect: Dialect, limits: Limits): Statement
   }
   // Drop the eof token.
   if (toks.length && toks[toks.length - 1].kind === 'eof') toks = toks.slice(0, -1);
+  // A bounded type, Stan's `real<lower=0> sigma`: the bounds are part of
+  // the type, and their `=` assigns nothing. Unbalanced, nothing is read.
+  if (isWord(toks[0], dialect.boundedTypes, dialect) && toks[1]?.text === '<') {
+    const close = closingAngle(toks, 1);
+    if (close < 0) return undefined;
+    toks = [toks[0], ...toks.slice(close + 1)];
+  }
   if (braces && !bracesAreArgumentLists(toks)) return undefined;
   return readTokens(seg, toks, 0, toks.length, dialect, 0);
 }

@@ -979,6 +979,33 @@ line('python a line after a triple-quoted string', 'python', 's = """\nnote\n"""
 silent('c a line inside a block comment', 'c', '/* old\ny = a * b;');
 line('c a line after a block comment', 'c', '/* old */\ny = a * b;', 'y = a \\cdot b');
 
+console.log('stan');
+line('stan sampling from a normal takes the standard deviation', 'stan', 'y ~ normal(alpha + beta * x, sigma);', 'y \\sim \\mathcal{N}\\left(\\alpha + \\beta \\cdot x,\\;\\sigma^{2}\\right)');
+line('stan multivariate normal takes the covariance', 'stan', 'y ~ multi_normal(mu, Sigma);', 'y \\sim \\mathcal{N}\\left(\\mu,\\;\\Sigma\\right)');
+line('stan a distribution out of the table is generic', 'stan', 'y ~ student_t(nu, mu, sigma);', 'y \\sim \\operatorname{student\\_t}\\left(\\nu,\\;\\mu,\\;\\sigma\\right)');
+line('stan beta sampled is the distribution', 'stan', 'theta ~ beta(1, 1);', '\\theta \\sim \\operatorname{Beta}\\left(1,\\;1\\right)');
+line('stan beta called is the function', 'stan', 'b = beta(p, q) + 1;', 'b = \\mathrm{B}\\left(p,\\;q\\right) + 1');
+line('stan normal called is no distribution', 'stan', 'y = normal(a, b) + 1;', 'y = \\operatorname{normal}\\left(a,\\;b\\right) + 1');
+line('stan an indexed sample', 'stan', 'x[n] ~ poisson(lambda[n]);', 'x_{n} \\sim \\operatorname{Poisson}\\left(\\lambda_{n}\\right)');
+silent('stan a truncated sample', 'stan', 'y ~ normal(0, 1) T[0, ];');
+silent('stan a sample of nothing named', 'stan', 'y ~ (a + b);');
+line('stan target increment with a conditional density', 'stan', 'target += normal_lpdf(y | mu, sigma);', '\\mathit{target} \\mathrel{+}= \\operatorname{normal\\_lpdf}\\left(y \\mid \\mu,\\;\\sigma\\right)');
+line('stan bounds are part of the type', 'stan', 'real<lower=0> s = sqrt(v);', 's = \\sqrt{v}');
+line('stan bounds and a size', 'stan', 'vector<lower=0>[N] lambda = exp(eta);', '\\lambda = e^{\\eta}');
+silent('stan a bounded declaration', 'stan', 'real<lower=0> sigma;');
+silent('stan unbalanced bounds', 'stan', 'real<lower=0 s = sqrt(v);');
+line('stan power is right associative', 'stan', 'z = 2^3^2;', 'z = 2^{3^{2}}');
+line('stan a sign below the power', 'stan', 'y = -x^2;', 'y = -\\left(x^{2}\\right)');
+line('stan integer division and remainder truncate', 'stan', 'q = a %/% b + a % b;', 'q = \\operatorname{trunc}\\left(\\frac{a}{b}\\right) + \\operatorname{rem}\\left(a,\\;b\\right)');
+line('stan integer literals divide as integers', 'stan', 'q = 7 / 2;', 'q = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('stan element-wise operators', 'stan', 'C = A .* B + D ./ E;', 'C = A \\odot B + D \\oslash E');
+line('stan transpose', 'stan', "S = X' * X;", 'S = X^{\\mathsf{T}} \\cdot X');
+line('stan left division', 'stan', 'w = A \\ b;', 'w = A^{-1} b');
+line('stan inv is a reciprocal', 'stan', 'v = inv(x) + inverse(M);', 'v = \\frac{1}{x} + M^{-1}');
+line('stan constants are calls of nothing', 'stan', 'c = pi() * square(r);', 'c = \\pi \\cdot r^{2}');
+silent('stan ln 2 is not log2 of nothing drawn as a call', 'stan', 'r = log2();');
+line('stan imaginary literal', 'stan', 'z = 3 + 2i;', 'z = 3 + 2\\,i');
+
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
 // "undefined" into the TeX, in every dialect.

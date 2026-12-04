@@ -57,6 +57,8 @@
     "onLanguage:wgsl",
     "onLanguage:metal",
     "onLanguage:lean4",
+    "onLanguage:stan",
+    "onLanguage:stanfunctions",
     "onLanguage:latex",
     "onLanguage:markdown",
     "onNotebook:jupyter-notebook"

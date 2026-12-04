@@ -351,6 +351,11 @@ export interface SyntaxSpec {
   floatTypes?: string[];
   /** Names that convert a float to an integer type by truncation (`int`). */
   intTypes?: string[];
+  /**
+   * Type words that may carry bounds in angle brackets, Stan's
+   * `real<lower=0> sigma`: the bracket is part of the type.
+   */
+  boundedTypes?: string[];
   /** Words that open a declaration before the name (`let`, `val`, `local`). */
   declWords?: string[];
   /** In a declaration the name comes first and the type after it (`var d float64 =`). */

@@ -1069,6 +1069,69 @@ const lean: SyntaxSpec = {
   }
 };
 
+/**
+ * Stan (Reference Manual, "Expressions"): C-like, with `^` a right
+ * associative power, element-wise `.*`, `./` and `.^`, `\\` left
+ * division, `%/%` integer division, the postfix transpose `'` and the
+ * sampling statement `y ~ normal(mu, sigma)`.
+ */
+const stan: SyntaxSpec = {
+  id: 'stan',
+  languages: ['stan', 'stanfunctions'],
+  lineComment: ['//'],
+  blockComment: [['/*', '*/']],
+  stringDelims: ['"'],
+  docMarkers: ['/**'],
+  infix: {
+    '~': [2, 'sim'],
+    '|': [3, 'given'],
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [17, 'lt'],
+    '>': [17, 'gt'],
+    '<=': [17, 'le'],
+    '>=': [17, 'ge'],
+    '+': [20, 'add'],
+    '-': [20, 'sub'],
+    '*': [30, 'mul'],
+    '/': [30, 'div'],
+    '.*': [30, 'had'],
+    './': [30, 'hdiv'],
+    // Stan's `%` takes integers and truncates, as C++ does.
+    '%': [30, 'irem'],
+    '\\': [35, 'ldiv'],
+    '%/%': [35, 'truncdiv'],
+    '^': [60, 'pow', 'R'],
+    '.^': [60, 'pow', 'R']
+  },
+  // A sign binds looser than `^`: `-x^2` is `-(x^2)`.
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '!': [50, 'not'] },
+  postfix: { "'": [90, 'transpose'] },
+  assign: ['='],
+  compound: ['+=', '-=', '*=', '/=', '.*=', './='],
+  member: [],
+  numSuffix: [],
+  imagSuffix: ['i'],
+  quotePostfix: true,
+  intQuotient: true,
+  intTypes: ['int'],
+  ternary: 'c',
+  boundedTypes: ['int', 'real', 'complex', 'vector', 'row_vector', 'matrix', 'simplex', 'ordered', 'positive_ordered', 'unit_vector', 'sum_to_zero_vector', 'cov_matrix', 'corr_matrix', 'cholesky_factor_cov', 'cholesky_factor_corr', 'array'],
+  directiveLeads: ['#'],
+  // `inv(x)` is 1/x, element-wise; the matrix inverse is `inverse`.
+  // Constants are calls of nothing: `pi()`, `e()`, `sqrt2()`.
+  conventions: {
+    'inv/1': 'recip',
+    'pi/0': 'constant',
+    'e/0': 'constant',
+    'sqrt2/0': 'constant',
+    'positiveinfinity/0': 'constant',
+    'negativeinfinity/0': 'constant'
+  }
+};
+
 /** Every language, in registration order. */
 export const syntaxes: SyntaxSpec[] = [
   c,
@@ -1094,5 +1157,6 @@ export const syntaxes: SyntaxSpec[] = [
   hlsl,
   wgsl,
   metal,
-  lean
+  lean,
+  stan
 ];

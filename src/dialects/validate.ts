@@ -80,6 +80,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   lambda: 'a',
   floatTypes: 'l',
   intTypes: 'l',
+  boundedTypes: 'l',
   declWords: 'l',
   typeAfterName: 'b',
   refuse: 'l',

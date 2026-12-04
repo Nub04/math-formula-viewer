@@ -18,7 +18,7 @@ import { stripDigitSeparators, stripNumericSuffix, syntaxError } from './lexer';
 import { constantLatex, displayName, isLibrarySpelling, isMathNamespace, isMathWord, isValueQualifier, resolveName, splitPath, squash, type Resolved } from './names';
 import { INFIX_NOTATION, P } from './ops';
 import type { Dialect, Emitted, FuncSpec, NamedArg, Node, OpSpec } from './types';
-import { isVariadic, notation } from './vocab';
+import { distribution, isVariadic, notation } from './vocab';
 
 // ---------------------------------------------------------------- identifiers
 
@@ -761,6 +761,25 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
 
 // ---------------------------------------------------------------- operators
 
+/**
+ * A sampling statement, `y ~ normal(mu, sigma)`: the right side is a
+ * distribution, read against the closed table of distributions and
+ * otherwise drawn by the generic rule, never against the function
+ * vocabulary (`beta(a, b)` there is the Beta distribution, not B(a, b)).
+ */
+function emitSampling(l: Node, r: Node, spec: OpSpec, dialect: Dialect): Emitted {
+  if (r.t !== 'call' || r.named?.length || r.args.some((a) => a.t === 'str' || a.t === 'lambda')) throw syntaxError('a sampling statement that is not a distribution');
+  const { path, last } = splitPath(r.name, dialect);
+  if (path.length) throw syntaxError('a qualified distribution');
+  const left = emitNode(l, dialect);
+  const args = r.args.map((a) => emitNode(a, dialect));
+  const known = distribution(squash(last), args.length);
+  const right = known
+    ? { tex: applyTemplate(known.latex, args.map((a) => a.tex), args.map(atomOrParen), args.map((a) => a.tex), args.map(termOrParen), args.map(unitOrParen)), prec: 100 }
+    : emitGeneric(headOf(last), args, []);
+  return { tex: applyTemplate(spec.latex, [left.tex, right.tex], [], [], [], []), prec: spec.rprec };
+}
+
 /** The notation of the invisible-times node the parser builds for `2x`. */
 const COEF: OpSpec = { prec: 59, assoc: 'left', sem: 'coef', latex: INFIX_NOTATION.coef.latex, rprec: INFIX_NOTATION.coef.rprec };
 const MUL: OpSpec = { prec: 30, assoc: 'left', sem: 'mul', latex: INFIX_NOTATION.mul.latex, rprec: INFIX_NOTATION.mul.rprec };
@@ -1023,6 +1042,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec?.sem === 'cast' && node.r.t !== 'name') throw syntaxError('a cast to an expression');
       // `x as i32`: a cast to an integer type truncates; any other cast is transparent.
       if (spec?.sem === 'cast' && isIntegerType(node.r, dialect)) return emitCast('int', emitNode(node.l, dialect));
+      if (spec?.sem === 'sim') return emitSampling(node.l, node.r, spec, dialect);
       const left = emitNode(node.l, dialect);
       const right = emitNode(node.r, dialect);
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };
