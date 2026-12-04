@@ -52,6 +52,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   stringDelims: 'L',
   blockStrings: 'l',
   nestedComments: 'b',
+  skipCalls: 'l',
   docMarkers: 'L',
   infix: 'O',
   prefix: 'O',

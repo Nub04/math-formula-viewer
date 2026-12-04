@@ -282,6 +282,12 @@ export interface SyntaxSpec {
   blockStrings?: string[];
   /** A block comment inside a block comment opens another level, closed by its own closer (Wolfram's `(* (* *) *)`). */
   nestedComments?: boolean;
+  /**
+   * Calls that are never code, from the word to its closing bracket however
+   * many lines that takes, strings and comments inside honoured: Modelica's
+   * `annotation(...)`, which holds documentation and layout.
+   */
+  skipCalls?: string[];
   /** Documentation comment markers. */
   docMarkers: string[];
   /** Infix operators by spelling. Word operators (`and`, `MOD`) are spelled as words. */

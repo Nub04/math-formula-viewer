@@ -233,7 +233,7 @@ test('splitLineComment ends in the same block state as scanLine, in every dialec
       const length = next(14);
       for (let k = 0; k < length; k++) line += pieces[next(pieces.length)];
       for (const inBlock of [false, true, ...(dialect.blockStrings ?? [])]) {
-        assert.equal(
+        assert.deepEqual(
           splitLineComment(line, dialect, inBlock).endsInBlock,
           scanLine(line, line.length, dialect, inBlock).inBlock,
           `${id} ${JSON.stringify(line)} starting ${inBlock ? `inside ${inBlock}` : 'outside'} a block`
@@ -329,4 +329,34 @@ test('a block comment that nests closes only at its own depth', () => {
   assert.equal(splitLineComment('(* old (* inner *) y = x; *)', flat, false).code, '  y = x; *)');
   assert.deepEqual(classifyRegion(['(* a', '(* b *)', 'y = 1', '*)', 'z = 2'], 2, 2, nest), 'comment');
   assert.deepEqual(classifyRegion(['(* a', '(* b *)', 'y = 1', '*)', 'z = 2'], 4, 2, nest), 'code');
+});
+
+test('a call the language marks to skip is never code, however many lines it runs over', () => {
+  const mo = { ...c, stringDelims: ['"'], blockStrings: ['"'], skipCalls: ['annotation'] };
+  // On one line: the code around it stays, the call goes, brackets inside
+  // its strings and comments included.
+  assert.equal(splitLineComment('parameter Real k = 1 annotation(Dialog(group="a(b"));', mo, false).code, 'parameter Real k = 1  ;');
+  assert.equal(splitLineComment('k = 1 annotation (x = f(a) /* ) */ // )', mo, false).code, 'k = 1 ');
+  // Across lines: open brackets and an open string inside it carry over.
+  const doc = ['  annotation(Documentation(info="<html>', '<pre>', 'i = Ids (e - 1)', '</pre></html>"),', '    experiment(StopTime=1.0));', 'y = a * b;'];
+  const states: unknown[] = [];
+  let state: Parameters<typeof scanLine>[3] = false;
+  for (const line of doc) {
+    const parts = splitLineComment(line, mo, state);
+    states.push(parts.endsInBlock);
+    assert.deepEqual(parts.endsInBlock, scanLine(line, line.length, mo, state).inBlock, line);
+    if (line !== 'y = a * b;' && line !== '    experiment(StopTime=1.0));') assert.equal(parts.code.trim(), '', line);
+    state = parts.endsInBlock;
+  }
+  assert.deepEqual(states, [{ skip: 2, inner: '"' }, { skip: 2, inner: '"' }, { skip: 2, inner: '"' }, { skip: 1, inner: false }, false, false]);
+  assert.equal(splitLineComment(doc[4], mo, { skip: 1, inner: false }).code, ';');
+  // Inside it is never code, even with comments shown.
+  assert.equal(classifyRegion(doc, 2, 5, mo), 'string');
+  assert.equal(classifyRegion(doc, 5, 5, mo), 'code');
+  // Only the word itself, followed by its bracket.
+  assert.equal(splitLineComment('myannotation(a) = b * c', mo, false).code, 'myannotation(a) = b * c');
+  assert.equal(splitLineComment('annotation_x(a) = b * c', mo, false).code, 'annotation_x(a) = b * c');
+  assert.equal(splitLineComment('annotation = b * c', mo, false).code, 'annotation = b * c');
+  // Elsewhere nothing changes.
+  assert.equal(splitLineComment('y = annotation(a) * b;', c, false).code, 'y = annotation(a) * b;');
 });

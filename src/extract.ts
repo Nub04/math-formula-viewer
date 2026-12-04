@@ -80,7 +80,8 @@ function scanLeads(dialect: Dialect): ScanLeads {
       dialect.lineComment.map((m) => m[0] ?? '').join('') +
       dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
       dialect.stringDelims.join('') +
-      (dialect.blockStrings ?? []).map((d) => d[0] ?? '').join('');
+      (dialect.blockStrings ?? []).map((d) => d[0] ?? '').join('') +
+      (dialect.skipCalls ?? []).map((w) => w[0] ?? '').join('');
     const ascii = new Uint8Array(128);
     for (let k = 0; k < code.length; k++) {
       const c = code.charCodeAt(k);
@@ -101,7 +102,56 @@ function scanLeads(dialect: Dialect): ScanLeads {
  * comment (`true`, or its depth where comments nest), or a multi-line
  * string, named by its delimiter.
  */
-export type BlockState = boolean | string | number;
+export type BlockState = boolean | string | number | Skipped;
+
+/**
+ * Inside a call the language marks to skip (Modelica's `annotation(...)`):
+ * how many brackets are open, and whether a comment (`true`) or a string
+ * (its delimiter) is open inside them.
+ */
+export interface Skipped {
+  skip: number;
+  inner: boolean | string;
+}
+
+/**
+ * One step inside a skipped call at `i`. Brackets inside its strings and
+ * comments do not count, and its strings run on over lines. The state is
+ * `false` once its last bracket closes.
+ */
+function skipStep(line: string, i: number, dialect: Dialect, state: Skipped): [number, BlockState] {
+  const inner = state.inner;
+  if (typeof inner === 'string') {
+    if (line.charCodeAt(i) === 92) return [i + 2, state];
+    return line.startsWith(inner, i) ? [i + inner.length, { skip: state.skip, inner: false }] : [i + 1, state];
+  }
+  if (inner) {
+    const close = dialect.blockComment.find(([, m]) => line.startsWith(m, i));
+    return close ? [i + close[1].length, { skip: state.skip, inner: false }] : [i + 1, state];
+  }
+  const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
+  if (open) return [i + open[0].length, { skip: state.skip, inner: true }];
+  if (dialect.lineComment.some((m) => line.startsWith(m, i))) return [line.length, state];
+  const ch = line[i];
+  const quote = dialect.blockStrings?.find((d) => line.startsWith(d, i)) ?? (dialect.stringDelims.includes(ch) ? ch : undefined);
+  if (quote) return [i + quote.length, { skip: state.skip, inner: quote }];
+  if (ch === '(') return [i + 1, { skip: state.skip + 1, inner: false }];
+  if (ch === ')') return [i + 1, state.skip > 1 ? { skip: state.skip - 1, inner: false } : false];
+  return [i + 1, state];
+}
+
+/**
+ * Where a call to skip starts at `i` (a word of `skipCalls`, not inside a
+ * longer name, and its `(`), the index past the bracket; else -1.
+ */
+function skipAt(line: string, i: number, dialect: Dialect): number {
+  if (!dialect.skipCalls || isWordCode(line.charCodeAt(i - 1))) return -1;
+  const word = dialect.skipCalls.find((w) => line.startsWith(w, i) && !isWordCode(line.charCodeAt(i + w.length)));
+  if (!word) return -1;
+  let j = i + word.length;
+  while (line[j] === ' ' || line[j] === '\t') j++;
+  return line[j] === '(' ? j + 1 : -1;
+}
 
 /** True when a state is inside a block comment, at any depth. */
 const inComment = (state: BlockState): boolean => state === true || typeof state === 'number';
@@ -178,6 +228,10 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
   while (i < line.length) {
     if (i >= column) break;
     const c = line.charCodeAt(i);
+    if (typeof inBlock === 'object') {
+      [i, inBlock] = skipStep(line, i, dialect, inBlock);
+      continue;
+    }
     if (typeof inBlock === 'string') {
       if (c === 92) {
         // backslash
@@ -237,9 +291,16 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i++;
       continue;
     }
+    const skipped = skipAt(line, i, dialect);
+    if (skipped >= 0) {
+      inBlock = { skip: 1, inner: false };
+      i = skipped;
+      continue;
+    }
     i++;
   }
-  if (typeof inBlock === 'string') return { region: 'string', inBlock };
+  // A skipped call is never drawn, even where comments are.
+  if (typeof inBlock === 'string' || typeof inBlock === 'object') return { region: 'string', inBlock };
   if (inComment(inBlock)) return { region: 'comment', inBlock };
   if (quote >= 0) return { region: 'string', inBlock };
   return { region: 'code', inBlock };
@@ -293,6 +354,11 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
 
   while (i < line.length) {
     const c = line.charCodeAt(i);
+    if (typeof inBlock === 'object') {
+      [i, inBlock] = skipStep(line, i, dialect, inBlock);
+      if (inBlock === false) codeFrom = i;
+      continue;
+    }
     if (typeof inBlock === 'string') {
       if (c === 92) {
         // backslash
@@ -367,6 +433,14 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockS
     if (dialect.stringDelims.includes(line[i])) {
       quote = c;
       i++;
+      continue;
+    }
+    const skipped = skipAt(line, i, dialect);
+    if (skipped >= 0) {
+      if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
+      codeFrom = -1;
+      inBlock = { skip: 1, inner: false };
+      i = skipped;
       continue;
     }
     i++;
