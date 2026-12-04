@@ -590,6 +590,11 @@ line('swift unannotated var of literals truncates', 'swift', 'var r = (7 + 1) / 
 line('swift literals beside a name stay a fraction', 'swift', 'let r = 7 / 2 * x', 'r = \\frac{7}{2} \\cdot x');
 line('swift a float literal keeps the fraction', 'swift', 'let r = 7 / 2 + 0.5', 'r = \\frac{7}{2} + 0.5');
 line('swift assignment of literals stays a fraction', 'swift', 'r = 7 / 2', 'r = \\frac{7}{2}');
+// Swift's `as` binds looser than `/`: in `7 as Double / 2` the type operand
+// is `Double / 2`, which no reading draws.
+silent('swift a cast whose type is an expression', 'swift', 'let r = 7 as Double / 2');
+silent('swift a cast to Int whose type is an expression', 'swift', 'let r = x as Int / 2');
+line('rust a cast to a type name is still read', 'rust', 'let r = x as f64 / 2.0;', 'r = \\frac{x}{2.0}');
 // A type annotation is a declared type too: `let y: i32 = n / 2;` divides integers.
 line('rust an annotated integer halves by truncation', 'rust', 'let y: i32 = n / 2;', 'y = \\operatorname{trunc}\\left(\\frac{n}{2}\\right)');
 line('kotlin an annotated Int halves by truncation', 'kotlin', 'val q: Int = n / 2', 'q = \\operatorname{trunc}\\left(\\frac{n}{2}\\right)');

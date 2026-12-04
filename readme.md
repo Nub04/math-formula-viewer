@@ -612,6 +612,8 @@ one at a time.
 in HP PPL, base first in Julia and Zig. `atan2(y, x)` takes its arguments in
 that order everywhere.
 
+A cast's type operand must be a type name: Swift's `as` binds looser than
+`/`, so `7 as Double / 2` casts to `Double / 2`, and the line is not drawn.
 Rust's `as` to a floating type is parsed and then discarded:
 `total as f64 / count as f64` renders as a plain fraction. That cast is noise
 in a formula, but it has to be *parsed* or the whole line fails. A cast to an

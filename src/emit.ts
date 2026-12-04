@@ -980,6 +980,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       let spec = infixSpec(node.op, dialect);
       // The operands of an integer-only remainder are integers.
       if (spec?.sem === 'irem') node = { t: 'binary', op: node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
+      // A cast's type operand must be a type: Swift's `7 as Double / 2` casts
+      // to `Double / 2`, which no reading draws.
+      if (spec?.sem === 'cast' && node.r.t !== 'name') throw syntaxError('a cast to an expression');
       // `x as i32`: a cast to an integer type truncates; any other cast is transparent.
       if (spec?.sem === 'cast' && isIntegerType(node.r, dialect)) return emitCast('int', emitNode(node.l, dialect));
       const left = emitNode(node.l, dialect);
