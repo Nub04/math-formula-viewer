@@ -32,7 +32,7 @@ function hydrateTable(
 }
 
 /** True for a spelling made only of letters (a word operator such as `and`). */
-const isWord = (s: string): boolean => /^[A-Za-z_]+$/.test(s);
+const isWord = (s: string): boolean => /^[A-Za-z_]+$/.test(s) && /[A-Za-z]/.test(s);
 
 export function hydrate(spec: SyntaxSpec): Dialect {
   const prefix = hydrateTable(spec.prefix, PREFIX_NOTATION, false);

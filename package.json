@@ -63,6 +63,7 @@
     "onLanguage:optimica",
     "onLanguage:sage",
     "onLanguage:sagemath",
+    "onLanguage:wolfram",
     "onLanguage:latex",
     "onLanguage:markdown",
     "onNotebook:jupyter-notebook"

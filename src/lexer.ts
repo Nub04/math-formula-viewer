@@ -276,11 +276,14 @@ export function tokenize(
   const lead = dialect?.identLead ?? '';
   const quotePostfix = dialect?.quotePostfix === true;
   const kindSuffix = dialect?.numSuffix.includes('_*') === true;
-  const expLetters = 'eE' + (dialect?.expLetters ?? '');
+  const starExponent = dialect?.starExponent === true;
+  const expLetters = starExponent ? '' : 'eE' + (dialect?.expLetters ?? '');
+  // Where `_` builds a pattern, it is no letter and no digit separator.
+  const blanks = dialect?.patternBlanks === true;
   // Digit separators: `_` and C++'s `'`, except where `'` is an operator or
   // a string (MATLAB, Julia) and in Fortran, where `_` opens a kind suffix.
   const sepQuote = !quotePostfix && !kindSuffix;
-  const sepUnderscore = !kindSuffix;
+  const sepUnderscore = !kindSuffix && !blanks;
 
   const tokens: Token[] = [];
   const length = input.length;
@@ -346,6 +349,15 @@ export function tokenize(
       // Optional exponent. If what follows the letter is not a valid exponent
       // the index is restored to the letter itself, which then lexes as an
       // identifier (or a suffix).
+      // Wolfram's `1.5*^-3`.
+      if (starExponent && input.startsWith('*^', index)) {
+        let j = index + 2;
+        if (input[j] === '+' || input[j] === '-') j++;
+        if (isDigitCode(input.charCodeAt(j))) {
+          while (j < length && isDigitCode(input.charCodeAt(j))) j++;
+          index = j;
+        }
+      }
       const e = input.charCodeAt(index);
       if (expLetters.indexOf(input[index] ?? '\0') >= 0 && !Number.isNaN(e)) {
         const beforeExponent = index;
@@ -423,10 +435,10 @@ export function tokenize(
       continue;
     }
 
-    if (cls & C_IDENT_START || extra(index) || (lead.length > 0 && lead.indexOf(input[index]) >= 0 && isIdentStart(input[index + 1] ?? ''))) {
+    if ((cls & C_IDENT_START && !(blanks && c === 95)) || extra(index) || (lead.length > 0 && lead.indexOf(input[index]) >= 0 && isIdentStart(input[index + 1] ?? ''))) {
       const start = index;
       index++;
-      while (index < length && (classOf(input.charCodeAt(index)) & (C_IDENT_START | C_DIGIT) || extra(index))) index++;
+      while (index < length && (classOf(input.charCodeAt(index)) & (C_IDENT_START | C_DIGIT) || extra(index)) && !(blanks && input.charCodeAt(index) === 95)) index++;
       tokens.push({ kind: 'ident', text: input.slice(start, index), pos: start });
       continue;
     }

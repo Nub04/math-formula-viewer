@@ -221,12 +221,13 @@ test('splitLineComment ends in the same block state as scanLine, in every dialec
   // The visible-range sweep carries block-comment state from one line to the
   // next using splitLineComment alone, so it must agree with scanLine.
   const pieces = ['a', ' ', '*', '/', '/*', '*/', '//', '#', '"', "'", '`', '\\', '(*', '*)', 'x = 1;', '\u00e9', '"""', "'''"];
+  pieces.push('annotation(', ')', '(');
   let seed = 7;
   const next = (n: number) => {
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return seed % n;
   };
-  for (const id of ['c', 'python', 'rust', 'java', 'csharp', 'javascript', 'hpppl', 'julia']) {
+  for (const id of ['c', 'python', 'rust', 'java', 'csharp', 'javascript', 'hpppl', 'julia', 'wolfram', 'modelica', 'stan']) {
     const dialect = dialectFor(id)!;
     for (let i = 0; i < 3000; i++) {
       let line = '';

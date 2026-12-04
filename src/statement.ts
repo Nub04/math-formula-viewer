@@ -61,22 +61,43 @@ const C_CONDITION_WORDS: ReadonlySet<string> = new Set(['if', 'while']);
 const OPEN = new Set(['(', '[', '{']);
 const CLOSE = new Set([')', ']', '}']);
 
-/** Split `code` at `;` outside brackets. */
-function splitSemicolons(code: string): Array<[number, number]> {
+/**
+ * Split `code` at `;` outside brackets. A `;` inside one of the language's
+ * operators (Wolfram's `/;` and `;;`) separates nothing.
+ */
+function splitSemicolons(code: string, dialect: Dialect): Array<[number, number]> {
   const out: Array<[number, number]> = [];
+  const spelled = dialect.operators.filter((o) => o.length > 1 && o.includes(';'));
   let depth = 0;
   let from = 0;
   for (let i = 0; i < code.length; i++) {
     const c = code[i];
     if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (c === ';' && depth <= 0) {
+    else if (c === ';' && spelled.length && spelled.some((o) => insideOperator(code, i, o))) {
+      i = Math.max(i, operatorEnd(code, i, spelled) - 1);
+    } else if (c === ';' && depth <= 0) {
       out.push([from, i]);
       from = i + 1;
     }
   }
   out.push([from, code.length]);
   return out;
+}
+
+/** True when the `;` at `i` is part of an occurrence of operator `o`. */
+function insideOperator(code: string, i: number, o: string): boolean {
+  for (let k = 0; k < o.length; k++) if (o[k] === ';' && code.startsWith(o, i - k)) return true;
+  return false;
+}
+
+/** The end of the longest operator spelling covering index `i`. */
+function operatorEnd(code: string, i: number, spelled: string[]): number {
+  let end = i + 1;
+  for (const o of spelled) {
+    for (let k = 0; k < o.length; k++) if (code.startsWith(o, i - k)) end = Math.max(end, i - k + o.length);
+  }
+  return end;
 }
 
 /** The index of the token that closes the bracket opened at `open`, or -1. */
@@ -215,6 +236,25 @@ function isTypePrefix(toks: Token[], from: number, to: number): boolean {
 }
 
 /**
+ * `f[x_, y_]` in tokens [from, to): the function's name and parameters.
+ * `undefined` when there is no blank at all (an ordinary target), `null`
+ * for any other pattern (`x_Real`, `f[x_?NumericQ]`, `f[0]`, `x__`).
+ */
+function patternDefinition(toks: Token[], from: number, to: number): { name: string; params: string[] } | null | undefined {
+  if (!toks.slice(from, to).some((t) => t.kind === 'op' && t.text.startsWith('_'))) return undefined;
+  if (toks[from].kind !== 'ident' || toks[from + 1]?.text !== '[' || toks[to - 1].text !== ']') return null;
+  const params: string[] = [];
+  for (let i = from + 2; i < to - 1; i += 3) {
+    if (toks[i].kind !== 'ident' || toks[i + 1].text !== '_') return null;
+    params.push(toks[i].text);
+    const after = toks[i + 2];
+    if (i + 2 === to - 1) return { name: toks[from].text, params };
+    if (after.text !== ',') return null;
+  }
+  return null;
+}
+
+/**
  * True when tokens [from, to) are an expression that is not a plain target:
  * no two names side by side (a declaration's type and name), no `=` (a
  * modifier, `x(start = 0)`), no declaration word, and something other than
@@ -262,7 +302,7 @@ function paramNames(toks: Token[], from: number, to: number): string[] | undefin
 export function lineStatements(code: string, dialect: Dialect, limits: Limits, cap = 4): Statement[] {
   if (code.length > 20000) return [];
   const out: Statement[] = [];
-  for (const [a, b] of splitSemicolons(code)) {
+  for (const [a, b] of splitSemicolons(code, dialect)) {
     if (out.length >= cap) break;
     const seg = code.slice(a, b);
     if (!seg.trim()) continue;
@@ -410,6 +450,13 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
 
   const k = at[0];
   const op = toks[k].text;
+  // A definition by pattern, Wolfram's `f[x_, y_] := x^2 + y`: the
+  // function of its parameters. Any other pattern is not read.
+  if (dialect.patternBlanks && (op === ':=' || op === '=')) {
+    const fn = patternDefinition(toks, from, k);
+    if (fn === null) return undefined;
+    if (fn && k + 1 < to) return [{ kind: 'define', text: slice(seg, toks, k + 1, to), fn }];
+  }
   // An equation, Modelica's `m*der(v) = F`: a left side that is an
   // expression rather than a target is one side of the equation.
   if (dialect.equations && op === '=' && isEquationSide(toks, from, k, dialect) && k + 1 < to) {

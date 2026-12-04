@@ -241,6 +241,8 @@ export function latexNumber(text: string, dialect?: Dialect): string {
       const suffix = dialect.numSuffix.filter((s) => s !== '_*' && stripped.endsWith(s)).sort((a, b) => b.length - a.length)[0];
       if (suffix && /[0-9.]$/.test(stripped.slice(0, -suffix.length))) stripped = stripped.slice(0, -suffix.length);
     }
+    // Wolfram's `1.5*^-3` is 1.5e-3.
+    if (dialect.starExponent) stripped = stripped.split('*^').join('e');
     const exp = `eE${dialect.expLetters ?? ''}`;
     const m = new RegExp(`^([0-9.]+)[${exp}]([+-]?[0-9]+)$`).exec(stripped);
     if (m) stripped = `${m[1]}e${m[2]}`;
@@ -1112,7 +1114,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
         [unlessBare(unitOrParen(left)), unitOrParen(right)]
       ];
       let tex = applyTemplate(spec.latex, forms[0], forms[1], forms[2], forms[3], forms[4]);
-      if (spec.sem === 'coef' && /^[0-9.]/.test(right.tex)) tex = `${forms[2][0]} \\cdot ${forms[2][1]}`;
+      // A product written side by side, `c (x + 1)`, would read as a call.
+      const readsAsCall = !isScalarLiteral(node.l) && forms[2][1].startsWith('\\left(');
+      if (spec.sem === 'coef' && (/^[0-9.]/.test(right.tex) || readsAsCall)) tex = `${forms[2][0]} \\cdot ${forms[2][1]}`;
       return {
         tex,
         prec: spec.rprec,
@@ -1246,9 +1250,9 @@ const STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
   'import', 'using', 'use', 'library', 'disp', 'fprintf'
 ]);
 
-function callsKeyword(node: Node): boolean {
-  if (node.t === 'call' && STATEMENT_KEYWORDS.has(node.name)) return true;
-  return childrenOf(node).some(callsKeyword);
+function callsKeyword(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'call' && (STATEMENT_KEYWORDS.has(node.name) || dialect.statementCalls?.includes(node.name))) return true;
+  return childrenOf(node).some((c) => callsKeyword(c, dialect));
 }
 
 /** True when a call or member resolves to the shared vocabulary somewhere in the tree. */
@@ -1385,7 +1389,7 @@ function isPlainApplication(node: Node, dialect: Dialect): boolean {
  * comparisons, a chain of `<`/`>` that is really a generic argument list.
  */
 export function isMathematical(node: Node, dialect: Dialect, ctx: GateContext = { kind: 'expr' }): boolean {
-  if (callsKeyword(node)) return false;
+  if (callsKeyword(node, dialect)) return false;
   if (callsNullary(node, dialect)) return false;
   if (!dialect.chainsComparisons && hasRelationalChain(node, dialect)) return false;
   let root = node;

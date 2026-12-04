@@ -1070,6 +1070,93 @@ const lean: SyntaxSpec = {
 };
 
 /**
+ * Wolfram Language (Operator Input Forms; Input Syntax). Calls are written
+ * `f[x]`, parentheses only group, and operands side by side multiply at the
+ * level of `*`. `/` binds tighter than `*`, a sign looser than `.` and `^`.
+ * `_` builds patterns, `*^` writes an exponent, comments nest, and strings
+ * run over lines. Spellings that are not mathematics here (rules, maps,
+ * applications, spans, string joins) make a line not drawn.
+ */
+const wolfram: SyntaxSpec = {
+  id: 'wolfram',
+  languages: ['wolfram'],
+  lineComment: [],
+  blockComment: [['(*', '*)']],
+  nestedComments: true,
+  stringDelims: ['"'],
+  blockStrings: ['"'],
+  replayFromTop: true,
+  docMarkers: [],
+  infix: {
+    '||': [10, 'lor'],
+    '&&': [12, 'land'],
+    '==': [16, 'eq'],
+    '!=': [16, 'ne'],
+    '<': [17, 'lt'],
+    '>': [17, 'gt'],
+    '<=': [17, 'le'],
+    '>=': [17, 'ge'],
+    '+': [20, 'add'],
+    '-': [20, 'sub'],
+    '*': [30, 'mul'],
+    '/': [35, 'div'],
+    '.': [45, 'dotp'],
+    '^': [60, 'pow', 'R'],
+    '===': [16, 'refuse'],
+    '=!=': [16, 'refuse'],
+    '|': [9, 'refuse'],
+    ':>': [8, 'refuse'],
+    '/.': [7, 'refuse'],
+    '//.': [7, 'refuse'],
+    '//': [6, 'refuse'],
+    '/@': [65, 'refuse'],
+    '//@': [65, 'refuse'],
+    '@@': [65, 'refuse'],
+    '@@@': [65, 'refuse'],
+    '/;': [7, 'refuse'],
+    '~~': [9, 'refuse'],
+    '<>': [21, 'refuse'],
+    ';;': [9, 'refuse'],
+    '**': [30, 'refuse'],
+    '..': [9, 'refuse'],
+    '&': [5, 'refuse'],
+    '<<': [5, 'refuse'],
+    '>>': [5, 'refuse']
+  },
+  // A sign binds looser than `.` and `^`, tighter than `/`.
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '!': [11, 'not'], '++': [70, 'refuse'], '--': [70, 'refuse'] },
+  postfix: { '!': [90, 'factorial'], '!!': [90, 'refuse'], '_': [90, 'refuse'], '__': [90, 'refuse'], '___': [90, 'refuse'], '++': [90, 'refuse'], '--': [90, 'refuse'] },
+  assign: ['=', ':='],
+  compound: ['+=', '-=', '*=', '/='],
+  refuse: ['^=', '^:=', '=.', '::', '@*', '/*', '<|', '|>', '\\['],
+  member: [],
+  numSuffix: [],
+  bracketCalls: true,
+  implicitTimes: 30,
+  patternBlanks: true,
+  starExponent: true,
+  exactNames: true,
+  callTargets: true,
+  chainsComparisons: true,
+  imagNames: ['I'],
+  statementCalls: ['If', 'Which', 'Switch', 'Do', 'For', 'While', 'Return', 'Module', 'Block', 'With', 'Print', 'Catch', 'Throw', 'Check', 'Message', 'Echo'],
+  // `Log[b, x]` takes the base first; `ArcTan[x, y]` is the angle of
+  // (x, y); `Length` counts; `LogGamma` is the analytic log of Gamma, not
+  // ln|Gamma|; `Solve` solves equations, not a linear system.
+  conventions: {
+    Pi: 'constant',
+    E: 'constant',
+    Infinity: 'constant',
+    EulerGamma: 'constant',
+    'log/2': 'base-first',
+    'arctan/2': 'generic',
+    'length/1': 'generic',
+    'loggamma/1': 'generic',
+    'solve/2': 'generic'
+  }
+};
+
+/**
  * SageMath: Python read through Sage's preparser, which turns `^` into a
  * power (`^^` is the exclusive or) and `f(x) = x^2` into a callable
  * expression. Implicit multiplication is off unless a script turns it on.
@@ -1231,5 +1318,6 @@ export const syntaxes: SyntaxSpec[] = [
   lean,
   stan,
   modelica,
-  sage
+  sage,
+  wolfram
 ];

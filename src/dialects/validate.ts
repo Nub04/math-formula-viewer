@@ -83,6 +83,12 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   boundedTypes: 'l',
   equations: 'b',
   callTargets: 'b',
+  bracketCalls: 'b',
+  implicitTimes: 'n',
+  patternBlanks: 'b',
+  starExponent: 'b',
+  exactNames: 'b',
+  statementCalls: 'l',
   descriptionStrings: 'b',
   namespaceRoots: 'l',
   declWords: 'l',
@@ -160,6 +166,7 @@ function follows(rule: string, v: unknown): boolean {
     case 's': return typeof v === 'string' && v.length <= MAX_CHARS;
     case 'e': return typeof v === 'string' && v.length <= 8 && [...v].every(isAsciiLetter);
     case 'b': return typeof v === 'boolean';
+    case 'n': return typeof v === 'number' && Number.isFinite(v);
     case 't': return v === 'c' || v === 'python';
     case 'a': return v === '=>' || v === '->' || v === '|';
     case 'j': return isTerms(v);

@@ -1059,6 +1059,56 @@ silent('sage a range', 'sage', 'v = [1..10]');
 line('python caret is still exclusive or', 'python', 'y = x^2 + 1', R`y = x \oplus \left(2 + 1\right)`);
 silent('python a call is still no target', 'python', 'f(x) = x**2');
 
+console.log('wolfram');
+line('wolfram a bracket call', 'wolfram', 'y = Sqrt[x^2 + 1]', R`y = \sqrt{x^{2} + 1}`);
+line('wolfram log takes the base first', 'wolfram', 'z = Log[b, x] + Log[x]', R`z = \log_{b}\left(x\right) + \ln\left(x\right)`);
+line('wolfram log base 2 written first', 'wolfram', 'z = Log[2, 8]', R`z = \log_{2}\left(8\right)`);
+line('wolfram two-argument arc tangent stays generic', 'wolfram', 't = ArcTan[x, y]', R`t = \operatorname{ArcTan}\left(x,\;y\right)`);
+line('wolfram side by side multiplies', 'wolfram', 'p = 2 x^2 - 3 x + 1', R`p = 2 x^{2} - 3 x + 1`);
+line('wolfram division binds tighter than side by side', 'wolfram', 'q = x/2 y', R`q = \frac{x}{2} y`);
+line('wolfram a power binds tighter than side by side', 'wolfram', 'q = x^2y', R`q = x^{2} y`);
+line('wolfram a parenthesis after a name multiplies', 'wolfram', 'v = c(x + 1)', R`v = c \cdot \left(x + 1\right)`);
+line('wolfram two numbers side by side', 'wolfram', 'y = 2 3', R`y = 2 \cdot 3`);
+line('wolfram a number against a name', 'wolfram', 'y = 2x + 3y', R`y = 2 x + 3 y`);
+line('wolfram a space before a minus subtracts', 'wolfram', 'y = x -y', R`y = x - y`);
+line('wolfram groups side by side', 'wolfram', 'y = (a + b) (c + d)', R`y = \left(a + b\right) \cdot \left(c + d\right)`);
+line('wolfram calls side by side', 'wolfram', 'y = Exp[x] Log[x]', R`y = e^{x} \ln\left(x\right)`);
+line('wolfram the imaginary unit and pi', 'wolfram', 'h = Exp[I Pi] + 1', R`h = e^{i \pi} + 1`);
+line('wolfram E is the constant', 'wolfram', 'z = E^x', R`z = e^{x}`);
+line('wolfram declared constants', 'wolfram', 'y = Infinity + EulerGamma', R`y = \infty + \gamma`);
+line('wolfram lower-case pi is a name', 'wolfram', 'y = pi + e', R`y = \mathit{pi} + e`);
+line('wolfram a lower-case sin is a user function', 'wolfram', 'y = sin[x] + Sin[x]', R`y = \operatorname{sin}\left(x\right) + \sin\left(x\right)`);
+line('wolfram an upper-case SIN is a user function', 'wolfram', 'y = SIN[x]', R`y = \operatorname{SIN}\left(x\right)`);
+line('wolfram e is never an exponent', 'wolfram', 'y = 1.5e-3', R`y = 1.5 e - 3`);
+line('wolfram the exponent mark', 'wolfram', 'y = 1.5*^-3 x', R`y = 1.5 \times 10^{-3} x`);
+line('wolfram power is right associative', 'wolfram', 'u = 2^3^2', R`u = 2^{3^{2}}`);
+line('wolfram Part is an element', 'wolfram', 'y = a[[i]] + b[[i, j]]', R`y = a_{i} + b_{i,j}`);
+line('wolfram a definition by pattern', 'wolfram', 'f[x_] := x^2 + 1 (* square *)', R`f\left(x\right) = x^{2} + 1`);
+line('wolfram a definition of two variables', 'wolfram', 'g[x_, y_] := Sin[x] Cos[y]', R`g\left(x,\;y\right) = \sin\left(x\right) \cos\left(y\right)`);
+line('wolfram a nested comment inside a line', 'wolfram', 'y = (* a (* b *) c *) x^2 + 1', R`y = x^{2} + 1`);
+line('wolfram dot', 'wolfram', 'y = a.b + c', R`y = a \cdot b + c`);
+line('wolfram length counts', 'wolfram', 'n = Length[v] + 1', R`n = \operatorname{Length}\left(v\right) + 1`);
+line('wolfram a semicolon separates statements', 'wolfram', 'x = 1; y = x^2', R`y = x^{2}`);
+silent('wolfram a semicolon inside brackets', 'wolfram', 'y = f[a; b]');
+silent('wolfram a condition', 'wolfram', 'y = x^2 /; x > 0');
+silent('wolfram a span', 'wolfram', 'y = v[[1;;3]]');
+silent('wolfram a pattern with a head', 'wolfram', 'h[x_Real] := x^2');
+silent('wolfram a sequence pattern', 'wolfram', 'h[x__] := x^2');
+silent('wolfram a blank in a value', 'wolfram', 'y = x_1');
+silent('wolfram a replacement rule', 'wolfram', 'y = x /. x -> 2');
+silent('wolfram a pure function', 'wolfram', 'y = #^2 &');
+silent('wolfram a derivative mark', 'wolfram', "y = f'[x]");
+silent('wolfram a call on a call', 'wolfram', 'y = f[x][y]');
+silent('wolfram If is a statement', 'wolfram', 'k = If[x > 0, x, -x]');
+silent('wolfram a list', 'wolfram', 's = Sum[1/k^2, {k, 1, n}]');
+// `Sin(x)` is the symbol Sin times x in Wolfram, a common slip, drawn as it is.
+line('wolfram a parenthesis never calls', 'wolfram', 'y = Sin(x)', R`y = \mathit{Sin} x`);
+silent('wolfram a string option', 'wolfram', 'y = Norm[v, "Frobenius"]');
+silent('wolfram inside a nested comment', 'wolfram', '(* old (* inner *)\ny = x^2 + 1');
+line('wolfram after a nested comment', 'wolfram', '(* old (* inner *) still *)\ny = x^2 + 1', R`y = x^{2} + 1`);
+silent('wolfram inside a string that runs on', 'wolfram', 'Print["a\ny = x^2 + 1');
+silent('wolfram no multiplication across a line break', 'wolfram', 'y = (a\nb)');
+
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
 // "undefined" into the TeX, in every dialect.

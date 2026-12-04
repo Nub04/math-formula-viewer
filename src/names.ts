@@ -310,6 +310,9 @@ function modified(stem: string, arity: number, pos: Position, path: string[], di
 export function resolveName(name: string, arity: number, pos: Position, dialect?: Dialect): Resolved | undefined {
   const { path, last } = splitPath(name, dialect);
   if (!last) return undefined;
+  // Built-ins spelled exactly (Wolfram's `Sin`, `ArcTan`): the spelling is
+  // the stem, with no decoration or modifier read into it.
+  if (dialect?.exactNames) return builtinCased(last) ? direct(squash(last), arity, pos, path, dialect) : undefined;
   for (const cand of candidates(last)) {
     if (cand.dim !== undefined) {
       // `norm3d(a, b, c)` and `rnorm4d` are hypot; `max3(a, b, c)` is max.
@@ -338,9 +341,26 @@ export function displayName(last: string): string {
   return name;
 }
 
+/**
+ * True for a built-in's spelling where built-ins are capitalised: a capital
+ * first, then lower case somewhere (`Sin`, `ArcTan`, `Log10`), or one
+ * capital (`D`). `sin` and `SIN` are a user's names.
+ */
+function builtinCased(name: string): boolean {
+  const c = name.charCodeAt(0);
+  if (!(c >= 65 && c <= 90)) return false;
+  if (name.length === 1) return true;
+  for (let i = 1; i < name.length; i++) {
+    const d = name.charCodeAt(i);
+    if (d >= 97 && d <= 122) return true;
+  }
+  return false;
+}
+
 /** True when a name, once decorations are stripped, is a known mathematical word. */
 export function isMathWord(name: string, dialect?: Dialect): boolean {
   const { last } = splitPath(name, dialect);
+  if (dialect?.exactNames) return builtinCased(last) && MATH_WORDS.has(squash(last));
   return candidates(last).some((c) => MATH_WORDS.has(c.stem));
 }
 
@@ -448,6 +468,11 @@ export function isLibrarySpelling(name: string, dialect?: Dialect): boolean {
  * smallest subnormal, not the machine epsilon.
  */
 export function constantLatex(name: string, dialect?: Dialect): string | undefined {
+  // Where built-ins are spelled exactly, a constant is only a name the
+  // language declares one, as written (`Pi`, `E`, `Infinity`).
+  if (dialect?.exactNames) {
+    return Object.prototype.hasOwnProperty.call(dialect.conventions ?? {}, name) && dialect.conventions![name] === 'constant' ? atom(name.toUpperCase()) : undefined;
+  }
   if (name === 'π') return '\\pi';
   if (name === 'ℯ') return 'e';
   if (name === '∞') return '\\infty';

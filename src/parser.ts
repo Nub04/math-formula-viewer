@@ -199,6 +199,15 @@ export class Parser {
   private climb(left: Node, minPrec: number): Node {
     for (;;) {
       const tok = this.peek();
+      // Operands side by side multiply (Wolfram's `2 x y`, `c (x + 1)`).
+      const times = this.d.implicitTimes;
+      if (times !== undefined && (tok.kind === 'num' || (tok.kind === 'ident' && !this.op(this.d.infix, tok)) || (tok.kind === 'punct' && tok.text === '('))) {
+        if (times < minPrec) break;
+        const right = this.expr(times + 1);
+        this.budget();
+        left = { t: 'binary', op: '\u2062', l: left, r: right };
+        continue;
+      }
       if (tok.kind === 'eof' || tok.kind === 'punct' || tok.kind === 'num') break;
       if (LAMBDA_TOKENS.has(tok.text)) throw syntaxError('lambda');
 
@@ -442,7 +451,25 @@ export class Parser {
         node = { t: 'method', name: node.name, recv: node.recv, args, named, paren: true };
         continue;
       }
-      if (this.at('(')) {
+      // Where calls are written `f[x]`, a parenthesis only groups, and a
+      // bracket calls a name or picks an element: `v[[i]]`.
+      if (this.d.bracketCalls && this.at('[')) {
+        this.next();
+        if (this.eat('[')) {
+          const { args, named } = this.argList(']');
+          if (named.length || args.length === 0 || !this.eat(']')) throw syntaxError('malformed part');
+          this.budget();
+          node = { t: 'index', target: node, args };
+          continue;
+        }
+        if (node.t !== 'name') throw syntaxError('call on a value that is not a name');
+        const { args, named } = this.argList(']');
+        if (named.length) throw syntaxError('named argument');
+        this.budget();
+        node = { t: 'call', name: node.v, args, named: [] };
+        continue;
+      }
+      if (this.at('(') && !this.d.bracketCalls) {
         this.next();
         // C++'s initializer list as the only argument: `std::max({a, b, c})`.
         if (node.t === 'name' && this.d.braceLists && this.at('{')) {

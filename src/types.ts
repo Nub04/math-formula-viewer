@@ -372,6 +372,28 @@ export interface SyntaxSpec {
    * name a library instead (`Modelica.Math.sin`, `Modelica.Constants.pi`).
    */
   namespaceRoots?: string[];
+  /**
+   * `name[args]` is a call and `(` only groups (Wolfram Language);
+   * `v[[i]]` is an element (Part).
+   */
+  bracketCalls?: boolean;
+  /**
+   * Operands written side by side multiply, at this source precedence
+   * (Wolfram's `2 x y`, `a (b + c)`). Never across a line break.
+   */
+  implicitTimes?: number;
+  /** `_` builds a pattern (Wolfram's `x_`), never part of a name. */
+  patternBlanks?: boolean;
+  /** Scientific notation is written `1.5*^-3`, and `e` is never an exponent (Wolfram). */
+  starExponent?: boolean;
+  /**
+   * Built-in names are spelled exactly, capitalised (`Sin`, `ArcTan`, `Pi`):
+   * any other spelling is a user's name, never the shared vocabulary, and a
+   * constant is only one the conventions declare.
+   */
+  exactNames?: boolean;
+  /** Calls that are program structure here, never a formula (`If`, `Module`). */
+  statementCalls?: string[];
   /** `f(x) = x^2` defines a function (SageMath's callable expressions). */
   callTargets?: boolean;
   /** Words that open a declaration before the name (`let`, `val`, `local`). */
