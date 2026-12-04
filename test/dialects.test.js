@@ -815,6 +815,20 @@ silent('matlab a call on an element', 'matlab', 'y = a(1)(2) + 1;');
 silent('c++ a call on a call', 'cpp', 'double y = f(a)(b + 1);');
 silent('python a call on a call', 'python', 'y = f(a)(b + 1)');
 silent('javascript a call on an element', 'javascript', 'const y = fs[0](x + 1);');
+silent('python a call on an element in a sum', 'python', 'y = fs[0](x) + 1');
+silent('c a call on an element in a product', 'c', 'y = table[k](x) * 2;');
+silent('javascript a call on an element of an array', 'javascript', 'y = handlers[i](a + b);');
+// A callee whose name sanitizes to nothing, or to a shorter name, must not
+// lose it: `λ(x)` is drawn with its letter, never as `(x)`, and `café(x)`
+// is not drawn as `caf(x)`.
+line('python a Greek callee keeps its letter', 'python', 'y = λ(x) + 1', 'y = \\lambda\\left(x\\right) + 1');
+line('c a capital Greek callee keeps its letter', 'c', 'double y = Δ(x) * 2;', 'y = \\Delta\\left(x\\right) \\cdot 2');
+line('javascript a Greek callee in a sum', 'javascript', 'const y = ψ(a + b) + 1;', 'y = \\psi\\left(a + b\\right) + 1');
+silent('python a callee with a letter that has no glyph', 'python', 'y = café(x) + 1');
+silent('c a callee with a letter that has no glyph', 'c', 'y = ä(x) * 2;');
+silent('javascript a callee named pi', 'javascript', 'const y = π(a + b);');
+silent('python a callee named after a constant', 'python', 'y = ∞(x) + 1');
+silent('python a method with a letter that has no glyph', 'python', 'y = a.café(x) + 1');
 // A lambda is never a notation's operand: `xs.Max(x => x * 2)` is the
 // largest f(x) over xs, not the max of xs and a function.
 silent('c# max with a selector', 'csharp', 'var y = xs.Max(x => x * 2);');

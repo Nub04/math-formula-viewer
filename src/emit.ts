@@ -184,10 +184,32 @@ export function latexIdent(name: string): string {
  * `_` kept: `\operatorname{kalman\_gain}`.
  */
 export function calleeTex(name: string): string {
+  // A name with a letter that has no glyph here would be drawn cut short.
+  if (!isDrawableName(name)) return '';
+  if (hasSymbol(name)) return symbolCallee(name);
   const cleaned = (name.includes('.') ? name.replace(/^@/, '') : displayName(name)).replace(/[^A-Za-z0-9_.]/g, '');
   if (!cleaned) return '';
   if (/^[A-Za-z][0-9]*$/.test(cleaned) || GREEK_LETTERS.has(cleaned)) return latexIdent(cleaned);
   return `\\operatorname{${cleaned.replace(/_/g, '\\_')}}`;
+}
+
+/**
+ * The callee drawn for a name with a symbol letter: one letter, ASCII or
+ * Greek, with digits, subscript digits or primes after it (`λ`, `Δ`, `f₁`,
+ * `ψ2`), drawn as that letter. Anything else, including a constant's sign
+ * (`π`, `∞`, `ℯ`), has no callee to draw: `''`, and the call is not drawn.
+ */
+function symbolCallee(name: string): string {
+  const first = name[0];
+  const lead = SYMBOL_LETTERS.get(first);
+  const letter = (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || (lead !== undefined && lead !== '\\pi' && GREEK_LETTERS.has(lead.slice(1)));
+  if (!letter) return '';
+  for (let i = 1; i < name.length; i++) {
+    const c = name[i];
+    const symbol = SYMBOL_LETTERS.get(c);
+    if (!((c >= '0' && c <= '9') || (symbol !== undefined && (symbol[0] === '_' || symbol === "'")))) return '';
+  }
+  return latexIdent(name);
 }
 
 /**
@@ -684,7 +706,7 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   const emittedArgs = typed.map((a) => emitNode(a, dialect));
   if (surelyValue) {
     // An unknown method on a value: its receiver is argument one.
-    return emitGeneric(calleeTex(last) || '\\operatorname{f}', [emitName(recvName, dialect), ...emittedArgs], emittedNamed);
+    return emitGeneric(headOf(last), [emitName(recvName, dialect), ...emittedArgs], emittedNamed);
   }
   if (valueReceiver) {
     // A lower-case qualifier that may be a module or an object keeps it:
@@ -692,11 +714,22 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     // A known mathematical word (`np.std`, `torch.relu`) is a module's
     // function, unless it is passed a lambda (`xs.filter(x => x > 0)`).
     const moduleWord = isMathWord(last, dialect) && !args.some((a) => a.t === 'lambda');
-    const head = moduleWord ? calleeTex(last) : calleeTex(`${recvName.replace(/[^A-Za-z0-9_.]/g, '')}.${last}`);
-    return emitGeneric(head || calleeTex(last), emittedArgs, emittedNamed);
+    if (!isDrawableName(recvName)) throw syntaxError('a receiver that cannot be drawn');
+    const head = moduleWord ? headOf(last) : headOf(`${recvName.replace(/[^A-Za-z0-9_.]/g, '')}.${last}`);
+    return emitGeneric(head, emittedArgs, emittedNamed);
   }
-  const head = calleeTex(last);
-  return head ? emitGeneric(head, emittedArgs, emittedNamed) : { tex: paren(emittedArgs.map((a) => a.tex).join(',\\;')), prec: 100 };
+  return emitGeneric(headOf(last), emittedArgs, emittedNamed);
+}
+
+/**
+ * The generic callee of a call, or a throw: a name that has no callee to
+ * draw (`café`, `π`) leaves the call undrawn, never drawn as its argument
+ * list alone or under another name.
+ */
+function headOf(name: string): string {
+  const head = calleeTex(name);
+  if (!head) throw syntaxError('a callee that cannot be drawn');
+  return head;
 }
 
 function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect): Emitted {
@@ -723,7 +756,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   }
   stringsInGeneric(node.name, node.args, node.named, dialect);
   const named = (node.named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
-  return emitGeneric(calleeTex(node.name) || '\\operatorname{f}', [recv, ...node.args.map((a) => emitNode(a, dialect))], named);
+  return emitGeneric(headOf(node.name), [recv, ...node.args.map((a) => emitNode(a, dialect))], named);
 }
 
 // ---------------------------------------------------------------- operators

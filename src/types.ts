@@ -138,13 +138,14 @@ export interface MethodNode {
 }
 
 /**
- * A free function call, `name(args...)`. `name` is empty when the callee was
- * not a plain identifier, in which case the emitter falls back to rendering
- * only the argument list.
+ * A free function call, `name(args...)`. A call on anything but a name
+ * (`f(a)(b)`, `fs[0](x)`) is not parsed, and a call whose name has no
+ * callee to draw (`café(x)`, `π(x)`) is not emitted: the argument list is
+ * never drawn without its callee.
  */
 export interface CallNode {
   t: 'call';
-  /** The callee name, possibly qualified; empty for a non-name callee. */
+  /** The callee name, possibly qualified. */
   name: string;
   /** The arguments, in source order. */
   args: Node[];

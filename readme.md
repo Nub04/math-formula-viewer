@@ -689,9 +689,12 @@ name any statement on the line assigns to or indexes is never a constant
 constant formula (`PI_2`, `E_1`) is a variable; only a library's spelling
 (`M_PI_2`) is the fraction.
 
-A call on anything but a name (`f(a)(b)`, Scala's curried
+A call on anything but a name (`f(a)(b)`, `fs[0](x)`, Scala's curried
 `xs.foldLeft(0.0)((a, b) => a + b)`) has no callee to draw, and is not
-drawn. Where comparisons do not chain, a comparison compared again is a
+drawn. Nor is a call whose name has a letter with no glyph here
+(`café(x)`) or is a constant's sign (`π(x)`): such a call was drawn as its
+argument list alone, `\left(x\right)`, or under a name cut short. A
+callee named by one Greek letter is drawn as that letter, `\lambda(x)`. Where comparisons do not chain, a comparison compared again is a
 truth value and is bracketed: `a < b == flag` in C is `(a < b) = flag`,
 never the chain a < b = flag. In Python, which chains them, the chain is
 drawn bare unless brackets were written. No HP source says whether HP PPL
