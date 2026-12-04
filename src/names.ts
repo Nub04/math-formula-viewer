@@ -22,7 +22,7 @@
  */
 
 import type { Dialect, FuncSpec } from './types';
-import { CONSTANT_ATOMS, MATH_WORDS, canonical, notation, templateAt, type Notation } from './vocab';
+import { CONSTANT_ATOMS, FLOAT_FORMATS, FORMAT_MAX, MATH_WORDS, canonical, notation, templateAt, type Notation } from './vocab';
 
 /**
  * True when a qualifier names a mathematics module: any path segment that
@@ -402,6 +402,19 @@ function constantGrammar(body: string, bare: boolean): string | undefined {
 }
 
 /**
+ * A limit of a floating type's format, named by a static member of the
+ * type: `f64::MAX`, `Double.MAX_VALUE` and `float.MaxValue` are the largest
+ * finite value. Not `MIN`, which is the most negative value in Rust and
+ * the smallest subnormal in Java.
+ */
+function formatLimit(path: string[], last: string): string | undefined {
+  if (path.length !== 1 || !Object.prototype.hasOwnProperty.call(FLOAT_FORMATS, path[0])) return undefined;
+  const format = FLOAT_FORMATS[path[0]];
+  if (FORMAT_MAX.has(squash(last))) return format.max;
+  return undefined;
+}
+
+/**
  * True when a constant's spelling can only be the library's (`math.pi`,
  * `std::numbers::e`, `.pi`, `M_PI`, `CUDART_PI_F`), never a variable's.
  */
@@ -434,6 +447,8 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   if (!last || !/^[A-Za-z0-9_]+$/.test(last)) return undefined;
   if (isValueQualifier(path)) return undefined; // `p.phi` is a field, not the golden ratio
   const qualified = path.length > 0 || name.startsWith('.');
+  const limit = formatLimit(path, last);
+  if (limit) return limit;
 
   let body = last;
   let decorated = false;

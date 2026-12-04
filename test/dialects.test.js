@@ -573,6 +573,18 @@ silent('csharp negated pattern', 'csharp', 'bool b = x is not > 0;');
 silent('csharp combined pattern', 'csharp', 'bool b = x is > 0 and < 10;');
 silent('csharp equality is no pattern', 'csharp', 'bool b = x is == 0;');
 
+// ------------------------------------------------- limits of a float type
+console.log('limits of a floating type');
+// A floating type's MAX is the largest finite value of its format.
+line('rust f64::MAX', 'rust', 'let m = f64::MAX;', 'm = \\left(2-2^{-52}\\right) \\cdot 2^{1023}');
+line('java Double.MAX_VALUE in a fraction', 'java', 'double m = Double.MAX_VALUE / 2;', 'm = \\frac{\\left(2-2^{-52}\\right) \\cdot 2^{1023}}{2}');
+line('csharp float.MaxValue', 'csharp', 'float m = float.MaxValue;', 'm = \\left(2-2^{-23}\\right) \\cdot 2^{127}');
+line('rust f32::MAX squared is grouped', 'rust', 'let m = f32::MAX.powi(2);', 'm = \\left(\\left(2-2^{-23}\\right) \\cdot 2^{127}\\right)^{2}');
+// An integer type's MAX, and MIN (the most negative value in Rust, the
+// smallest subnormal in Java), are not this.
+silent('rust i32::MAX stays undrawn', 'rust', 'let m = i32::MAX;');
+silent('rust f64::MIN stays undrawn', 'rust', 'let m = f64::MIN;');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one

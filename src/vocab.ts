@@ -434,3 +434,36 @@ export const CONSTANT_ATOMS: Readonly<Record<string, string>> = {
   DEG2RAD: '\\frac{\\pi}{180}',
   RAD2DEG: '\\frac{180}{\\pi}'
 };
+
+/** An IEEE 754 binary format's limits, as drawn. */
+export interface FloatFormat {
+  /** The largest finite value. */
+  max: string;
+  /** The smallest positive (subnormal) value. */
+  subnormal: string;
+}
+
+const BINARY64: FloatFormat = { max: '\\left(2-2^{-52}\\right) \\cdot 2^{1023}', subnormal: '2^{-1074}' };
+const BINARY32: FloatFormat = { max: '\\left(2-2^{-23}\\right) \\cdot 2^{127}', subnormal: '2^{-149}' };
+
+/**
+ * The floating types whose static members name a format's limits
+ * (`f64::MAX`, `Double.MAX_VALUE`, `float.MaxValue`), by the type's name.
+ */
+export const FLOAT_FORMATS: Readonly<Record<string, FloatFormat>> = {
+  f64: BINARY64,
+  double: BINARY64,
+  Double: BINARY64,
+  float64: BINARY64,
+  Float64: BINARY64,
+  Number: BINARY64,
+  f32: BINARY32,
+  float: BINARY32,
+  Float: BINARY32,
+  float32: BINARY32,
+  Float32: BINARY32,
+  Single: BINARY32
+};
+
+/** Squashed member spellings of a format's largest finite value. */
+export const FORMAT_MAX: ReadonlySet<string> = new Set(['max', 'maxvalue', 'greatestfinitemagnitude']);

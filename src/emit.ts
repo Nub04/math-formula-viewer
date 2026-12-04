@@ -415,7 +415,9 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   }
   if (constant) {
     noteDrawn(dialect, key, constant);
-    return { tex: constant, prec: constant.startsWith('-') ? P.PREFIX : 100, delimited: constant.startsWith('\\frac') };
+    // A constant written as a product (a format's largest value) binds as one.
+    const prec = constant.startsWith('-') ? P.PREFIX : constant.includes('\\cdot') ? P.MUL : 100;
+    return { tex: constant, prec, delimited: constant.startsWith('\\frac') };
   }
   const { path, last } = splitPath(name, dialect);
   const recvSep = path.length ? lastSeparator(name, dialect) : '';
