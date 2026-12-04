@@ -154,7 +154,15 @@ async function getEngine(): Promise<RenderEngine> {
  *
  * In order: paired active elements, self-closing active elements, `on*` event
  * handler attributes, any `href`/`xlink:href` that is not a same-document
- * fragment, and any `url(...)` reference that points off-document.
+ * fragment, every `style` attribute, and any `url(...)` that is not a
+ * same-document fragment.
+ *
+ * MathJax's own drawing uses no `style` inside the SVG (the one on the root
+ * tag is dropped anyway, see {@link renderToDataUri}); only `\mmlToken` can
+ * put one there, and CSS can spell `url(` with escapes, so none is kept. A
+ * `url(` can also arrive in `fill` and `stroke` (`mathbackground`,
+ * `mathcolor`), relative or quoted as `&quot;`: any that does not start with
+ * `#` becomes `none`.
  */
 export function sanitizeSvg(svg: string): string {
   return svg
@@ -176,7 +184,8 @@ export function sanitizeSvg(svg: string): string {
           : '';
       }
     )
-    .replace(/url\(\s*['"]?\s*(?:https?:|data:|file:)[^)]*\)/gi, 'none');
+    .replace(/\sstyle\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')
+    .replace(/url\(\s*(?!(?:['"]|&quot;|&#0*3[49];|&apos;)?\s*#)[^)]*\)/gi, 'none');
 }
 
 /**
@@ -202,7 +211,9 @@ export function assertInert(svg: string): void {
     [/<!\s*ENTITY/i, 'entity declaration'],
     // Any href that is not a same-document fragment; sanitizeSvg strips these,
     // so one surviving means a shape it did not match.
-    [/\s(?:xlink:)?href\s*=\s*(?!"#)/i, 'external reference']
+    [/\s(?:xlink:)?href\s*=\s*(?!"#)/i, 'external reference'],
+    [/\sstyle\s*=/i, 'style attribute'],
+    [/url\(\s*(?!(?:['"]|&quot;|&#0*3[49];|&apos;)?\s*#)/i, 'off-document url']
   ];
   for (const [pattern, what] of offences) {
     if (pattern.test(svg)) throw new Error(`sanitized svg still contains ${what}`);

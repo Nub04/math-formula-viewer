@@ -116,6 +116,19 @@ async function main() {
     check(`${JSON.stringify(latex)} does not render`, result.startsWith('error:'), result.slice(0, 60));
   }
 
+  // \mmlToken sets attributes such as style, whose url(...) points off the
+  // drawing. Whatever the URL, it must not survive, as data or as an error.
+  for (const url of ['x', 'http://x.org/a', '//x.org/a', "'x'", ' "x" ', '&quot;x&quot;']) {
+    for (const attr of ['style="background:url(URL)"', 'mathbackground="url(URL)"', 'mathcolor="url(URL)"']) {
+      const latex = `\\mmlToken{mi}[${attr.replace('URL', url)}]{x}`;
+      const result = await outcome(renderer, latex);
+      check(`${latex} leaves no url( in the SVG`, !/url\(/i.test(result), result.slice(0, 120));
+    }
+  }
+  // A CSS escape spells url( without the letters; no style attribute survives at all.
+  const escaped = await outcome(renderer, '\\mmlToken{mi}[style="background:\\75 rl(x)"]{x}');
+  check('a style attribute does not reach the SVG', !/\sstyle\s*=/i.test(escaped), escaped.slice(0, 120));
+
   // An undefined control sequence is a failure, not a red name.
   const undefinedMacro = await outcome(renderer, '\\foo + 1');
   check('an undefined control sequence does not render', undefinedMacro.startsWith('error:'), undefinedMacro.slice(0, 60));
