@@ -34,6 +34,10 @@ Documents).
 | WGSL | `wgsl` | |
 | Metal | `metal` | |
 | Lean 4 | `lean4` | `max`, `min` and `abs`; `Nat.choose`, `Nat.factorial`, `Nat.gcd` and `Nat.lcm`; `Real.logb` is generic; `Finset.range`, `range`, `Finset.Icc` and `Finset.Ico` as the bounds of a sum; `π` and `Real.pi` |
+| Stan | `stan`, `stanfunctions` | `inv(x)` is 1/x; `pi()`, `e()`, `sqrt2()`, `positive_infinity()` and `negative_infinity()` are constants |
+| Modelica | `modelica`, `optimica` | `der(x)` is the time derivative; `div` truncates; `integer` is the floor |
+| SageMath | `sage`, `sagemath`, and `python` in a `.sage` or `.sagews` file | `oo` is infinity |
+| Wolfram Language | `wolfram` | `Pi`, `E`, `Infinity` and `EulerGamma` are the constants; `Log[b, x]` takes the base first; two-argument `ArcTan`, `Length`, `LogGamma` and `Solve` are generic |
 
 The design is algorithm first. Per language there is only syntax data, one
 `SyntaxSpec` each in `src/dialects/syntax.ts`: comment and string delimiters,
@@ -50,9 +54,10 @@ shared reading would draw something wrong. The shared `log(a, b)` is the
 logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
 out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
 `MOD(-7, 2)` would get the wrong sign. The overrides live in a separate
-`conventions` map on the spec, so they can be counted and kept small: 35
-entries in 12 of the 24 specs, of which Fortran's four appear twice, once per
-source form, plus Lean's 14 (see Lean 4 below). They are not only about
+`conventions` map on the spec, so they can be counted and kept small: 54
+entries in 16 of the 28 specs, of which Fortran's four appear twice, once per
+source form, plus Lean's 14 (see Lean 4 below). The four computer-algebra
+and modelling languages added last hold 19 of them, 9 for Wolfram. They are not only about
 log base, argument order and modulo sign. `length` counting elements, R's
 `t` and `Mod`, Fortran's `SIGN` and `REAL`, and C's `saturate` are overrides
 as well. An override either names another entry of the shared vocabulary,
@@ -129,7 +134,7 @@ the squared magnitude). A few syntax flags also drive a reading:
 
 There are no per-language function lists. A name is decomposed by rule
 (`src/names.ts`) and the pieces are looked up in one closed notation
-vocabulary (`src/vocab.ts`). It has 133 notations, each a mathematical object
+vocabulary (`src/vocab.ts`). It has 134 notations, each a mathematical object
 with its own typography (a root, a floor, a binomial, a norm, a named special
 function), plus 111 alias spellings that no rule can derive (`fabs`, `tgamma`,
 `nchoosek`), 24 constant atoms from which names such as `M_PI_2` and
@@ -162,6 +167,78 @@ There is no single agreed language id for HP PPL, so the entry claims four
 plausible spellings. If a `.hpprgm` file renders nothing, check the language
 shown in the VS Code status bar: if it is something else, add that id to
 `languages` in `src/dialects/syntax.ts` and to `activationEvents`.
+
+### Stan, Modelica, SageMath and Wolfram Language
+
+These four are read by the same statement reader, parser and emitter as
+the C family, with a few more pieces of syntax that a spec switches on.
+
+**Stan.** `^` and `.^` are right-associative powers, `.*` and `./` are
+drawn `\odot` and `\oslash`, `'` is the transpose, `\` the left division,
+and `%/%` and `%` truncate, as in C++; `7 / 2` between integers truncates
+too. A bound in a type (`real<lower=0> s = sqrt(v);`) is part of the type,
+so its `=` assigns nothing. `target += normal_lpdf(y | mu, sigma)` is drawn
+as an update, with `\mid`. A sampling statement `y ~ dist(...)` draws its
+distribution from a closed table of nine, only on the right of `~`:
+`normal` as `\mathcal{N}(\mu, \sigma^{2})` (Stan's second parameter is the
+standard deviation, so the variance drawn is its square), `multi_normal` as
+`\mathcal{N}(\mu, \Sigma)`, `uniform` as `\mathcal{U}`, and `bernoulli`,
+`binomial`, `poisson`, `beta`, `cauchy` and `dirichlet` by name. Any other
+distribution is drawn by the generic rule, never from the function
+vocabulary, so `theta ~ beta(1, 1)` is the Beta distribution while
+`beta(p, q)` called is the Beta function B(p, q).
+
+**Modelica.** In an equation section `lhs = rhs` is an equation: a left
+side that is an expression rather than a target (`m*der(v) = F - k*v`,
+`x^2 + y^2 = r^2`, `0 = a*b + c`) is drawn whole. `der(x)` is
+`\frac{\mathrm{d}x}{\mathrm{d}t}`, a notation reached only through this
+override, so a `der` or `ddt` in C stays a user function. `^` and the
+relations do not associate: `x^2^3` and `a < b < c` are not legal and not
+drawn. A component reference keeps its component (`p.v` is `p_{v}`, and
+`R1.v - R2.v` is never `v - v`); only paths under `Modelica.` are a
+library. A description string after a declaration or an equation is cut
+off. Strings run over lines, and `annotation(...)` is skipped from its word
+to its closing bracket however many lines that takes, with strings and
+comments inside it honoured, so documentation HTML is never drawn. Because a
+`"` string and a one-line string look alike, the state is only known from
+the top of the file: it is replayed from line 1 for up to 5,000 lines, and
+below that nothing is drawn.
+
+**SageMath.** Python as Sage's preparser reads it: `^` is a power
+(right-associative, as `**`), `^^` is the exclusive or, and `f(x) = x^2`
+defines a callable, drawn `f(x) = x^{2}`. Implicit multiplication stays off,
+as it is by default. Plain Python is unchanged: a `python` document is read
+as SageMath only when its file name ends in `.sage` or `.sagews`.
+
+**Wolfram Language.** Calls are `f[x]`, and parentheses only group:
+`c(x + 1)` is `c \cdot (x + 1)`, and `Sin(x)` is the symbol `Sin` times `x`,
+drawn so. Operands side by side multiply at the level of `*`, never across
+a line break: `2 x^2 - 3 x` and `x/2 y` (which is `(x/2) y`). A product
+whose right side opens with a bracket, or is a number, is drawn with
+`\cdot`. `Log[b, x]` takes the base first. Built-in names are matched
+exactly as spelled, capitalised: `Sin[x]` is the sine, `sin[x]` and
+`SIN[x]` are a user's functions, and `pi` is a variable, `Pi` the constant.
+`v[[i]]` is an element, `1.5*^-3` is 1.5 × 10⁻³, and `1.5e-3` is 1.5 e − 3.
+`f[x_, y_] := ...` is a definition, drawn `f(x, y) = ...`. Comments nest,
+strings run over lines (replayed from the top, as for Modelica), and `;`
+separates statements only outside brackets and outside `/;` and `;;`.
+
+Left undrawn on purpose: in Wolfram, lists and iterators (`Sum[f, {k, 1,
+n}]`, `Integrate[f, {x, a, b}]`, `Table`, `Plot`), rules and replacements
+(`->`, `/.`), pure functions (`#^2 &`), `f@x` and `x // f`, `f'[x]`,
+patterns other than plain blanks (`x_Real`, `x__`, `/;`), `If`, `Module`,
+`Which` and the other statement calls, `f[x][y]`, and string options. In
+Modelica, `if` expressions, `connect`, declarations with modifiers
+(`Real v(start = 0) = ...`), and bare-number bindings. In Stan, truncation
+(`T[0, ]`), distributions of no arguments (`std_normal()`), `log2()` and
+`log10()` (ln 2 and ln 10), and bare declarations. In SageMath, `var(...)`,
+generator syntax `R.<x> = ...`, ranges `[1..10]`, and `2x` (implicit
+multiplication off).
+
+Known gaps: a Wolfram line that continues onto the next line inside
+brackets is not drawn, and neither is a Modelica equation split over
+lines. Wolfram's `GCD` and `LCM`, written in capitals, are drawn generically.
+SageMath's `sum(f, k, a, b)`, `diff` and `integral` are drawn generically.
 
 ### Lean 4
 
@@ -352,8 +429,8 @@ does not give it:
 ## Measured
 
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
-with 7 runs (heap after forced GC, median), measured after Lean 4 was
-added. Rows marked "stub" replace MathJax with a two-line stand-in, so they
+with 7 runs (heap after forced GC, median), measured after Stan,
+Modelica, SageMath and Wolfram Language were added. Rows marked "stub" replace MathJax with a two-line stand-in, so they
 measure the engine alone; rows marked "MathJax" use the real
 `dist/render.js`. The activation row is from the stub processes (the
 MathJax processes measure 64 KB). All figures are Node's; the extension
@@ -361,23 +438,38 @@ host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 10.9 KB, 4.4 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 74.5 KB, 25.8 KB gzipped |
+| Activation bundle `dist/extension.js` | 11.3 KB, 4.6 KB gzipped (language manifest and providers only) |
+| Engine `dist/engine.js` (lazy, first formula) | 81.7 KB, 28.1 KB gzipped |
 | Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.1 KB, 8.8 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 28.9 KB, 10.6 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 24 JSON files, 24.7 KB, each read on its language's first use |
+| Language syntax (lazy) | 28 JSON files, 29.4 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
-| Heap after activation | 70 KB |
-| Heap after one C++ hover, stub | 758 KB |
-| Heap after the first Lean hover as well, stub | +185 KB (the term chunk and the Lean table) |
-| Heap after a hover in all 46 language ids, stub | ~1940 KB |
-| Heap after the first render, MathJax | 6.27 MB |
-| Heap after idle release, MathJax | 3.81 MB; 3.81 to 3.88 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~69 ms |
-| First new hover after an idle release | ~16 ms, or ~68 ms once V8 has emptied its compilation cache |
+| Heap after activation | 72 KB |
+| Heap after one C++ hover, stub | 803 KB |
+| Heap after the first Lean hover as well, stub | +186 KB (the term chunk and the Lean table) |
+| Heap after a hover in all 53 language ids, stub | ~2060 KB |
+| Heap after the first render, MathJax | 6.32 MB |
+| Heap after idle release, MathJax | 3.85 MB; 3.86 to 3.93 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~70 ms |
+| First new hover after an idle release | ~17 ms, or ~67 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
 | Markdown only: heap after the first formula, MathJax | 5.59 MB; 3.31 MB after idle release |
 | Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~64 ms |
+
+What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
+them, against the Lean build (same bench, 7 runs): 372 bytes of activation
+bundle (193 gzipped) and 1.7 KB of heap after activation (70.4 to 72.1 KB),
+for seven manifest entries and activation events and the check that reads a
+`.sage` file opened as Python. Their syntax files (1.0 to 1.7 KB each) are
+read only by their own documents, and they need no chunk. What every
+language pays is the engine's new code: 7.2 KB (2.3 KB gzipped), of which
+1.9 KB is the line-state work (nested comments, strings and skipped calls
+carried over lines) and the rest the readers for bracket calls, implicit
+multiplication, patterns, equations, bounded types and sampling
+statements. The heap after one C++ hover went from 758 KB to 803 KB:
+13 KB with the line-state work alone (benched at that commit) and 32 KB
+more with the language readers. No cache or table was added beyond the
+nine distributions and one notation.
 
 What Lean costs a session that never opens a Lean file, against the build
 before it (same bench, 7 runs): 392 bytes of activation bundle (125
@@ -473,20 +565,24 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,300 source lines, which is
+Correctness is measured on a labelled corpus of 1,443 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
-are regression lines for the traps below, and 125 are Lean 4 lines, some of
-them several lines long, labelled from Lean's semantics and not yet
-reviewed by a second reader. `tools/run-corpus.js`
+are regression lines for the traps below, 125 are Lean 4 lines, some of
+them several lines long, labelled from Lean's semantics, and 143 are Stan,
+Modelica, SageMath and Wolfram lines and calls on a callee that is not a
+plain name; the last two groups are not yet reviewed by a second reader. A
+record of several lines in a language other than Lean is read the way the
+editor reads that file: the comments, strings and annotations the earlier
+lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 1,073 |
-| Correctly silent | 184 |
-| Missed (silent where a formula was meant) | 43 |
+| Drawn | 1,178 |
+| Correctly silent | 219 |
+| Missed (silent where a formula was meant) | 46 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -531,6 +627,14 @@ cast's target left to unification, `exp (n / 2)` without `Real.`,
 `have` inside a proof, a statement with no `:=`, an integral against `∂μ`, a section, a
 `Tendsto` limit, an application of `(f ∘ g)` and a statement longer than
 twelve lines.
+The Stan, Modelica, SageMath and Wolfram lines and the callee lines changed
+no output of the other 1,300. Of the 143, 105 are drawn as meant, 35 are
+rightly silent and 3 are missed: Wolfram's `Sum` and `Integrate` over an
+iterator list, and Stan's `log2()`, which is ln 2. The callee lines are
+`fs[0](x)`, a function-pointer table and an array element called, in
+Python, C and JavaScript, left undrawn, and a callee named by one Greek
+letter (`λ(x)`), drawn with it; before, `λ(x)` was drawn `(x)` and
+`café(x)` was drawn `caf(x)`.
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
