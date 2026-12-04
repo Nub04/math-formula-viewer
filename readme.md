@@ -150,6 +150,10 @@ and every output is checked with the shipped MathJax bundle:
 The four wrong lines: C's `complex.h` `I` drawn as a variable named I, twice;
 CUDA's `saturate(x)` drawn as `clamp(x, 0, 1)`; and JavaScript's
 `(x / y) | 0`, which truncates to an integer, drawn as a bitwise OR.
+The first review also marked Java's `(lo + hi) >>> 1`, drawn as `\ggg 1`,
+as wrong. It is not counted: the corpus itself writes `>>>` as `\ggg` on two
+other lines, which the same review marked correct, and the drawing keeps the
+unsigned shift.
 
 Bitwise operators alone do not speed up much in JavaScript. The gains come from packing whole numbers and from compact arrays, so each change in the 0.3.3 pass was benchmarked before and after, and any change without a measurable gain was reverted. The search looked at the code that runs once per character. The scanner, statement splitter and lexer now classify characters through 128-entry `Uint8Array` tables and work on index ranges of the line instead of substrings, and expected parse failures are thrown without a stack trace. On a generated 5,000-line C file, median of interleaved runs:
 
