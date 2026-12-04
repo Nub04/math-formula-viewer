@@ -41,6 +41,9 @@ const RELATIONS: ReadonlySet<string> = new Set(['lt', 'gt', 'le', 'ge']);
 /** Words that start a lambda or a block: never part of an expression here. */
 const LAMBDA_TOKENS: ReadonlySet<string> = new Set(['=>', '->']);
 
+/** Rust's keyword before a closure that takes its captures by value: `move |x| x * k`. */
+const MOVE = 'move';
+
 /** Longest string literal body drawn. */
 const MAX_STRING = 32;
 
@@ -319,6 +322,10 @@ export class Parser {
       return num;
     }
     if (tok.kind === 'ident') {
+      // Where closures are written between bars (Rust), `move` opens one
+      // that takes its captures; it is never a value. A closure read as an
+      // argument consumed it already.
+      if (this.d.lambda === '|' && tok.text === MOVE) throw syntaxError('closure');
       this.budget();
       return { t: 'name', v: tok.text };
     }
@@ -494,8 +501,10 @@ export class Parser {
     } else {
       const open = form === '|' ? '|' : '(';
       const shut = form === '|' ? '|' : ')';
-      if (!this.at(open)) return undefined;
-      j = 1;
+      // `move |x| body`: the same closure, taking its captures by value.
+      const lead = form === '|' && this.peek().kind === 'ident' && this.peek().text === MOVE ? 1 : 0;
+      if (!this.at(open, lead)) return undefined;
+      j = lead + 1;
       for (;;) {
         const t = this.peek(j);
         if (t.kind !== 'ident') return undefined;

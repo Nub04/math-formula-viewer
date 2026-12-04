@@ -657,6 +657,13 @@ silent('javascript a sum passed a lambda', 'javascript', 'const y = math.sum(x =
 silent('julia maximum of a function over a collection', 'julia', 'y = maximum(x -> x^2, xs)');
 silent('java max with a comparator', 'java', 'int y = Collections.max(xs, (a, b) -> a - b);');
 silent('c# a method notation passed a lambda', 'csharp', 'var y = a.b.Max(x => x * 2);');
+// Rust's `move` is a keyword: a closure that takes its captures, never a
+// variable beside a bitwise or logical OR.
+line('rust a move closure through an iterator', 'rust', 'let s: f64 = xs.iter().map(move |x| x * k).sum();', 's = \\textstyle\\sum \\operatorname{map}\\left(\\mathit{xs},\\;x \\mapsto x \\cdot k\\right)');
+silent('rust a move closure of nothing', 'rust', 'let y = g(move || a * b);');
+silent('rust a move closure as a value', 'rust', 'let f = move |x| x * k;');
+silent('rust a move closure of nothing as a value', 'rust', 'let f = move || a * b;');
+silent('rust a closure as a value', 'rust', 'let f = |x| x * k;');
 
 // ------------------------------------------------- string options
 console.log('a string as the option of a known call');
