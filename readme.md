@@ -716,15 +716,15 @@ editor reads that file: the comments, strings and annotations the earlier
 lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle. A drawn line passes only when its LaTeX equals the label or a
-reviewer has recorded that exact LaTeX as saying the same thing (667 equal
+reviewer has recorded that exact LaTeX as saying the same thing (668 equal
 the label, 652 are recorded); any other drawn line fails the check, and so
 does a recorded LaTeX that is no longer produced:
 
 | | |
 |---|---|
-| Drawn | 1,319 |
+| Drawn | 1,320 |
 | Correctly silent | 342 |
-| Missed (silent where a formula was meant) | 102 |
+| Missed (silent where a formula was meant) | 101 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -743,10 +743,9 @@ of e and i by evidence drawing wrong formulas (Sage's parameter `e` as
 Euler's number, HP PPL's summation index `i` as the imaginary unit, `j`
 beside a loop over `i` as a variable, a loop in another function as
 evidence); the rule is now the one described under Correctness notes, and
-a generated set of 6,300 binding cases (`test/view-cases.js`) checks it
-through both the engine and the hover. Its eleven new missed lines are
-left undrawn on purpose, among them `power_mod(m, e, n)` under a parameter
-`e`, HP PPL's `Σ`, MATLAB's `j` beside an index `i`, Julia's `a²b` and
+a generated set of 6,810 binding cases (`test/view-cases.js`) checks it
+through both the engine and the hover. Its ten new missed lines are
+left undrawn on purpose, among them HP PPL's `Σ`, MATLAB's `j` beside an index `i`, Julia's `a²b` and
 GLSL's `mat4 m = a / b;`. Seventeen lines that an earlier
 prototype engine drew and this one missed are now drawn by the rules it
 used, each a rule and not a case, and none of its wrong readings came along: the six
@@ -999,7 +998,9 @@ but as a plain value: a parameter (`def f(x, e):`, `function r = f(e)`,
 `EXPORT F(X,i)`), a declaration (`global e`, `LOCAL e;`, `syms e`,
 `var('e')`, `catch e`), a loop target, a lambda's parameter, the index of
 a sum (`Σ(X*i,i,1,N)`), an assignment, an index (`L1(i)`), a field, an
-import or a command (`clear i`) leaves the line undrawn. It is drawn as a
+import, a command (`clear i`) or, in MATLAB and Octave, a use inside a
+call to an unknown name (`fft(exp(j*w))`, which may be an index) leaves
+the line undrawn. It is drawn as a
 variable only where the line assigns it or indexes with it (`x(i)`,
 `A(i,j) = ...`), or where the current function does, and only when that
 function's header is found for certain: by `function` and `end` in MATLAB
