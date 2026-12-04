@@ -266,13 +266,15 @@ async function main() {
     !/mathjax/i.test(extSrc),
     'activation bundle mentions mathjax'
   );
-  // The renderer loads only the five TeX packages it enables. Importing
-  // AllPackages pulled in the other ~25 (mhchem, bussproofs, physics, ...),
-  // about 160 KB that was parsed and registered on every first render.
+  // The renderer loads only the two TeX packages it enables, base and ams.
+  // Importing AllPackages pulled in the other ~30 (mhchem, bussproofs,
+  // physics, ...), about 160 KB that was parsed and registered on every
+  // first render. The packages that define macros or draw unknown ones must
+  // not be there at all (see test/render-state.js).
   const renderSrc = fs.readFileSync(renderPath, 'utf8');
   check(
     'renderer bundle carries no unused TeX packages',
-    !/mhchem|bussproofs|BussproofsConfiguration|PhysicsConfiguration/.test(renderSrc),
+    !/mhchem|bussproofs|BussproofsConfiguration|PhysicsConfiguration|NewcommandConfiguration|ConfigMacrosConfiguration|NoUndefinedConfiguration/.test(renderSrc),
     'an unused TeX package was bundled into dist/render.js'
   );
   // A plain `require`, not `import()`: a module loaded through the ESM
