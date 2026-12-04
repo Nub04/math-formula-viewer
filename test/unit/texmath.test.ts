@@ -7,8 +7,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 
-import { displayFormulas, formulaAt, formulasIn, type DocKind, type ScanOptions } from '../../src/texmath';
+import { displayFormulas, formulaAt, formulasIn, PHYSICS_CHANGED, PHYSICS_POWERS, type DocKind, type ScanOptions } from '../../src/texmath';
 
 function doc(text: string) {
   const lines = text.split('\n');
@@ -180,6 +181,48 @@ test('an environment the document defines renders nothing, nor its command form'
   assert.deepEqual(all('latex', '\\renewenvironment{equation}{x}{y}\n\\begin{equation} a \\end{equation} $w$'), ['w']);
   // Local to a group, like any definition.
   assert.deepEqual(all('latex', '{\\renewenvironment{pmatrix}{x}{y}}\n$\\begin{pmatrix}a\\end{pmatrix}$'), ['\\begin{pmatrix}a\\end{pmatrix}']);
+});
+
+test('latex: \\usepackage{physics} makes the built-ins it changes render nothing', () => {
+  const text = '$\\div \\vec E$ $\\sin x$ $\\sin(x)$ $\\sin[2](x)$ $\\log [n] x$ $\\det(A)$ $w$';
+  const kept = ['\\sin x', '\\sin(x)', '\\det(A)', 'w'];
+  assert.deepEqual(all('latex', '\\usepackage{physics}\n' + text), kept);
+  assert.deepEqual(all('latex', '\\usepackage[arrowdel]{amsmath, %\n  physics}\n' + text), kept);
+  assert.deepEqual(all('latex', '\\RequirePackage{physics}\n' + text), kept);
+  // Without it, the built-ins.
+  assert.equal(all('latex', '\\usepackage{amsmath}\n' + text).length, 7);
+  // The document's own definition still wins.
+  assert.deepEqual(all('latex', '\\usepackage{physics}\\renewcommand\\div{D}\n$\\div$'), ['D']);
+});
+
+test('the physics lists are what MathJax physics changes in base and ams', () => {
+  // Derived from MathJax's own physics package: \div becomes a vector
+  // operator (nabla dot); an `Expression` with an optional argument reads
+  // `[n]` as a power. The rest of the overlap (\det, \Pr, \exp, \Re, \Im)
+  // only sizes its fences or spells the operator, which is the same formula.
+  const req = createRequire(__filename);
+  const root = 'mathjax-full/js/input/tex/';
+  req(root + 'base/BaseConfiguration.js');
+  req(root + 'ams/AmsConfiguration.js');
+  req(root + 'physics/PhysicsConfiguration.js');
+  const { MapHandler } = req(root + 'MapHandler.js');
+  const { ConfigurationHandler } = req(root + 'Configuration.js');
+  const methods = req(root + 'physics/PhysicsMethods.js').default;
+  const builtIn = (name: string) =>
+    ['base', 'ams'].some((pkg) => ConfigurationHandler.get(pkg).handler.macro.some((m: string) => MapHandler.getMap(m)?.lookup(name)));
+  const changed: string[] = [];
+  const powers: string[] = [];
+  for (const mapName of ConfigurationHandler.get('physics').handler.macro) {
+    const map = MapHandler.getMap(mapName);
+    for (const name of map.map.keys()) {
+      if (!builtIn(name)) continue;
+      const entry = map.lookup(name);
+      if (entry.func === methods.VectorOperator) changed.push(`\\${name}`);
+      else if (entry.func === methods.Expression && entry.args[0] !== false) powers.push(`\\${name}`);
+    }
+  }
+  assert.deepEqual([...PHYSICS_CHANGED].sort(), changed.sort());
+  assert.deepEqual([...PHYSICS_POWERS].sort(), powers.sort());
 });
 
 test('definers outside the modelled few are known by their shape, and their name renders nothing', () => {

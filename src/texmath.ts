@@ -130,7 +130,25 @@ interface Macro {
   /** Default for an optional first argument, when it has one. */
   optional?: string;
   body: string;
+  /**
+   * A built-in left as it is, except that followed by `[` it renders
+   * nothing: a package reads `[n]` there as an argument the built-in lacks.
+   */
+  bracket?: boolean;
 }
+
+/**
+ * What `\usepackage{physics}` changes in the built-ins. `\div` becomes
+ * nabla dot. The functions read `\sin[2](x)` as a power, where the built-in
+ * draws the bracket. (Its `\det`, `\Pr`, `\exp`, `\Re` and `\Im` only size
+ * their fences or spell the operator: the same formula.) The unit tests
+ * derive both lists from MathJax's own physics package.
+ */
+export const PHYSICS_CHANGED: readonly string[] = ['\\div'];
+export const PHYSICS_POWERS: readonly string[] = [
+  '\\arccos', '\\arcsin', '\\arctan', '\\cos', '\\cosh', '\\cot', '\\coth', '\\csc',
+  '\\ln', '\\log', '\\sec', '\\sin', '\\sinh', '\\tan', '\\tanh'
+];
 
 class MacroTable {
   private readonly map = new Map<string, Macro | null>();
@@ -796,6 +814,11 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
     const name = out.slice(i, end);
     const macro = table.get(name);
     if (macro === null) return undefined;
+    if (macro?.bracket) {
+      if (out.charCodeAt(skipSpaces(out, end, true)) === 91) return undefined;
+      i = end;
+      continue;
+    }
     if (macro) {
       if (++expansions > MAX_EXPANSIONS || --budget.expansions < 0) return undefined;
       const args: string[] = [];
@@ -1067,6 +1090,10 @@ function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void 
       i = end;
       continue;
     }
+    if (word === 'usepackage' || word === 'RequirePackage') {
+      i = readPackages(s, end, scopes);
+      continue;
+    }
     if (word === 'begingroup' || word === 'bgroup') {
       if (!scopes.push(word === 'bgroup' ? PLAIN : SEMI)) return;
       arg = false;
@@ -1112,6 +1139,29 @@ function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void 
     }
     i = end;
   }
+}
+
+/**
+ * `\usepackage[options]{a,b,...}` from `at` (after the command word): apply
+ * what a package known to change built-ins changes, and return the index
+ * after the list.
+ */
+function readPackages(s: string, at: number, scopes: Scopes): number {
+  let i = skipTokenSpaces(s, at);
+  if (s.charCodeAt(i) === 91) {
+    const close = bracketEnd(s, i, 500);
+    if (close < 0) return at;
+    i = skipTokenSpaces(s, close + 1);
+  }
+  if (s.charCodeAt(i) !== 123) return at;
+  const close = groupEnd(s, i, 500);
+  if (close < 0) return at;
+  for (const name of stripComments(s.slice(i + 1, close)).split(',')) {
+    if (name.trim() !== 'physics') continue;
+    for (const cs of PHYSICS_CHANGED) scopes.set(cs, null, true);
+    for (const cs of PHYSICS_POWERS) scopes.set(cs, { nargs: 0, body: '', bracket: true }, true);
+  }
+  return close + 1;
 }
 
 /**
