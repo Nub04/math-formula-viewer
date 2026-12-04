@@ -478,8 +478,13 @@ approximation of intent, not a proof.
   `\href{javascript:...}` in a comment produces inert output. `noundefined`
   is excluded too, so an unknown control sequence is a TeX error and the
   formula is not drawn, instead of showing the name in red.
-- `maxMacros` and `maxBuffer` bound macro expansion. Verified: `\def\a{\a\a}\a`
-  is rejected rather than hanging the editor.
+- The renderer loads only `base` and `ams`. Without `newcommand` and
+  `configmacros`, `\newcommand`, `\def`, `\let` and `\newenvironment` are
+  unknown control sequences, so a formula cannot define anything. After every
+  formula, drawn or failed, the renderer clears the tables a formula can still
+  write to (`\DeclareMathOperator`, labels and equation numbers), so no
+  formula changes how a later one is drawn (`test/render-state.js`).
+- `maxMacros` and `maxBuffer` bound the expansion of MathJax's own macros.
 - Generated SVG is sanitized. Script, `foreignObject`, `iframe`, and `image`
   elements are removed, event handler attributes are stripped, and `href` is
   narrowed to same-document fragments so MathJax's glyph cache still resolves

@@ -109,6 +109,13 @@ async function main() {
     check(`${JSON.stringify(latex)} renders the same the second time`, first === second, `${first.slice(0, 60)} / ${second.slice(0, 60)}`);
   }
 
+  // The renderer itself defines nothing: a definition that reached it is a
+  // failure, not a drawing.
+  for (const latex of ['\\newcommand{\\foo}{x}\\foo', '\\def\\foo{x}\\foo', '\\let\\foo\\cdot \\foo', '\\newenvironment{e}{}{} x']) {
+    const result = await outcome(renderer, latex);
+    check(`${JSON.stringify(latex)} does not render`, result.startsWith('error:'), result.slice(0, 60));
+  }
+
   // An undefined control sequence is a failure, not a red name.
   const undefinedMacro = await outcome(renderer, '\\foo + 1');
   check('an undefined control sequence does not render', undefinedMacro.startsWith('error:'), undefinedMacro.slice(0, 60));
