@@ -113,12 +113,12 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 57.0 KB, 20.1 KB gzipped |
+| Engine `dist/engine.js` (lazy, first formula) | 57.1 KB, 20.2 KB gzipped |
 | Language syntax (lazy) | 23 JSON files, 20.9 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
 | Heap after one C++ hover | 702 KB |
-| Heap after a hover in all 46 language ids | 1384 KB |
+| Heap after a hover in all 46 language ids | 1386 KB |
 | LaTeX to SVG, cold | ~100 ms, once per session |
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
@@ -130,7 +130,7 @@ most of the difference is the code of the check.
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
 71.0 KB, and the heap after one C++ hover grows from 702 KB to 1024 KB
-(after all 46 ids, from 1384 KB to 1518 KB), because every language's syntax
+(after all 46 ids, from 1386 KB to 1518 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
 Correctness is measured on a labelled corpus of 1,075 source lines, which is
