@@ -243,6 +243,8 @@ function isTruthValue(node: Node, dialect: Dialect): boolean {
  * unknown one). A relation is 0 or 1 and is never one.
  */
 function mayBeReal(node: Node, dialect: Dialect): boolean {
+  // A value the line shows to be an integer: `strlen(s) / 2`, `n / 2`.
+  if (isIntegerValue(node, dialect)) return false;
   switch (node.t) {
     case 'num':
       return isFloatLiteral(node.v);

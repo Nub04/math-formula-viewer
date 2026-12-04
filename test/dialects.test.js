@@ -1687,6 +1687,8 @@ console.log('apply and call; one truncation');
 silent('javascript Math.min.apply', 'javascript', 'const m = Math.min.apply(null, xs);');
 silent('javascript Math.max.call', 'javascript', 'const m = Math.max.call(null, a, b);');
 silent('typescript f.bind', 'typescript', 'const g = f.bind(null, a);');
+// A count over an integer in an integer declaration truncates once.
+line('c strlen over 2 into size_t', 'c', 'size_t h = strlen(s)/2;', R`h = \operatorname{trunc}\left(\frac{\operatorname{strlen}\left(s\right)}{2}\right)`);
 
 console.log('');
 if (failures.length) {
