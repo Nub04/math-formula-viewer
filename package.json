@@ -2,7 +2,7 @@
   "name": "math-formula-viewer",
   "displayName": "Math Formula Viewer",
   "description": "Renders math expressions in source code as formulas.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
@@ -123,6 +123,6 @@
   "dependencies": {
     "mathjax-full": "^3.2.2"
   },
-  "author": "Nub-04",
-  "publisher": "Nub-04"
+  "author": "Nub04",
+  "publisher": "Nub04"
 }
