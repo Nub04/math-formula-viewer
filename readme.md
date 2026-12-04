@@ -11,7 +11,7 @@ Documents).
 | Language | VS Code language ids | Overrides |
 |---|---|---|
 | C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant; `std::max(a, b, comp)` takes a comparator |
-| Python | `python` | SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀; `solve` is A^{-1} b only under `linalg` (SymPy's finds roots) |
+| Python | `python` | `np.multiply`, `torch.mul` and `tf.multiply` are element-wise, `A \odot B`; SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀; `solve` is A^{-1} b only under `linalg` (SymPy's finds roots) |
 | Rust | `rust` | |
 | Java | `java` | `Collections.max(xs, cmp)` takes a comparator |
 | C# | `csharp` | `double.Epsilon` is the smallest subnormal; LINQ's one-argument `Max`, `Min` and `Sum` take a selector |
@@ -201,7 +201,7 @@ the squared magnitude). A few syntax flags also drive a reading:
 
 There are no per-language function lists. A name is decomposed by rule
 (`src/names.ts`) and the pieces are looked up in one closed notation
-vocabulary (`src/vocab.ts`). It has 134 notations, each a mathematical object
+vocabulary (`src/vocab.ts`). It has 135 notations, each a mathematical object
 with its own typography (a root, a floor, a binomial, a norm, a named special
 function), plus 111 alias spellings that no rule can derive (`fabs`, `tgamma`,
 `nchoosek`), 24 constant atoms from which names such as `M_PI_2` and

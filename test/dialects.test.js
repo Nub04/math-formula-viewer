@@ -1597,6 +1597,13 @@ silent('cpp Eigen ldlt().solve(b)', 'cpp', 'auto x = A.ldlt().solve(b);');
 silent('rust nalgebra lu().solve(&b)', 'rust', 'let x = m.lu().solve(&b);');
 line('julia A \\ b is still drawn', 'julia', 'x = A \\ b', R`x = A^{-1} b`);
 
+console.log('element-wise multiply');
+// An array library's multiply is element-wise.
+line('python np.multiply', 'python', 'C = np.multiply(A, B)', R`C = A \odot B`);
+line('python torch.mul', 'python', 'C = torch.mul(A, B)', R`C = A \odot B`);
+line('python tf.multiply', 'python', 'C = tf.multiply(A, B)', R`C = A \odot B`);
+line('python operator.mul is a product', 'python', 'C = operator.mul(a, b)', R`C = a \cdot b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

@@ -141,7 +141,9 @@ const N: Record<string, Notation> = {
   fma: { at: { 3: fn('#(1) \\cdot #(2) + #3', 20) } },
   add: { at: { 2: fn('#1 + #2', 20) }, method: false },
   sub: { at: { 2: fn('#1 - #<2>', 20) }, method: false },
-  mul: { at: { 2: fn('#(1) \\cdot #(2)', 30) }, method: false },
+  // An array library's multiply is element-wise: `np.multiply(A, B)` is A ⊙ B.
+  mul: { at: { 2: fn('#(1) \\cdot #(2)', 30) }, method: false, under: { np: 'hadamard', numpy: 'hadamard', torch: 'hadamard', tf: 'hadamard', jnp: 'hadamard', cp: 'hadamard', cupy: 'hadamard' } },
+  hadamard: { at: { 2: fn('#(1) \\odot #(2)', 30) }, method: false, byConvention: true },
   div: { at: { 2: fn('\\frac{#1}{#2}') }, method: false },
   negate: { at: { 1: fn('-#(1)', 50) }, method: false },
 
