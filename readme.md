@@ -33,6 +33,7 @@ Documents).
 | HLSL | `hlsl` | |
 | WGSL | `wgsl` | |
 | Metal | `metal` | |
+| Lean 4 | `lean4` | `max`, `min` and `abs`; `Nat.choose`, `Nat.factorial`, `Nat.gcd` and `Nat.lcm`; `Real.logb` is generic; `Finset.range`, `range`, `Finset.Icc` and `Finset.Ico` as the bounds of a sum; `π` and `Real.pi` |
 
 The design is algorithm first. Per language there is only syntax data, one
 `SyntaxSpec` each in `src/dialects/syntax.ts`: comment and string delimiters,
@@ -50,8 +51,8 @@ logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
 out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
 `MOD(-7, 2)` would get the wrong sign. The overrides live in a separate
 `conventions` map on the spec, so they can be counted and kept small: 35
-entries in 12 of the 23 specs, of which Fortran's four appear twice, once per
-source form. They are not only about
+entries in 12 of the 24 specs, of which Fortran's four appear twice, once per
+source form, plus Lean's 14 (see Lean 4 below). They are not only about
 log base, argument order and modulo sign. `length` counting elements, R's
 `t` and `Mod`, Fortran's `SIGN` and `REAL`, and C's `saturate` are overrides
 as well. An override either names another entry of the shared vocabulary,
@@ -161,6 +162,53 @@ There is no single agreed language id for HP PPL, so the entry claims four
 plausible spellings. If a `.hpprgm` file renders nothing, check the language
 shown in the VS Code status bar: if it is something else, add that id to
 `languages` in `src/dialects/syntax.ts` and to `activationEvents`.
+
+### Lean 4
+
+In Lean a formula is a declaration's statement, so Lean is read by its own
+term reader (`src/terms/`), loaded the first time a Lean document needs a
+formula and never by any other language. Its table in `syntax.ts` holds
+Lean's spellings with Lean's own precedences (`infixl:65 " + "`,
+`prefix:max "√"`, the `term:67` body of `∑`), and the same shared
+vocabulary, sanitizer and generic `\operatorname{name}(args)` rule as every
+other language draw the result.
+
+What is drawn: the statement of a `theorem`, `lemma` or `example`, between
+its top-level `:` and `:=`, and the body of a `def` or `abbrev`, labelled
+with its name and explicit arguments (`f(x) = ...`). A statement may span
+several lines. The hover draws it from any of its lines and the inline
+preview draws it once, on the line holding the `:=` (for a `def`, on the
+last line of its body). Application is juxtaposition (`f x y`), and the
+binders `∀`, `∃`, `fun`, `∑ x ∈ s`, `∏` and `∫ x in a..b` are drawn with
+their domains. `‖x‖`, `|x|`, `⌊x⌋`, `⌈x⌉`, `x⁻¹`, `n !`, `∘`, `•` and the
+relations are drawn as notation.
+
+Whether `-`, `/` and `%` truncate depends on the number type Lean's
+elaborator picks for the whole tree of `+ - * / %`, after it casts every
+leaf up to the largest leaf type and the expected type. The reader follows
+that model on what the declaration says: binder types, ascriptions such as
+`(x : ℝ)`, a `def`'s result type, and the types of `Real.` functions and
+the overrides above. In ℕ, `a - b` is drawn `a \mathbin{\dot{-}} b`, `a / b`
+as a floor and `a % b` as `a \bmod b`. In a field, `/` is a fraction. With
+anything else, a `-`, `/` or `%` leaves the statement undrawn: ℤ division
+and remainder, a type the reader does not know (`ℝ≥0`, `Fin n`, a variable
+`E`), a cast `↑n` whose target unification decides, the argument of an
+unqualified `exp`, and a sum that truncates inside a larger tree. An
+exponent is typed on its own, so `x ^ (1 / 2)` is drawn with `⌊1/2⌋`.
+
+Also left undrawn: field notation (`h.le`, `s.sum f`), projections (`p.1`),
+`f(x)` without a space (not an application in Lean), `n!` (one name),
+`have` and `calc` steps, `∂μ` integrals, sections `(· + 1)`, a statement
+touching a string, a statement over 12 lines or over the length limit, and
+anything inside a comment, where `/- -/` nests. `cos` and `exp` without
+`Real.` are drawn generically, since what they mean depends on `open`.
+Haskell, OCaml, F# and Rocq are not included.
+
+Known gaps in Lean: a tree with a real leaf is read as a field even when
+another leaf, of a type the reader does not know, is larger still (`EReal`,
+whose subtraction is not the field's). `Real.log x`, `Real.sqrt x` and
+`x / 0` follow Mathlib's total definitions (the log of |x|, 0 below zero,
+0), and are drawn as `\ln x`, `\sqrt{x}` and a fraction all the same.
 
 ## Documents
 
@@ -304,32 +352,41 @@ does not give it:
 ## Measured
 
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
-with 11 runs (heap after forced GC, median). Rows marked "stub" replace
-MathJax with a two-line stand-in, so they measure the engine alone; rows
-marked "MathJax" use the real `dist/render.js`. The sizes are of the current
-build; the heap and timing rows were measured before the follow-up review
-round, which grew the engine by 3.6 KB and the document chunk by 6.2 KB, and
-were not measured again. The activation row is from
-the stub processes (the MathJax processes measure 63 KB). All figures are
-Node's; the extension host runs Electron's V8.
+with 7 runs (heap after forced GC, median), measured after Lean 4 was
+added. Rows marked "stub" replace MathJax with a two-line stand-in, so they
+measure the engine alone; rows marked "MathJax" use the real
+`dist/render.js`. The activation row is from the stub processes (the
+MathJax processes measure 64 KB). All figures are Node's; the extension
+host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 10.5 KB, 4.3 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 74.0 KB, 25.6 KB gzipped |
+| Activation bundle `dist/extension.js` | 10.9 KB, 4.4 KB gzipped (language manifest and providers only) |
+| Engine `dist/engine.js` (lazy, first formula) | 74.5 KB, 25.8 KB gzipped |
+| Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.1 KB, 8.8 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 28.9 KB, 10.6 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 23 JSON files, 22.6 KB, each read on its language's first use |
+| Language syntax (lazy) | 24 JSON files, 24.7 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
-| Heap after activation | 69 KB |
-| Heap after one C++ hover, stub | 734 KB |
-| Heap after a hover in all 45 language ids, stub | ~1600 KB |
-| Heap after the first render, MathJax | 6.25 MB |
-| Heap after idle release, MathJax | 3.79 MB; 3.80 to 3.87 MB after three more reload-and-release cycles |
+| Heap after activation | 70 KB |
+| Heap after one C++ hover, stub | 758 KB |
+| Heap after the first Lean hover as well, stub | +185 KB (the term chunk and the Lean table) |
+| Heap after a hover in all 46 language ids, stub | ~1940 KB |
+| Heap after the first render, MathJax | 6.27 MB |
+| Heap after idle release, MathJax | 3.81 MB; 3.81 to 3.88 MB after three more reload-and-release cycles |
 | First hover, cold (engine, C table, MathJax, render) | ~69 ms |
-| First new hover after an idle release | ~17 ms, or ~66 ms once V8 has emptied its compilation cache |
+| First new hover after an idle release | ~16 ms, or ~68 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
-| Markdown only: heap after the first formula, MathJax | 5.55 MB; 3.30 MB after idle release |
-| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~65 ms |
+| Markdown only: heap after the first formula, MathJax | 5.59 MB; 3.31 MB after idle release |
+| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~64 ms |
+
+What Lean costs a session that never opens a Lean file, against the build
+before it (same bench, 7 runs): 392 bytes of activation bundle (125
+gzipped), 525 bytes of engine, 0.5 KB of heap after activation (69.9 to
+70.4 KB) and 3.9 KB after the first C++ hover (753.6 to 757.5 KB), for the
+manifest entry, the activation event, the hover and preview calls and the
+loader. `dist/terms.js` is not loaded: the bench fails if it is in
+`require.cache` after the C++, Python, Rust, Markdown and LaTeX hovers, and
+`test/smoke.js` checks that an idle release drops it with the engine.
 
 What document math costs a session that never opens one: 1,060 bytes of
 activation bundle (371 gzipped) and 3.9 KB of heap after activation, for
@@ -416,18 +473,20 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,175 source lines, which is
+Correctness is measured on a labelled corpus of 1,300 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
-meaning, or with "render nothing". 1,075 of them were reviewed twice; the
-other 100 are regression lines for the traps below. `tools/run-corpus.js`
+meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
+are regression lines for the traps below, and 125 are Lean 4 lines, some of
+them several lines long, labelled from Lean's semantics and not yet
+reviewed by a second reader. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle:
 
 | | |
 |---|---|
-| Drawn | 986 |
-| Correctly silent | 169 |
-| Missed (silent where a formula was meant) | 20 |
+| Drawn | 1,073 |
+| Correctly silent | 184 |
+| Missed (silent where a formula was meant) | 43 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -463,6 +522,15 @@ a separator (`0_10`, `0'10`), a notation passed a selector or comparator
 (`xs.Max(f)`, `Collections.max(xs, cmp)`, `maximum(abs, xs)`,
 `d3.max(xs, f)`), the Zig width beside `n = 5`, GLSL's and HLSL's
 `float r = 7 / 2;` and the label `µ`, assigned or updated.
+The Lean lines changed no output of the other 1,175. Of the 125, 87 are
+drawn as meant, 15 are rightly silent and 23 are missed. The missed ones
+are the refusals listed under Lean 4: ℤ division, `ℝ≥0` subtraction,
+subtraction and group division in an unknown type `E`, `↑n / 2` with the
+cast's target left to unification, `exp (n / 2)` without `Real.`,
+`choose n 2` without `Nat.`, field notation, projections, a Bool `!=`, a
+`have` inside a proof, a statement with no `:=`, an integral against `∂μ`, a section, a
+`Tendsto` limit, an application of `(f ∘ g)` and a statement longer than
+twelve lines.
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
@@ -522,6 +590,12 @@ per-language overrides (see Languages) are consulted in one place,
 `names.ts`, when a name is looked up. `src/line.ts` is the whole per-line pipeline with no editor
 attached. The extension runs it, and so do the tests and the corpus runner.
 
+Lean takes a different route after the dialect lookup: `src/terms/` strips
+its own nesting comments, finds the declaration around the line, and
+lexes, parses, types and draws its statement with the precedences in its
+table (see Lean 4). `src/termload.ts` loads the chunk and hands it the
+engine's sanitizer and vocabulary, so they are not bundled twice.
+
 `nice -n 19 node tools/run-corpus.js <corpus.jsonl> <out.jsonl>` bundles the per-line
 pipeline from the current source, runs it over a corpus of `{id, lang, line}`
 records and writes one `{id, latex}` each.
@@ -552,7 +626,9 @@ belongs in `src/names.ts` or `src/vocab.ts`, where every language gets it. Add
 a `conventions` entry only when the language's standard library, or a library
 its code commonly calls, gives a shared name a different meaning, and add it to the Languages table. The
 build writes its JSON and manifest entries, and fails if a spec does not
-survive a JSON round trip or if two entries claim the same language id.
+survive a JSON round trip or if two entries claim the same language id. A
+proof language whose formulas are declaration statements, as in Lean, sets
+`terms` instead and is read by `src/terms/`.
 Template placeholders in the vocabulary:
 
 | | |
@@ -669,7 +745,9 @@ approximation of intent, not a proof.
   PascalCase test in `names.ts`), but each repetition must begin with a
   capital letter, so it still matches in linear time. The syntax tables are
   checked without one, and the one expression built from a table (exponent
-  letters, in `emit.ts`) accepts only ASCII letters from it.
+  letters, in `emit.ts`) accepts only ASCII letters from it. The Lean
+  reader in `src/terms/` uses no regular expression at all, and checks
+  every meaning in its table against a closed list when it first reads it.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
   node count, LaTeX length, and output size.
 - Identifiers reach LaTeX only through three functions that drop anything
