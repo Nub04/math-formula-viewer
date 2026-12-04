@@ -16,7 +16,7 @@
 
 import type * as VSCode from 'vscode';
 
-import { displayFormulas, formulaAt, type DocKind, type ScanOptions } from './texmath';
+import { definesCommands, displayFormulas, formulaAt, type DocKind, type ScanOptions } from './texmath';
 
 // The scanner itself, for the tests that run against the built chunk.
 export { displayFormulas, formulaAt, formulasIn } from './texmath';
@@ -74,7 +74,47 @@ function kindOf(document: VSCode.TextDocument): DocKind {
 
 /** Scan options for `document`, or undefined when its math is off. */
 function optionsFor(vscode: typeof VSCode, epoch: number, document: VSCode.TextDocument): ScanOptions | undefined {
-  return document.languageId === 'latex' ? {} : settings(vscode, epoch).markdown;
+  if (document.languageId === 'latex') return {};
+  const markdown = settings(vscode, epoch).markdown;
+  // VS Code's notebook renderer starts from no macros (it does not read
+  // markdown.math.macros) and keeps one table for every cell.
+  if (markdown && kindOf(document) === 'notebook-markdown') return { foreignDefinitions: otherCellsDefine(vscode, document) };
+  return markdown;
+}
+
+/**
+ * What a cached result for `document` depends on beyond its own text and the
+ * settings: for a notebook cell, whether another cell defines a command.
+ */
+export function contextKey(vscode: typeof VSCode, document: VSCode.TextDocument): string {
+  if (document.languageId === 'latex' || kindOf(document) !== 'notebook-markdown') return '';
+  return otherCellsDefine(vscode, document) ? 'd' : 'n';
+}
+
+/** Most characters of the other cells read for definitions; past it, some are assumed. */
+const MAX_NOTEBOOK_CHARS = 1_000_000;
+
+/**
+ * True when a Markdown cell of the notebook holding `document`, other than
+ * it, defines a command, or when that cannot be told: the notebook renderer
+ * runs KaTeX with one macro table for all cells (globalGroup), so such a
+ * definition may change what any formula of this cell means.
+ */
+function otherCellsDefine(vscode: typeof VSCode, document: VSCode.TextDocument): boolean {
+  for (const notebook of vscode.workspace.notebookDocuments ?? []) {
+    const cells = notebook.getCells();
+    if (!cells.some((cell) => cell.document === document)) continue;
+    let chars = 0;
+    for (const cell of cells) {
+      // 1 is NotebookCellKind.Markup.
+      if (cell.document === document || cell.kind !== 1) continue;
+      const text = cell.document.getText();
+      chars += text.length;
+      if (chars > MAX_NOTEBOOK_CHARS || definesCommands(text)) return true;
+    }
+    return false;
+  }
+  return true;
 }
 
 /** True when the hover in `document` is left to LaTeX Workshop. */

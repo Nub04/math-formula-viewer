@@ -374,6 +374,15 @@ let docsModule: typeof DocsModule | undefined;
  * runtime `require` in the production build (`./docs` is external there and
  * ships as `dist/docs.js`), so neither activation nor a code file loads it.
  */
+/** {@link DocsModule.contextKey}, for a cache key; a failure is reported where the scan runs. */
+function docContext(document: vscode.TextDocument): string {
+  try {
+    return docs().contextKey(vscode, document);
+  } catch {
+    return '?';
+  }
+}
+
 function docs(): typeof DocsModule {
   releaseWhenIdle();
   docsModule = docsModule ?? (require('./docs') as typeof DocsModule);
@@ -508,7 +517,7 @@ function computeLatex(
  * code hover, as `line NUL tex`.
  */
 function docFormulaAt(document: vscode.TextDocument, position: vscode.Position): LineFormula | undefined {
-  const key = `${documentKey(document)}\0${docSettingsEpoch}\0${position.line}\0${position.character}`;
+  const key = `${documentKey(document)}\0${docSettingsEpoch}${docContext(document)}\0${position.line}\0${position.character}`;
   let entry = hoverCache.get(key);
   if (entry === undefined) {
     entry = '';
@@ -952,7 +961,7 @@ function inlineTargets(editor: vscode.TextEditor, config: ViewerConfig): readonl
   const isDoc = isDocLanguage(languageOf(document));
   // A document's results also depend on the settings of other extensions.
   let key = isDoc
-    ? `${documentKey(document)}\0${docSettingsEpoch}\0${config.maxInline}`
+    ? `${documentKey(document)}\0${docSettingsEpoch}${docContext(document)}\0${config.maxInline}`
     : `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${config.maxInline}`;
   for (const range of ranges) key += `\0${range.start.line}-${range.end.line}`;
   const hit = scanCache.get(key);

@@ -61,6 +61,11 @@ export interface DocFormula {
 export interface ScanOptions {
   /** `markdown.math.macros`, for Markdown: name (with backslash) to body. */
   settingsMacros?: Readonly<Record<string, unknown>>;
+  /**
+   * Definitions made outside the text may apply (another cell of a
+   * notebook): a formula that uses any command renders nothing.
+   */
+  foreignDefinitions?: boolean;
 }
 
 /** Longest document scanned, in characters. Beyond it nothing renders. */
@@ -124,6 +129,16 @@ function isDefiner(word: string): boolean {
   if (word.endsWith('def')) return true;
   if (!DEFINER_PREFIXES.some((p) => word.startsWith(p)) || word.startsWith('Provides') || word.includes('MathAlphabet')) return false;
   return DEFINER_PARTS.some((part) => word.includes(part));
+}
+
+/** True when `text` writes a command that defines one (`\newcommand`, `\def`, ...). */
+export function definesCommands(text: string): boolean {
+  for (let i = text.indexOf('\\'); i >= 0; i = text.indexOf('\\', i + 1)) {
+    let end = i + 1;
+    while (end < text.length && isLetter(text.charCodeAt(end))) end++;
+    if (end > i + 1 && isDefiner(text.slice(i + 1, end))) return true;
+  }
+  return false;
 }
 
 /** A macro definition; `null` in the table marks a name that must not render. */
@@ -1865,6 +1880,7 @@ export function formulasIn(
 
   // Markdown: VS Code runs KaTeX with globalGroup, so a definition persists.
   const scopes = new Scopes(latex ? new MacroTable() : settingsTable(options.settingsMacros), !latex);
+  scopes.unseen = options.foreignDefinitions === true;
   const budget: Budget = { expansions: MAX_CALL_EXPANSIONS };
   const found: DocFormula[] = [];
   const emit = (r: RawRegion): boolean => {

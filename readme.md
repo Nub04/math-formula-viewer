@@ -341,7 +341,10 @@ character loop; no regular expression touches the document.
   until the next line, tag, code span or link. In a notebook Markdown cell a
   bare `\begin{...}` block after a blank line is math as well, as in the
   notebook renderer. `markdown.math.enabled` and `markdown.math.macros` are
-  honoured.
+  honoured, except that a notebook ignores `markdown.math.macros`, as VS
+  Code's notebook renderer does. That renderer keeps one macro table for
+  all cells, so once another Markdown cell of the notebook defines a
+  command, a formula that uses any command is not drawn.
 - LaTeX: `$`, `$$`, `\(...\)`, `\[...\]` and the `equation`, `align`,
   `gather`, `multline`, `flalign`, `alignat` and `eqnarray` environments
   (starred too), and `math` and `displaymath`. `%` comments, `verbatim`-like

@@ -66,7 +66,8 @@ export const vscode: any = {
       configListeners.push(listener);
       return { dispose() {} };
     },
-    onDidChangeTextDocument: on('document')
+    onDidChangeTextDocument: on('document'),
+    notebookDocuments: [] as Array<{ getCells(): Array<{ kind: number; document: unknown }> }>
   },
   window: {
     activeColorTheme: { kind: 2 },
@@ -111,6 +112,11 @@ export function writeStub(file: string): void {
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== stub) fs.writeFileSync(file, stub);
 }
 
+/** A notebook of Markdown cells (kind 1), each a document from `makeEditor`; it replaces any earlier one. */
+export function setNotebook(cells: unknown[]): void {
+  vscode.workspace.notebookDocuments = [{ getCells: () => cells.map((document) => ({ kind: 1, document })) }];
+}
+
 export function makeEditor(lines: string[], languageId = 'cpp', scheme = 'file') {
   const editor = {
     decorations: [] as unknown[][],
@@ -118,6 +124,7 @@ export function makeEditor(lines: string[], languageId = 'cpp', scheme = 'file')
       languageId,
       uri: { scheme },
       version: 1,
+      getText: () => lines.join('\n'),
       get lineCount() {
         return lines.length;
       },

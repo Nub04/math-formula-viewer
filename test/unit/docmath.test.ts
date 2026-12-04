@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Position, changeSettings, makeEditor, registered, settle, vscode } from './fake-vscode';
+import { Position, changeSettings, makeEditor, registered, setNotebook, settle, vscode } from './fake-vscode';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 require('../../src/extension').activate({ subscriptions: [] });
@@ -58,7 +58,9 @@ test('a change to markdown.math.macros changes the hover of an unchanged documen
 test('a notebook Markdown cell takes a bare \\begin block; a Markdown file does not', async () => {
   changeSettings({});
   const lines = ['cell', '', '\\begin{align}', 'a &= b', '\\end{align}'];
-  assert.equal(await hoverTex(makeEditor(lines, 'markdown', 'vscode-notebook-cell').document, 3, 1), '\\begin{align}\na &= b\n\\end{align}');
+  const cell = makeEditor(lines, 'markdown', 'vscode-notebook-cell').document;
+  setNotebook([cell]);
+  assert.equal(await hoverTex(cell, 3, 1), '\\begin{align}\na &= b\n\\end{align}');
   assert.equal(await hoverTex(makeEditor(lines, 'markdown').document, 3, 1), undefined);
 });
 
@@ -115,4 +117,23 @@ test('the cursor-line inline preview draws the formula under the caret', async (
   assert.deepEqual(inlineTex(editor), ['r']);
   changeSettings({});
   vscode.window.activeTextEditor = undefined;
+});
+
+test('a notebook cell: a definition in another cell may apply, and markdown.math.macros does not', async () => {
+  // VS Code's notebook renderer keeps one KaTeX macro table for all cells
+  // and starts it empty.
+  changeSettings({ 'math.macros': { '\\vv': 'v_1' } }, 'markdown.math.macros');
+  const cell = makeEditor(['Let $\\div F$ and $x + y$ and $\\vv$.'], 'markdown', 'vscode-notebook-cell').document;
+  const plain = makeEditor(['Some $a$.'], 'markdown', 'vscode-notebook-cell').document;
+  const defining = makeEditor(['$\\renewcommand{\\div}{\\nabla\\cdot}$'], 'markdown', 'vscode-notebook-cell').document;
+  setNotebook([plain, cell]);
+  assert.equal(await hoverTex(cell, 0, 6), '\\div F');
+  assert.equal(await hoverTex(cell, 0, 32), '\\vv');
+  setNotebook([defining, cell]);
+  assert.equal(await hoverTex(cell, 0, 6), undefined);
+  assert.equal(await hoverTex(cell, 0, 20), 'x + y');
+  // A cell of no notebook that can be found: the same.
+  setNotebook([]);
+  assert.equal(await hoverTex(cell, 0, 6), undefined);
+  changeSettings({}, 'markdown.math.macros');
 });
