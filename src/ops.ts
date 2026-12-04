@@ -100,6 +100,11 @@ export const INFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
   mod: op('#{1} \\bmod #{2}', P.MOD),
   /** Remainder truncated toward zero, which `\bmod` would misstate for a negative dividend. */
   rem: op('\\operatorname{rem}\\left(#1,\\;#2\\right)', P.ATOM),
+  /**
+   * The same remainder where the language takes integers only (C, Go, Swift,
+   * GLSL, Metal): a division that is an operand is an integer division.
+   */
+  irem: op('\\operatorname{rem}\\left(#1,\\;#2\\right)', P.ATOM),
   pow: op('#(1)^{#2}', P.POW),
   /** A cast or type ascription: renders its left operand alone. */
   cast: op('#1', P.ATOM)

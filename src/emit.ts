@@ -566,6 +566,41 @@ function isScalarLiteral(node: Node): boolean {
   return false;
 }
 
+/** True for a literal written as floating point: `2.0`, `1e3`, `0.5f`; never hexadecimal. */
+export function isFloatLiteral(v: string): boolean {
+  if (v.length > 1 && v[0] === '0' && (v[1] === 'x' || v[1] === 'X')) return false;
+  const last = v[v.length - 1];
+  return v.includes('.') || v.includes('e') || v.includes('E') || last === 'f' || last === 'F';
+}
+
+/**
+ * An operand of a remainder that takes integers only: an integer, so every
+ * division in its arithmetic is an integer division, which truncates. The
+ * rewrite stops at anything whose type the line does not show (a call, a
+ * cast, an index). A floating-point literal there does not compile, and the
+ * line is not drawn.
+ */
+function integerOperand(node: Node, dialect: Dialect): Node {
+  switch (node.t) {
+    case 'group':
+      return { t: 'group', inner: integerOperand(node.inner, dialect) };
+    case 'unary': {
+      const sem = dialect.prefix[node.op]?.sem;
+      return sem === 'neg' || sem === 'pos' ? { t: 'unary', op: node.op, arg: integerOperand(node.arg, dialect) } : node;
+    }
+    case 'binary': {
+      const sem = infixSpec(node.op, dialect)?.sem;
+      if (sem !== 'add' && sem !== 'sub' && sem !== 'mul' && sem !== 'div') return node;
+      return { t: 'binary', op: sem === 'div' ? TRUNCDIV_OP : node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
+    }
+    case 'num':
+      if (isFloatLiteral(node.v)) throw new Error('a remainder of a floating-point value');
+      return node;
+    default:
+      return node;
+  }
+}
+
 /** True for the integer literal zero, possibly bracketed. */
 function isZeroLiteral(node: Node): boolean {
   if (node.t === 'group') return isZeroLiteral(node.inner);
@@ -636,6 +671,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
 
     case 'binary': {
       let spec = infixSpec(node.op, dialect);
+      // The operands of an integer-only remainder are integers.
+      if (spec?.sem === 'irem') node = { t: 'binary', op: node.op, l: integerOperand(node.l, dialect), r: integerOperand(node.r, dialect) };
       const left = emitNode(node.l, dialect);
       const right = emitNode(node.r, dialect);
       if (!spec) return { tex: `${left.tex} ${node.op} ${right.tex}`, prec: 0 };

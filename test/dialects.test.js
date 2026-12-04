@@ -305,16 +305,23 @@ eq('c i % n', render('c', 'i % n'), '\\operatorname{rem}\\left(i,\\;n\\right)');
 eq('javascript i % n', render('javascript', 'i % n'), '\\operatorname{rem}\\left(i,\\;n\\right)');
 // A fraction, a floor and a power already read as one unit beside the
 // modulo; a sign, a scientific literal or another modulo do not.
-eq('c a / b % c', render('c', 'a / b % c'), '\\operatorname{rem}\\left(\\frac{a}{b},\\;c\\right)');
+// C's `%` takes integers only (C11 6.5.5p2), so a division that is its
+// operand is an integer division, which truncates: (7 / 2) % 2 is 1.
+eq('c a / b % c', render('c', 'a / b % c'), '\\operatorname{rem}\\left(\\operatorname{trunc}\\left(\\frac{a}{b}\\right),\\;c\\right)');
 eq('python a // b % c', render('python', 'a // b % c'), '\\left\\lfloor \\frac{a}{b} \\right\\rfloor \\bmod c');
 eq('python a % b**2', render('python', 'a % b**2'), 'a \\bmod b^{2}');
 eq('python a**2 % b', render('python', 'a**2 % b'), 'a^{2} \\bmod b');
 eq('javascript a ** 2 % b', render('javascript', 'a ** 2 % b'), '\\operatorname{rem}\\left(a^{2},\\;b\\right)');
 eq('c a % pow(b, 2)', render('c', 'a % pow(b, 2)'), '\\operatorname{rem}\\left(a,\\;b^{2}\\right)');
 eq('hpppl A MOD B^2', render('hpppl', 'A MOD B^2'), 'A \\bmod B^{2}');
-eq('c a % (b / c)', render('c', 'a % (b / c)'), '\\operatorname{rem}\\left(a,\\;\\frac{b}{c}\\right)');
+eq('c a % (b / c)', render('c', 'a % (b / c)'), '\\operatorname{rem}\\left(a,\\;\\operatorname{trunc}\\left(\\frac{b}{c}\\right)\\right)');
+eq('go (a + b / c) % n', render('go', '(a + b / c) % n'), '\\operatorname{rem}\\left(a + \\operatorname{trunc}\\left(\\frac{b}{c}\\right),\\;n\\right)');
+// Where `%` also takes floating-point values, a division stays a fraction.
+eq('java a / b % c', render('java', 'a / b % c'), '\\operatorname{rem}\\left(\\frac{a}{b},\\;c\\right)');
+line('c int remainder of a quotient', 'c', 'int r = a / b % c;', 'r = \\operatorname{rem}\\left(\\operatorname{trunc}\\left(\\frac{a}{b}\\right),\\;c\\right)');
 eq('c -a % b', render('c', '-a % b'), '\\operatorname{rem}\\left(-a,\\;b\\right)');
-eq('c 1e3 % c', render('c', '1e3 % c'), '\\operatorname{rem}\\left(1 \\times 10^{3},\\;c\\right)');
+// A floating-point operand of C's `%` does not compile: nothing is drawn.
+rejects('c 1e3 % c', 'c', '1e3 % c');
 eq('c a % b % c', render('c', 'a % b % c'), '\\operatorname{rem}\\left(\\operatorname{rem}\\left(a,\\;b\\right),\\;c\\right)');
 eq('c a % (b * c)', render('c', 'a % (b * c)'), '\\operatorname{rem}\\left(a,\\;b \\cdot c\\right)');
 

@@ -126,6 +126,8 @@ const isIntLiteral = (node: Node): boolean => node.t === 'num' && /^[0-9]+$/.tes
 function integerDivision(node: Node, dialect: Dialect): Node | undefined {
   switch (node.t) {
     case 'binary': {
+      // An integer-only remainder makes its own operands integer divisions.
+      if (dialect.infix[node.op]?.sem === 'irem') return node;
       const l = integerDivision(node.l, dialect);
       const r = integerDivision(node.r, dialect);
       if (!l || !r) return undefined;

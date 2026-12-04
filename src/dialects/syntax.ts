@@ -49,6 +49,9 @@ const C_INFIX: Ops = {
   '%': [30, 'rem']
 };
 
+/** C's operators where `%` takes integers only (C11 6.5.5p2): C, C++, CUDA, GLSL, Metal. */
+const C_INFIX_INT_REM: Ops = { ...C_INFIX, '%': [30, 'irem'] };
+
 const C_PREFIX: Ops = {
   '-': [70, 'neg'],
   '+': [70, 'pos'],
@@ -77,7 +80,7 @@ const c: SyntaxSpec = {
   ...C_COMMENTS,
   stringDelims: ['"', "'"],
   docMarkers: ['///', '/**', '//!'],
-  infix: C_INFIX,
+  infix: C_INFIX_INT_REM,
   prefix: { ...C_PREFIX, '&': [70, 'ref'], '*': [70, 'ref'] },
   assign: ['='],
   compound: C_COMPOUND,
@@ -321,7 +324,8 @@ const go: SyntaxSpec = {
     '^': [25, 'xor'],
     '*': [30, 'mul'],
     '/': [30, 'div'],
-    '%': [30, 'rem'],
+    // Integers only (spec, Arithmetic operators).
+    '%': [30, 'irem'],
     '<<': [30, 'shl'],
     '>>': [30, 'shr'],
     '&': [30, 'band'],
@@ -420,7 +424,8 @@ const swift: SyntaxSpec = {
     '&-': [25, 'refuse'],
     '*': [30, 'mul'],
     '/': [30, 'div'],
-    '%': [30, 'rem'],
+    // Declared on BinaryInteger only; floats use truncatingRemainder.
+    '%': [30, 'irem'],
     '&': [30, 'band'],
     '&*': [30, 'refuse'],
     '<<': [40, 'shl'],
@@ -864,7 +869,7 @@ const glsl: SyntaxSpec = {
   ...C_COMMENTS,
   stringDelims: ['"'],
   docMarkers: [],
-  infix: { ...C_INFIX, '^^': [11, 'lxor'] },
+  infix: { ...C_INFIX_INT_REM, '^^': [11, 'lxor'] },
   prefix: C_PREFIX,
   assign: ['='],
   compound: C_COMPOUND,
@@ -929,7 +934,7 @@ const metal: SyntaxSpec = {
   ...C_COMMENTS,
   stringDelims: ['"', "'"],
   docMarkers: ['///'],
-  infix: C_INFIX,
+  infix: C_INFIX_INT_REM,
   prefix: { ...C_PREFIX, '&': [70, 'ref'], '*': [70, 'ref'] },
   assign: ['='],
   compound: C_COMPOUND,
