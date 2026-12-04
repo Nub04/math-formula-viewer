@@ -1587,6 +1587,16 @@ silent('c a name read then assigned', 'c', 'y = x + 1; x = y * 2;');
 silent('python a swap through a temporary', 'python', 't = a; a = b; b = t');
 eq('c a name assigned then read', lineFormulas('c', 'x = a + 1; y = x * 2;', DEFAULT_LIMITS).join(' | '), R`x = a + 1 | y = x \cdot 2`);
 
+console.log('factorization solves');
+// A factorization on the left of `\` is not the matrix it factors.
+silent('julia qr(A) \\ b', 'julia', 'x = qr(A) \\ b');
+silent('julia lu(A) \\ b', 'julia', 'x = lu(A) \\ b');
+silent('julia cholesky(A) \\ b', 'julia', 'x = cholesky(A) \\ b');
+silent('matlab decomposition(A) \\ b', 'matlab', 'x = decomposition(A) \\ b;');
+silent('cpp Eigen ldlt().solve(b)', 'cpp', 'auto x = A.ldlt().solve(b);');
+silent('rust nalgebra lu().solve(&b)', 'rust', 'let x = m.lu().solve(&b);');
+line('julia A \\ b is still drawn', 'julia', 'x = A \\ b', R`x = A^{-1} b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

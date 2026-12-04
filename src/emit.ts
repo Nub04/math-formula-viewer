@@ -510,6 +510,17 @@ function propertyOf(name: string, dialect: Dialect): ReturnType<typeof resolveNa
   return resolveName(name, 1, 'property', dialect);
 }
 
+/** Calls that return a factorization of a matrix, not the matrix: Julia's `qr(A)`, MATLAB's `decomposition(A)`. */
+const FACTORIZATIONS: ReadonlySet<string> = new Set(['qr', 'lu', 'cholesky', 'ldlt', 'svd', 'eigen', 'schur', 'hessenberg', 'lq', 'bunchkaufman', 'factorize', 'decomposition']);
+
+/** True for a call that returns a factorization, possibly bracketed. */
+function isFactorization(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isFactorization(node.inner, dialect);
+  if (node.t === 'call') return FACTORIZATIONS.has(splitPath(node.name, dialect).last.toLowerCase());
+  if (node.t === 'method') return FACTORIZATIONS.has(node.name.toLowerCase());
+  return false;
+}
+
 /** Integer types spelled as classes: Java's `Integer`, Swift's and Kotlin's `Int`, .NET's `Int32`. */
 const INTEGER_CLASSES: ReadonlySet<string> = new Set(['Integer', 'Long', 'Short', 'Byte', 'Int', 'UInt', 'Int8', 'Int16', 'Int32', 'Int64', 'UInt8', 'UInt16', 'UInt32', 'UInt64', 'BigInteger']);
 
@@ -1514,6 +1525,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // An integer to a negative integer power is 0 or ±1 where powers stay integers.
       if (spec.sem === 'pow' && dialect.integerPowers && isIntegerValue(node.l, dialect) && isNegatedInteger(node.r, dialect)) throw syntaxError('an integer to a negative power');
       // MATLAB's integer types round a quotient to the nearest integer (int32(7) / 2 is 4).
+      // `qr(A) \ b` solves with A, but would be drawn as the inverse of qr(A).
+      if (spec.sem === 'ldiv' && isFactorization(node.l, dialect)) throw syntaxError('a factorization divided into a value');
       if ((spec.sem === 'div' || spec.sem === 'hdiv' || spec.sem === 'ldiv') && dialect.roundedIntTypes && (holdsCall(node.l, dialect.roundedIntTypes, dialect) || holdsCall(node.r, dialect.roundedIntTypes, dialect))) throw syntaxError('a rounded integer division');
       // An integer literal that is never a float (Rust): the division is of integers.
       if (spec.sem === 'div' && dialect.integerLiterals && (isPlainIntegerLiteral(node.l, dialect) || isPlainIntegerLiteral(node.r, dialect))) {

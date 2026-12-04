@@ -115,6 +115,9 @@ the squared magnitude). A few syntax flags also drive a reading:
 - A line whose later statement assigns a name an earlier one read
   (`y = x + 1; x = y * 2;`, `c = 2 * pi * r; pi = 3`) is not drawn: side by
   side, its formulas would read as simultaneous equations.
+- A factorization on the left of `\` (Julia's `qr(A) \ b`, MATLAB's
+  `decomposition(A) \ b`) or a factorization's `.solve(b)` (Eigen, nalgebra)
+  is not drawn: drawn as written it would invert the factorization's call.
 - An integer type's member whose value is not known (`Integer.MAX_VALUE`,
   Kotlin's `Int.MAX_VALUE`, Swift's `Int.max`, C#'s `int.MaxValue`) is not
   drawn as a bare name: it would lose its type, and `+ 1` past it wraps, as
