@@ -603,6 +603,7 @@ silent('julia a--b is a parse error', 'julia', 'y = a--b');
 line('julia a - -b still has two signs', 'julia', 'y = a - -b', 'y = a - -b');
 line('julia - -x still has two signs', 'julia', 'y = - -x', 'y = -\\left(-x\\right)');
 line('julia a + +b still has two signs', 'julia', 'y = a + +b', 'y = a + +b');
+line('fortran assigned pi in one case is a variable', 'FortranFreeForm', 'pi = pi * 2', '\\mathit{pi} = \\mathit{pi} \\cdot 2');
 // Fortran names ignore case: `PI` and `pi` are one variable.
 line('fortran assigned PI is the variable pi', 'FortranFreeForm', 'PI = pi + 1', '\\mathit{PI} = \\mathit{pi} + 1');
 line('fortran assigned pi is the variable PI', 'FortranFreeForm', 'pi = PI * 2', '\\mathit{pi} = \\mathit{PI} \\cdot 2');
@@ -861,6 +862,14 @@ eq('python pi assigned by an undrawn statement', lineFormulas('python', 'pi = 2;
 eq('python pi assigned by a drawn statement', lineFormulas('python', 'pi = 4 * atan(a); c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), '\\mathit{pi} = 4 \\cdot \\arctan\\left(a\\right) | c = 2 \\cdot \\mathit{pi} \\cdot r');
 eq('python pi assigned after its use', lineFormulas('python', 'c = 2 * pi * r; pi = 3', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\mathit{pi} \\cdot r');
 eq('python pi alone is still the constant', lineFormulas('python', 'c = 2 * pi * r', DEFAULT_LIMITS).join(' | '), 'c = 2 \\cdot \\pi \\cdot r');
+// One name, one look. Where case is ignored a name may be written in any
+// case, but a Greek letter's case is a different glyph: Pi beside PI is
+// spelled out, not drawn as the capital letter Pi.
+line('fortran one variable in two cases', 'FortranFreeForm', 'A = a*2', 'A = a \\cdot 2');
+line('fortran PI beside Pi', 'FortranFreeForm', 'PI = Pi * 2', '\\mathit{PI} = \\mathit{Pi} \\cdot 2');
+line('fortran Delta beside delta', 'FortranFreeForm', 'Delta = delta * 2', '\\mathit{Delta} = \\mathit{delta} \\cdot 2');
+line('fortran one variable in one case', 'FortranFreeForm', 'A = A*2', 'A = A \\cdot 2');
+line('fortran PI alone is the constant', 'FortranFreeForm', 'x = PI * 2', 'x = \\pi \\cdot 2');
 eq('zig an undrawn n beside a wrapping width', lineFormulas('zig', 'const n = 5; const w = a +% b;', DEFAULT_LIMITS).join(' | '), 'w = \\left(a + b\\right) \\bmod 2^{n}');
 // The same name, or the same constant spelled two ways, is one thing.
 line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');

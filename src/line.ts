@@ -252,15 +252,38 @@ function glyphKey(tex: string): string {
   return out;
 }
 
-/** The keys of every two different sources a statement drew alike, or `undefined`. */
-function clashes(drawn: Array<[string, string]>): Set<string> | undefined {
+/** A glyph key with its plain letters in lower case; commands (`\Pi`, `\pi`) keep theirs. */
+function foldLetters(glyph: string): string {
+  let out = '';
+  let command = false;
+  for (const c of glyph) {
+    if (c === '\\') command = true;
+    else if (c === ' ') command = false;
+    out += command ? c : c.toLowerCase();
+  }
+  return out;
+}
+
+/**
+ * The keys of every two different sources drawn alike, and of every source
+ * drawn two different ways (`Pi` as the letter Π beside `PI`, one Fortran
+ * variable), or `undefined`.
+ */
+function clashes(drawn: Array<[string, string]>, dialect: Dialect): Set<string> | undefined {
   const byGlyph = new Map<string, string>();
+  const byKey = new Map<string, string>();
+  const folds = foldCase('A', dialect) !== 'A';
   let out: Set<string> | undefined;
   for (const [key, tex] of drawn) {
     const glyph = glyphKey(tex);
     const first = byGlyph.get(glyph);
     if (first === undefined) byGlyph.set(glyph, key);
     else if (first !== key) (out ??= new Set()).add(first).add(key);
+    // Where case is ignored, one name may be written in two cases.
+    const seen = folds ? foldLetters(glyph) : glyph;
+    const look = byKey.get(key);
+    if (look === undefined) byKey.set(key, seen);
+    else if (look !== seen) (out ??= new Set()).add(key);
   }
   return out;
 }
@@ -309,12 +332,12 @@ function apartDrawing(dialect: Dialect, draw: (d: Dialect) => string | undefined
   const drawn: Array<[string, string]> = [];
   const first = draw(seed ? { ...dialect, drawn, literal: seed } : { ...dialect, drawn });
   if (first === undefined) return undefined;
-  const clash = clashes(drawn);
+  const clash = clashes(drawn, dialect);
   if (!clash) return { tex: first, drawn };
   const literal = new Set([...(seed ?? []), ...clash]);
   const again: Array<[string, string]> = [];
   const second = draw({ ...dialect, drawn: again, literal });
-  return second === undefined || clashes(again) ? undefined : { tex: second, drawn: again };
+  return second === undefined || clashes(again, dialect) ? undefined : { tex: second, drawn: again };
 }
 
 function render(statement: Statement, dialect: Dialect, limits: Limits): string | undefined {
@@ -430,10 +453,10 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   // sources must not look alike across statements either (`n = a \cdot 2`
   // beside a wrapping width n). Every statement is drawn again with those
   // sources spelled out; if that does not tell them apart, nothing is drawn.
-  const across = clashes(drawings.flatMap((d) => d?.drawn ?? []));
+  const across = clashes(drawings.flatMap((d) => d?.drawn ?? []), dialect);
   if (across) {
     drawings = drawAll(across);
-    if (clashes(drawings.flatMap((d) => d?.drawn ?? []))) return [];
+    if (clashes(drawings.flatMap((d) => d?.drawn ?? []), dialect)) return [];
   }
   const out: string[] = [];
   for (const d of drawings) if (d && d.tex) out.push(d.tex);
