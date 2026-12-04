@@ -1084,7 +1084,7 @@ const ARRAY_MODULES: ReadonlySet<string> = new Set(['np', 'numpy', 'cp', 'cupy',
 /** NumPy's element-wise functions of one operand. */
 const UNARY_UFUNCS: ReadonlySet<string> = new Set(['log', 'log2', 'log10', 'log1p', 'exp', 'exp2', 'expm1', 'sqrt', 'cbrt', 'square', 'sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'arcsinh', 'arccosh', 'arctanh', 'abs', 'absolute', 'fabs', 'floor', 'ceil', 'trunc', 'rint', 'sign', 'negative', 'positive', 'reciprocal', 'degrees', 'radians', 'deg2rad', 'rad2deg', 'conj', 'conjugate']);
 /** NumPy's element-wise functions of two operands. */
-const BINARY_UFUNCS: ReadonlySet<string> = new Set(['power', 'float_power', 'maximum', 'minimum', 'fmax', 'fmin', 'arctan2', 'hypot', 'mod', 'fmod', 'remainder', 'add', 'subtract', 'multiply', 'divide', 'true_divide', 'floor_divide', 'logaddexp', 'logaddexp2', 'copysign', 'ldexp', 'gcd', 'lcm', 'heaviside']);
+const BINARY_UFUNCS: ReadonlySet<string> = new Set(['power', 'pow', 'float_power', 'maximum', 'minimum', 'fmax', 'fmin', 'arctan2', 'hypot', 'mod', 'fmod', 'remainder', 'add', 'subtract', 'multiply', 'divide', 'true_divide', 'floor_divide', 'logaddexp', 'logaddexp2', 'copysign', 'ldexp', 'gcd', 'lcm', 'heaviside']);
 
 const SAMPLING_WORDS: ReadonlySet<string> = new Set(['rand', 'sample', 'pdf', 'cdf', 'ccdf', 'logpdf', 'logcdf', 'pmf', 'quantile', 'cquantile']);
 

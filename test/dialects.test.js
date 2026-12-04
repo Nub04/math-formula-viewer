@@ -1880,6 +1880,9 @@ line('cpp static_cast over size()', 'cpp', 'double m = static_cast<double>(sum) 
 line('c a cast over a field count', 'c', 'double m = (double)total / s.count;', R`m = \frac{\mathit{total}}{s_{\mathit{count}}}`);
 line('swift Double() over count', 'swift', 'let m = Double(total) / Double(xs.count)', R`m = \frac{\mathit{total}}{\mathit{xs}_{\mathit{count}}}`);
 
+console.log('torch.pow third argument');
+silent('python torch.pow with a third argument', 'python', 'r = torch.pow(a, b, c)');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
