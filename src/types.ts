@@ -481,6 +481,11 @@ export interface SyntaxSpec {
   parenlessCalls?: boolean;
   /** `name::Type` annotates the name before it with a type (Julia), where Fortran's `real :: x` names after. */
   colonsAnnotate?: boolean;
+  /**
+   * The C preprocessor: an all-caps call (`SQUARE(a + b)`, `MAX(a, b)`) is a
+   * macro whose body is not on the line, so it is not drawn.
+   */
+  macroCalls?: boolean;
   /** Calls may name the type to compute in first (Zig `@mulAdd(f64, a, b, c)`). */
   typeArgsFirst?: boolean;
   /** Names that are the imaginary unit itself (Julia `im`). */

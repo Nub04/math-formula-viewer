@@ -872,6 +872,8 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     const emittedNamed = (named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
     return emitGeneric(headOf(name), typed.map((a) => emitNode(a, dialect)), emittedNamed);
   }
+  // `SQUARE(a + b)`: a macro, whose body may be anything.
+  if (dialect.macroCalls && path.length === 0 && last.length > 1 && last === last.toUpperCase() && last !== last.toLowerCase()) throw syntaxError('a macro call');
   distributionCall(path, last, dialect);
   if (SAMPLING_WORDS.has(last.toLowerCase()) && typed.some((a) => isDistributionCall(a, dialect))) throw syntaxError('a distribution passed to a sampler');
   symbolicSolve(path, last, args.length, dialect);

@@ -85,6 +85,7 @@ const DECL_C = ['const', 'static', 'constexpr', 'auto', 'volatile', 'register', 
 
 const c: SyntaxSpec = {
   id: 'c',
+  macroCalls: true,
   narrowsImplicitly: true,
   terminated: true,
   dotIsValue: true,
@@ -974,6 +975,7 @@ const lua: SyntaxSpec = {
 /** GLSL: C's operators and literals, plus `^^`, the logical exclusive or. */
 const glsl: SyntaxSpec = {
   id: 'glsl',
+  macroCalls: true,
   terminated: true,
   // GLSL leaves `%` undefined when an operand is negative.
   negativeRemUndefined: true,
@@ -1000,6 +1002,7 @@ const glsl: SyntaxSpec = {
 /** HLSL: `*` on vectors and matrices is component-wise; `mul` is the matrix product. */
 const hlsl: SyntaxSpec = {
   id: 'hlsl',
+  macroCalls: true,
   narrowsImplicitly: true,
   terminated: true,
   unstatedQuotient: true,
@@ -1048,6 +1051,7 @@ const wgsl: SyntaxSpec = {
 
 const metal: SyntaxSpec = {
   id: 'metal',
+  macroCalls: true,
   narrowsImplicitly: true,
   terminated: true,
   dotIsValue: true,

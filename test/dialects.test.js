@@ -1608,6 +1608,14 @@ console.log('scala **');
 // Scala has no `**`: what a library makes it is not known.
 silent('scala a ** b', 'scala', 'val y = a ** b');
 
+console.log('c macros');
+// An all-caps call in C is a macro whose body is not on the line.
+silent('c SQUARE(a + b)', 'c', 'y = SQUARE(a + b);');
+silent('c MAX(a, b)', 'c', 'int m = MAX(a, b);');
+silent('glsl SQR(x)', 'glsl', 'float y = SQR(x);');
+line('c a lower-case call is a function', 'c', 'y = sqrt(a + b);', R`y = \sqrt{a + b}`);
+line('fortran SQRT is the square root', 'FortranFreeForm', 'Y = SQRT(A + B)', R`Y = \sqrt{A + B}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

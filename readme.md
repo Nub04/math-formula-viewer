@@ -133,6 +133,9 @@ the squared magnitude). A few syntax flags also drive a reading:
   not drawn: Julia's `2^64` is 0, and Rust's `2u8.pow(9)` overflows.
 - `colonsAnnotate` (Julia). `x::Float64 = a * 2` gives x the type after
   `::`; elsewhere, as in Fortran's `real :: x`, the names follow the `::`.
+- `macroCalls` (C family, GLSL, HLSL, Metal). An all-caps call
+  (`SQUARE(a + b)`, `MAX(a, b)`) is a preprocessor macro whose body is not
+  on the line, so it is not drawn.
 - `parenlessCalls` (Scala). A parenless member may be a method call, so
   `xs.sum` and `x.abs` are the sum and the absolute value. Elsewhere
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while
