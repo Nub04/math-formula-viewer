@@ -1196,6 +1196,17 @@ line('julia an infinity norm', 'julia', 'y = norm(v, Inf)', 'y = \\left\\|v\\rig
 silent('python cmath.polar', 'python', 'y = cmath.polar(z)');
 line('cpp std::polar builds r e^{i theta}', 'cpp', 'auto z = std::polar(r, theta);', 'z = r\\,e^{i \\theta}');
 
+console.log('gamma by arity');
+// Stan's gamma takes a shape and a rate; a two-argument gamma elsewhere is
+// the upper incomplete function in some libraries and the lower in others,
+// so it is drawn by name, never as the letter gamma.
+line('stan gamma sampling is the Gamma distribution', 'stan', 'y ~ gamma(alpha, beta);', 'y \\sim \\operatorname{Gamma}\\left(\\alpha,\\;\\beta\\right)');
+line('julia gamma of two arguments by name', 'julia', 'y = gamma(a, x)', 'y = \\operatorname{gamma}\\left(a,\\;x\\right)');
+line('sage gamma of two arguments by name', 'sage', 'y = gamma(a, x)', 'y = \\operatorname{gamma}\\left(a,\\;x\\right)');
+line('python gamma of two arguments by name', 'python', 'y = gamma(a, x)', 'y = \\operatorname{gamma}\\left(a,\\;x\\right)');
+line('python gamma of one argument is still Gamma', 'python', 'y = gamma(x)', 'y = \\Gamma\\left(x\\right)');
+line('python a user phi is still phi', 'python', 'y = phi(x)', 'y = \\phi\\left(x\\right)');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

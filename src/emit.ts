@@ -18,7 +18,7 @@ import { stripDigitSeparators, stripNumericSuffix, syntaxError } from './lexer';
 import { constantLatex, displayName, isLibrarySpelling, isMathNamespace, isMathWord, isValueQualifier, resolveName, splitPath, squash, type Resolved } from './names';
 import { INFIX_NOTATION, P } from './ops';
 import type { Dialect, Emitted, FuncSpec, NamedArg, Node, OpSpec } from './types';
-import { distribution, isVariadic, notation } from './vocab';
+import { canonical, distribution, isVariadic, notation } from './vocab';
 
 // ---------------------------------------------------------------- identifiers
 
@@ -607,7 +607,7 @@ export function namedCallTex(node: Node, dialect: Dialect): string | undefined {
   // Only a function of a namespace (`math.Lgamma`, `std::frexp`), never a method on a value.
   const namespace = isNamespacePath(path, lastSeparator(node.name, dialect), dialect) || (!dialect.dotIsValue && isMathNamespace(path));
   if (path.length && !namespace) return undefined;
-  const head = calleeTex(last);
+  const head = genericCallee(last);
   if (!head || castOf(last, dialect)) return undefined;
   return emitGeneric(head, dropTypeArgs(node.args, dialect).map((a) => emitNode(a, dialect)), []).tex;
 }
@@ -754,12 +754,23 @@ function isSamplerName(segment: string): boolean {
 }
 
 /**
+ * The callee of a call no notation draws. A special function's name that is
+ * also a Greek letter is not that letter there: `gamma(a, x)` is the upper
+ * incomplete function in Julia and SageMath, which \gamma(a, x) would read as
+ * the lower one, and Stan's `gamma(alpha, beta)` is the Gamma distribution.
+ */
+function genericCallee(name: string): string {
+  if (GREEK_LETTERS.has(name) && canonical(name.toLowerCase()) !== undefined) return `\\operatorname{${name}}`;
+  return calleeTex(name);
+}
+
+/**
  * The generic callee of a call, or a throw: a name that has no callee to
  * draw (`café`, `π`) leaves the call undrawn, never drawn as its argument
  * list alone or under another name.
  */
 function headOf(name: string): string {
-  const head = calleeTex(name);
+  const head = genericCallee(name);
   if (!head) throw syntaxError('a callee that cannot be drawn');
   return head;
 }

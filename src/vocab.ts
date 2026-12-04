@@ -428,6 +428,8 @@ const DISTRIBUTIONS: Readonly<Record<string, FuncSpec>> = {
   'binomial/2': fn('\\operatorname{Binomial}\\left(#1,\\;#2\\right)'),
   'poisson/1': fn('\\operatorname{Poisson}\\left(#1\\right)'),
   'beta/2': fn('\\operatorname{Beta}\\left(#1,\\;#2\\right)'),
+  // Shape and rate, as Stan's `gamma` takes them.
+  'gamma/2': fn('\\operatorname{Gamma}\\left(#1,\\;#2\\right)'),
   'cauchy/2': fn('\\operatorname{Cauchy}\\left(#1,\\;#2\\right)'),
   'dirichlet/1': fn('\\operatorname{Dir}\\left(#1\\right)')
 };
