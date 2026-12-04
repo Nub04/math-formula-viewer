@@ -38,6 +38,16 @@ const LATE_POSTFIX = 60;
 /** Words that start a lambda or a block: never part of an expression here. */
 const LAMBDA_TOKENS: ReadonlySet<string> = new Set(['=>', '->']);
 
+/** True for an integer literal written with a leading zero (`010`, `00`, `010u`), not a decimal float (`010.5`, `0e1`). */
+function isZeroLed(text: string): boolean {
+  if (text.length < 2 || text[0] !== '0' || text[1] < '0' || text[1] > '9') return false;
+  for (let i = 2; i < text.length; i++) {
+    const c = text[i];
+    if (c === '.' || c === 'e' || c === 'E') return false;
+  }
+  return true;
+}
+
 /**
  * A single-use parser over one expression string.
  *
@@ -256,6 +266,8 @@ export class Parser {
     const tok = this.next();
     if (tok.kind === 'num') {
       this.budget();
+      // `010` is 8 where a leading zero means octal; drawn as written it would read ten.
+      if (this.d.octalZero && isZeroLed(tok.text)) throw syntaxError('octal literal');
       const num: Node = { t: 'num', v: tok.text };
       // Julia: a numeric literal written against a name or a `(` is a
       // coefficient, `2x` and `2(x + 1)`, binding tighter than `*` and `/`.

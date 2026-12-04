@@ -281,6 +281,9 @@ and a floating-point literal there is not drawn. Java's and JavaScript's
 the relation "very much greater than", and the floor of a halving is right
 only for an operand the line cannot show to be non-negative. `x | 0`, the
 JavaScript idiom for truncation, is drawn `\operatorname{trunc}(x)`.
+An integer literal with a leading zero (`010`) is octal in the C family, Java,
+JavaScript, Go, GLSL, HLSL and Metal, and an error in Python. Drawn as written
+it would read ten, so a line that holds one is not drawn.
 
 Two different names on one statement are never drawn alike. Names are drawn
 in the usual style (`x0` and `x_0` as x with 0 below, `alpha` as α, a bare
