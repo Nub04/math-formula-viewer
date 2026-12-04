@@ -782,349 +782,48 @@ export function codeOf(line: string, dialect: Dialect, state: BlockState = false
 }
 
 /**
- * How a name a language predefines as a constant (Sage's `e`, MATLAB's `i`)
- * is used on one line of code: by role, for each such name on the line.
- *
- *  - `bind`: given a value or declared here (an assignment target, a loop
- *    target, a parameter, `global e`, `LOCAL e;`, `var('e')`).
- *  - `index`: an index (`x(i)`, `a[i]`) or indexed itself (`e(1)`, `e[0]`), or
- *    an object with a field (`e.Line`).
- *  - `local`: bound only inside the line (a lambda's parameter, a
- *    comprehension's target, the index of Σ or `sum`).
- *  - `unknown`: any other use but a plain value in an expression.
- *
- * A plain value inside an expression gets no role.
+ * The one-letter names of {@link SyntaxSpec.unclearNames} (MATLAB's `i`,
+ * Sage's `e`) that the line itself shows to be variables: in an assignment
+ * target, whole or in its index (`i = ...`, `g1(i) = ...`, `A(i,j) = ...`),
+ * or a `for` target (`for i = 1:n`, `FOR i FROM 1 TO N DO`). Nothing else
+ * counts: a right-hand `x(i)` may be a call, and the lines above are not
+ * read.
  */
-type Role = 'bind' | 'index' | 'local' | 'unknown';
-
-interface LineUse {
-  /** Folded name -> its roles on the line. */
-  roles: Map<string, Set<Role>>;
-  /** The first word, lower-cased (`function`, `def`, `export`, `for`). */
-  first: string;
-  /** Leading spaces and tabs (a tab counts as one). */
-  indent: number;
-  /** Blocks opened less blocks closed on the line, for {@link Dialect.functionScope} `end` and `begin`. */
-  depth: number;
-  /** True when the line heads a function. */
-  header: boolean;
-}
-
-/** Words that open a block closed by `end` (MATLAB, Octave) or `END` (HP PPL). */
-const END_OPENERS: ReadonlySet<string> = new Set(['if', 'for', 'parfor', 'while', 'switch', 'try', 'function', 'spmd', 'unwind_protect']);
-/** HP PPL's: `IF ... THEN`, `FOR ... DO`, `BEGIN`, `CASE`, `REPEAT`, each closed by `END` (`UNTIL` for `REPEAT`). */
-const BEGIN_OPENERS: ReadonlySet<string> = new Set(['if', 'for', 'while', 'begin', 'case', 'repeat']);
-/** Words that join two names without an operator: `a and b`, `X MOD 2`, `x if c else y`. */
-const WORD_OPERATORS: ReadonlySet<string> = new Set(['and', 'or', 'not', 'xor', 'in', 'is', 'if', 'else', 'mod', 'div', 'then', 'do', 'from', 'to', 'step', 'return', 'end']);
-/** Words that close a block. */
-const END_CLOSERS: ReadonlySet<string> = new Set(['end', 'endif', 'endfor', 'endwhile', 'endswitch', 'end_try_catch', 'endfunction', 'end_unwind_protect', 'until']);
-/** First words after which every listed name is bound: parameters and declarations. */
-const BINDING_LEADS: ReadonlySet<string> = new Set(['function', 'def', 'export', 'procedure', 'global', 'persistent', 'syms', 'catch', 'local', 'class']);
-/** First words after which the line is an expression. */
-const EXPRESSION_LEADS: ReadonlySet<string> = new Set(['if', 'elseif', 'elif', 'while', 'until', 'return', 'assert']);
-/** Calls whose bare arguments may name a bound variable (`Σ(X*i, i, 1, N)`, `sum(f(k), k, 1, n)`). */
-const BINDING_CALLS: ReadonlySet<string> = new Set(['σ', '∑', 'sum', 'int', 'integral', 'integrate', 'diff', 'derivative', 'limit', 'lim', 'product', 'prod', 'seq', 'makelist', 'solve', 'taylor', 'series', 'nsum', 'symsum', 'var', 'syms', 'symbols', 'function', 'plot', 'deriv', 'π']);
-
-/** Recently classified lines, by language and text. */
-const useCache = new Map<string, LineUse | null>();
-const USE_CACHE_ENTRIES = 4096;
-
-/** The roles of {@link Dialect.viewConstants} on one line of code (no comment), or null when it cannot be read. */
-function lineUse(code: string, dialect: Dialect, limits: Limits): LineUse | null {
-  // Over the length limit, a line cannot be read, and is not kept.
-  if (code.length > limits.maxChars) return null;
-  const key = `${dialect.id}\0${code}`;
-  const hit = useCache.get(key);
-  if (hit !== undefined) return hit;
-  const use = readLineUse(code, dialect, limits);
-  if (useCache.size >= USE_CACHE_ENTRIES) useCache.delete(useCache.keys().next().value!);
-  useCache.set(key, use);
-  return use;
-}
-
-function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | null {
-  const watched = new Set((dialect.viewConstants ?? []).map((n) => foldCase(n, dialect)));
-  const roles = new Map<string, Set<Role>>();
-  let tokens: Token[];
+function provenNames(code: string, statements: Statement[], dialect: Dialect, limits: Limits): string[] {
+  const unclear = new Set((dialect.unclearNames ?? []).filter((n) => n.length === 1).map((n) => foldCase(n, dialect)));
+  if (unclear.size === 0) return [];
+  const out = new Set<string>();
+  const take = (tokens: Token[]): void => {
+    for (let k = 0; k < tokens.length; k++) {
+      const t = tokens[k];
+      if (t.kind !== 'ident' || tokens[k - 1]?.text === '.') continue;
+      const name = foldCase(t.text, dialect);
+      if (unclear.has(name)) out.add(name);
+    }
+  };
   try {
-    tokens = tokenize(code, limits, '', dialect);
+    for (const s of statements) for (const target of s.targets ?? []) take(tokenize(target, limits, '', dialect));
+    // A loop's target: from `for` at the start of a statement to its `=`, `in` or `FROM`.
+    const tokens = tokenize(code, limits, '', dialect);
+    for (let k = 0, level = 0; k < tokens.length; k++) {
+      const t = tokens[k];
+      if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) level++;
+      else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) level--;
+      const word = t.kind === 'ident' ? t.text.toLowerCase() : '';
+      const starts = k === 0 || tokens[k - 1].text === ';' || tokens[k - 1].text === ',';
+      if (level !== 0 || !starts || (word !== 'for' && word !== 'parfor')) continue;
+      const head: Token[] = [];
+      for (k++; k < tokens.length; k++) {
+        const u = tokens[k];
+        if ((u.kind === 'op' && (u.text === '=' || u.text === ':=')) || (u.kind === 'ident' && (u.text === 'in' || u.text.toLowerCase() === 'from'))) break;
+        head.push(u);
+      }
+      take(head);
+    }
   } catch (e) {
     rethrowFault(e);
-    // Unreadable (a string left open, a character no language uses): any of
-    // the names it spells may be used in any way.
-    if (code.length > limits.maxChars) return null;
-    let indent = 0;
-    while (indent < code.length && (code[indent] === ' ' || code[indent] === '\t')) indent++;
-    for (const n of dialect.viewConstants ?? []) if (code.includes(n) || (dialect.caseInsensitive && code.toLowerCase().includes(n.toLowerCase()))) roles.set(foldCase(n, dialect), new Set<Role>(['unknown']));
-    return { roles, first: '', indent, depth: 0, header: false };
   }
-  const add = (name: string, role: Role): void => {
-    const set = roles.get(name) ?? new Set<Role>();
-    set.add(role);
-    roles.set(name, set);
-  };
-  let indent = 0;
-  while (indent < code.length && (code[indent] === ' ' || code[indent] === '\t')) indent++;
-  const words = tokens.filter((t) => t.kind === 'ident').map((t) => t.text.toLowerCase());
-  const first = tokens[0]?.kind === 'ident' ? tokens[0].text.toLowerCase() : '';
-  // Blocks opened and closed at bracket depth 0 (`x(end)` closes nothing).
-  let depth = 0;
-  let level = 0;
-  for (const t of tokens) {
-    if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) level++;
-    else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) level--;
-    else if (t.kind === 'ident' && level === 0) {
-      const w = t.text.toLowerCase();
-      // Octave's `do ... until` opens where it begins a line; HP PPL's `DO` ends one.
-      if (dialect.functionScope === 'begin' ? BEGIN_OPENERS.has(w) : END_OPENERS.has(w) || (w === 'do' && t === tokens[0])) depth++;
-      else if (END_CLOSERS.has(w)) depth--;
-    }
-  }
-  const header =
-    first === 'function' || first === 'def' || first === 'export' || first === 'procedure' ||
-    (dialect.functionScope === 'begin' && tokens[0]?.kind === 'ident' && tokens[1]?.text === '(' && words.includes('begin'));
-  const lambda = tokens.some((t, k) => (t.kind === 'ident' && t.text === 'lambda') || (t.text === '@' && tokens[k + 1]?.text === '('));
-  const innerFor = tokens.some((t, k) => k > 0 && t.kind === 'ident' && t.text.toLowerCase() === 'for');
-  // The assignment targets of a statement line.
-  const targets = new Set<string>();
-  if (!BINDING_LEADS.has(first) && !EXPRESSION_LEADS.has(first) && first !== 'for' && first !== 'parfor') {
-    try {
-      for (const s of lineStatements(code, dialect, limits)) {
-        for (const t of s.targets ?? []) {
-          for (const tok of tokenize(t, limits, '', dialect)) if (tok.kind === 'ident' && watched.has(foldCase(tok.text, dialect))) targets.add(foldCase(tok.text, dialect));
-        }
-        if (s.kind === 'define') for (const p of s.fn?.params ?? []) if (watched.has(foldCase(p, dialect))) add(foldCase(p, dialect), 'local');
-      }
-    } catch (e) {
-      rethrowFault(e);
-    }
-  }
-  // The first assignment outside brackets: what is left of it is a target
-  // or part of one (`x(i) = ...`, Sage's `R.<e> = QQ[]`).
-  let assignAt = -1;
-  for (let k = 0, lv = 0; k < tokens.length && assignAt < 0; k++) {
-    const t = tokens[k];
-    if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) lv++;
-    else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) lv--;
-    else if (lv === 0 && t.kind === 'op' && (t.text === '=' || t.text === ':=')) assignAt = k;
-  }
-  // Two names side by side outside brackets, neither an operator word.
-  let commandShaped = false;
-  for (let k = 0, lv = 0; k + 1 < tokens.length; k++) {
-    const t = tokens[k];
-    if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) lv++;
-    else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) lv--;
-    const u = tokens[k + 1];
-    if (lv === 0 && t.kind === 'ident' && u.kind === 'ident' && !WORD_OPERATORS.has(t.text.toLowerCase()) && !WORD_OPERATORS.has(u.text.toLowerCase())) commandShaped = true;
-  }
-  // Each watched name, with the brackets around it.
-  const stack: Array<'index' | 'known' | 'unknown' | 'binder' | 'group'> = [];
-  let loopHead = first === 'for' || first === 'parfor';
-  for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
-    const prev = tokens[k - 1];
-    const next = tokens[k + 1];
-    if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) {
-      if (t.text === '[' && prev && (prev.kind === 'ident' || prev.text === ')' || prev.text === ']')) stack.push('index');
-      else if (t.text === '(' && prev?.kind === 'ident') {
-        const callee = prev.text;
-        if (BINDING_CALLS.has(callee.toLowerCase())) stack.push('binder');
-        else if (canonical(callee) !== undefined) stack.push('known');
-        // Where parentheses also index, an array's argument (`x(...)`,
-        // `g1(...)`, `br.Alpha(...)`) is an index, as is a whole argument of
-        // any other unknown name (`vals(i)`, see below); in HP PPL, a list's
-        // or a matrix's (`L1(i)`, `M2(i,j)`) or a field's.
-        else if (tokens[k - 2]?.text === '.' && (dialect.indexParens || dialect.functionScope === 'begin')) stack.push('index');
-        else if (dialect.indexParens && isArrayLike(callee)) stack.push('index');
-        else if (dialect.functionScope === 'begin' && isHpList(callee)) stack.push('index');
-        else stack.push('unknown');
-      } else stack.push('group');
-      continue;
-    }
-    if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) {
-      stack.pop();
-      continue;
-    }
-    if (t.kind === 'op' && (t.text === '=' || t.text === ':=') && loopHead) loopHead = false;
-    if (t.kind === 'ident' && (t.text === 'in' || t.text.toLowerCase() === 'from')) loopHead = false;
-    // `var('e')`, `syms('e')`: a name declared in a string.
-    if (t.kind === 'str' && stack[stack.length - 1] === 'binder') {
-      for (const w of t.text.slice(1, -1).split(' ').flatMap((p) => p.split(','))) if (watched.has(foldCase(w, dialect))) add(foldCase(w, dialect), 'bind');
-      continue;
-    }
-    if (t.kind !== 'ident') continue;
-    const name = foldCase(t.text, dialect);
-    if (!watched.has(name)) continue;
-    // `x.e` is a field named e, no use of e.
-    if (prev?.text === '.') continue;
-    if (BINDING_LEADS.has(first)) add(name, 'bind');
-    else if (loopHead) add(name, 'bind');
-    else if (lambda || innerFor) add(name, 'local');
-    else if (targets.has(name) || (k < assignAt && !EXPRESSION_LEADS.has(first))) add(name, 'bind');
-    else if (next?.text === '.' || next?.text === '[' || (next?.text === '(' && dialect.indexParens)) add(name, 'index');
-    else if (stack.includes('binder') && (prev?.text === '(' || prev?.text === ',') && (next?.text === ',' || next?.text === ')')) add(name, 'local');
-    else if (stack.length && innermostCall(stack) === 'index') add(name, 'index');
-    // A whole argument of an unknown name where parentheses index: `vals(i)`.
-    else if (stack.length && innermostCall(stack) === 'unknown' && stack[stack.length - 1] === 'unknown' && dialect.indexParens && (prev?.text === '(' || prev?.text === ',') && (next?.text === ')' || next?.text === ',')) add(name, 'index');
-    // Inside an unknown call otherwise: where parentheses also index, it may
-    // be an index (`fft(exp(j*w))`, `foo(e^x)`), and is unknown. Elsewhere a
-    // whole argument is unknown (the call may bind it) and a part of one a value.
-    else if (stack.length && innermostCall(stack) === 'unknown') {
-      const whole = stack[stack.length - 1] === 'unknown' && (prev?.text === '(' || prev?.text === ',') && (next?.text === ')' || next?.text === ',');
-      if (dialect.indexParens || whole) add(name, 'unknown');
-    }
-    else if (next?.text === '(') add(name, 'unknown');
-    else if (first && !EXPRESSION_LEADS.has(first) && words.length && END_OPENERS.has(first) && first !== 'if' && first !== 'while') add(name, 'unknown');
-    // Two names side by side: a command (`clear i`, `load f.mat i`), an
-    // import or an `as` (`from math import e`, `with f as e`).
-    else if (commandShaped) add(name, 'unknown');
-  }
-  return { roles, first, indent, depth, header };
-}
-
-/** The innermost bracket that is an index or an unknown call, past calls known and groups. */
-function innermostCall(stack: ReadonlyArray<string>): 'index' | 'unknown' | undefined {
-  for (let k = stack.length - 1; k >= 0; k--) if (stack[k] === 'index' || stack[k] === 'unknown') return stack[k] as 'index' | 'unknown';
-  return undefined;
-}
-
-/** HP PPL's lists and matrices: `L0` to `L9`, `M0` to `M9`. */
-function isHpList(name: string): boolean {
-  return name.length === 2 && (name[0] === 'L' || name[0] === 'M') && name[1] >= '0' && name[1] <= '9';
-}
-
-/** A name an array may have: one letter, perhaps with digits (`x`, `L1`, `g1`). */
-function isArrayLike(name: string): boolean {
-  const c = name[0] ?? '';
-  if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
-  for (let i = 1; i < name.length; i++) if (name[i] < '0' || name[i] > '9') return false;
-  return true;
-}
-
-/**
- * What the lines above say of the names {@link Dialect.viewConstants}:
- * `used`, those found there in any role but a plain value, anywhere; and
- * `variables`, those given a value, declared or indexed within the current
- * function, when its header (and so its body) can be found for certain.
- */
-export interface ViewContext {
-  used: ReadonlySet<string>;
-  variables: ReadonlySet<string>;
-}
-
-/** Lines above a formula read for the names a language predefines. */
-export const VIEW_LINES = 200;
-
-/**
- * {@link ViewContext} for the line `current`, from the code of the lines
- * above it (`undefined` for a line without code, such as one inside a block
- * comment), at most {@link VIEW_LINES}. `atTop` says whether they start at
- * the first line of the file.
- */
-export function viewContext(above: ReadonlyArray<string | undefined>, current: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, atTop = true): ViewContext | undefined {
-  if (!dialect.viewConstants?.length) return undefined;
-  const lines = above.slice(-VIEW_LINES);
-  const top = atTop && lines.length === above.length;
-  const uses: Array<LineUse | null | undefined> = lines.map((code) => (code === undefined || !code.trim() ? undefined : lineUse(code, dialect, limits)));
-  const used = new Set<string>();
-  for (const u of uses) {
-    if (u === null) {
-      // A line that cannot be read may use any of them.
-      for (const n of dialect.viewConstants) used.add(foldCase(n, dialect));
-    } else if (u) for (const name of u.roles.keys()) used.add(name);
-  }
-  const variables = new Set<string>();
-  const from = scopeStart(uses, current, dialect, top);
-  if (from !== undefined) {
-    for (let k = from; k < uses.length; k++) {
-      const u = uses[k];
-      if (!u) continue;
-      for (const [name, roles] of u.roles) if (roles.has('bind') || roles.has('index')) variables.add(name);
-    }
-  }
-  return { used, variables };
-}
-
-/**
- * The index of the first line of the current function (its header), or of
- * the file's first line where the code above holds no function at all;
- * undefined when that is not certain.
- */
-function scopeStart(uses: ReadonlyArray<LineUse | null | undefined>, current: string, dialect: Dialect, atTop: boolean): number | undefined {
-  if (uses.some((u) => u === null)) return undefined;
-  const style = dialect.functionScope;
-  if (style === 'indent') {
-    let indent = 0;
-    while (indent < current.length && (current[indent] === ' ' || current[indent] === '\t')) indent++;
-    // Walk up: a line less indented than all below it encloses them.
-    let lowest = indent;
-    for (let k = uses.length - 1; k >= 0; k--) {
-      const u = uses[k];
-      if (!u) continue;
-      if (u.indent < lowest) {
-        if (u.first === 'def') {
-          // Inside this function, unless another one opens between.
-          for (let m = k + 1; m < uses.length; m++) if (uses[m]?.first === 'def' || uses[m]?.first === 'class') return undefined;
-          return k;
-        }
-        if (u.first === 'class') return undefined;
-        lowest = u.indent;
-      }
-    }
-    // At the top of the file, outside any function: certain only if no function is in view.
-    return atTop && !uses.some((u) => u?.first === 'def' || u?.first === 'class') ? 0 : undefined;
-  }
-  if (style === 'end' || style === 'begin') {
-    let header = -1;
-    for (let k = uses.length - 1; k >= 0; k--) {
-      if (uses[k]?.header) {
-        header = k;
-        break;
-      }
-    }
-    if (header < 0) return atTop ? 0 : undefined;
-    // Closed between there and here: the line is not in that function.
-    let depth = 0;
-    let opened = false;
-    for (let k = header; k < uses.length; k++) {
-      const u = uses[k];
-      if (!u) continue;
-      depth += u.depth;
-      if (depth > 0) opened = true;
-      if (opened && depth <= 0) return undefined;
-      if (depth < 0) return undefined;
-    }
-    return header;
-  }
-  return undefined;
-}
-
-/**
- * The names {@link Dialect.viewConstants} on line `code` drawn as variables,
- * and those not drawn at all, given what the lines above say.
- */
-function viewNamesOf(code: string, dialect: Dialect, limits: Limits, view: ViewContext | undefined): { variables: string[]; refused: string[] } {
-  const variables: string[] = [];
-  const refused: string[] = [];
-  const use = lineUse(code, dialect, limits);
-  const unknown: string[] = [];
-  for (const n of dialect.viewConstants ?? []) {
-    const name = foldCase(n, dialect);
-    const roles = use?.roles.get(name);
-    if (use === null || roles?.has('local')) refused.push(name);
-    else if (roles?.has('bind') || roles?.has('index')) variables.push(name);
-    // Bound in the current function: a variable wherever the line uses it.
-    else if (view?.variables.has(name)) variables.push(name);
-    else if (roles?.has('unknown')) refused.push(name);
-    else if (!view || view.used.has(name)) refused.push(name);
-    else unknown.push(name);
-  }
-  // Where one imaginary-unit name is a variable (`H(i) = 1/(1 + j*w(i))`),
-  // another with no evidence of its own may be one too: neither reading is
-  // certain, and it is not drawn.
-  const imag = new Set((dialect.imagNames ?? []).map((n) => foldCase(n, dialect)));
-  if (variables.some((n) => imag.has(n))) for (const n of unknown) if (imag.has(n)) refused.push(n);
-  return { variables, refused };
+  return [...out];
 }
 
 /** Every formula in a piece of code that holds no comment, in order. */
@@ -1269,7 +968,7 @@ export function opensBelow(line: string, dialect: Dialect, limits: Limits = DEFA
   return code !== undefined && endsOpen(code, dialect, limits);
 }
 
-export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, view?: ViewContext): string[] {
+export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
   // A term language's formulas are its declarations' statements, read by the term chunk.
   if (dialect.terms) return termEngine().formulasInLines([code], dialect, limits);
   // A statement that is not whole on this line is not drawn: a line that
@@ -1280,12 +979,10 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   if (reassignsRead(statements, dialect, limits)) return [];
   // A name any statement on the line assigns is a variable in all of them
   // (`pi = 2; c = pi * r`), whichever comes first.
-  // A name the language predefines is a variable where the line or its
-  // function shows one, and is not drawn where anything in view may bind it.
-  const named = dialect.viewConstants?.length ? viewNamesOf(code, dialect, limits, view) : undefined;
-  const assigned = [...assignedNames(statements, dialect, limits), ...(named?.variables ?? [])];
+  // A name whose meaning is unclear (MATLAB's `i`, Sage's `e`) is a
+  // variable only where the line shows one (see provenNames).
+  const assigned = [...assignedNames(statements, dialect, limits), ...provenNames(code, statements, dialect, limits)];
   const lineVariables = assigned.length ? new Set(assigned.map((n) => foldCase(n, dialect))) : undefined;
-  if (named?.refused.length) dialect = { ...dialect, refusedNames: new Set(named.refused) };
   const scalars = scalarNames(statements, dialect, limits);
   const lineDialect: Dialect = scalars.size ? { ...dialect, scalarNames: scalars } : dialect;
   const drawAll = (seed?: ReadonlySet<string>): Array<Drawing | undefined> => statements.map((s) => statementDrawing(s, lineDialect, limits, seed, lineVariables));
@@ -1331,10 +1028,7 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
 export function expressionLatex(text: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, code?: string): string | undefined {
   try {
     const assigned = code ? assignedNames(lineStatements(code, dialect, limits), dialect, limits) : [];
-    let d: Dialect = assigned.length ? { ...dialect, variables: new Set([...(dialect.variables ?? []), ...assigned.map((n) => foldCase(n, dialect))]) } : dialect;
-    // Without the lines above, a name the language predefines is neither
-    // certainly the constant nor certainly a variable.
-    if (dialect.viewConstants?.length) d = { ...d, refusedNames: new Set(dialect.viewConstants.map((n) => foldCase(n, dialect)).filter((n) => !d.variables?.has(n))) };
+    const d: Dialect = assigned.length ? { ...dialect, variables: new Set([...(dialect.variables ?? []), ...assigned.map((n) => foldCase(n, dialect))]) } : dialect;
     const tree = Parser.parse(text, d, limits);
     if (!isMathematical(tree, d, { kind: 'expr' })) return undefined;
     if (contextUnknown(tree, d)) return undefined;
@@ -1364,19 +1058,16 @@ export function lineFormulas(languageId: string, line: string, limits: Limits = 
   // The nearest line above that holds code: if it leaves its statement
   // open, this line is the rest of it and is not drawn.
   let above: string | undefined;
-  // The code of the lines above, for the names a language predefines.
-  const codes: Array<string | undefined> = [];
   for (let i = 0; i < lines.length - 1; i++) {
     const parts = splitLineComment(lines[i], dialect, state);
     if (!state && parts.code.trim()) above = lines[i];
-    codes.push(state ? undefined : parts.code);
     state = parts.endsInBlock;
   }
   if (above !== undefined && opensBelow(above, dialect, limits)) return [];
   if (dialect.fixedForm && continuesAbove(lines[lines.length - 1], dialect, limits)) return [];
   const code = codeOf(lines[lines.length - 1], dialect, state);
   if (!code) return [];
-  return formulasInCode(code, dialect, limits, viewContext(codes, code, dialect, limits, true));
+  return formulasInCode(code, dialect, limits);
 }
 
 /**

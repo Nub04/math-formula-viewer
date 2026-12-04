@@ -18,7 +18,6 @@ import type * as EngineModule from './engine';
 import type { BlockState, LineParts } from './extract';
 import type * as DocsModule from './docs';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
-import type { ViewContext } from './line';
 
 /**
  * The slice of the renderer chunk this module uses.
@@ -590,7 +589,7 @@ function latexAt(
   // the line's own formulas. The call under the cursor is the fallback for
   // a line that holds none. A zero-argument call is never a formula.
   const code = engine().codeOf(lineText, dialect);
-  const line = code ? latexFor(code, dialect, limits, viewAbove(document, position.line, code, dialect, limits)) : undefined;
+  const line = code ? latexFor(code, dialect, limits) : undefined;
   if (line && !joinedToNeighbour(document, position.line, dialect, limits, stateBefore(document, Math.max(0, position.line - NEIGHBOUR_LINES), dialect))) return line;
   if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits, code);
   return undefined;
@@ -605,8 +604,8 @@ function latexAt(
  * remembering, because the viewport scanner asks about the same unchanged
  * lines on every scroll tick.
  */
-function latexFor(code: string, dialect: Dialect, limits: Limits, view?: ViewContext): string | undefined {
-  const key = `${dialect.id}\0${limits.maxChars}\0${view ? `${[...view.used].sort().join(',')}/${[...view.variables].sort().join(',')}` : ''}\0${code}`;
+function latexFor(code: string, dialect: Dialect, limits: Limits): string | undefined {
+  const key = `${dialect.id}\0${limits.maxChars}\0${code}`;
   const hit = latexCache.get(key);
   if (hit !== undefined) return hit || undefined;
 
@@ -614,7 +613,7 @@ function latexFor(code: string, dialect: Dialect, limits: Limits, view?: ViewCon
   // `HashSet::new()` and `theirs.insert(c)` parse perfectly well; drawing
   // them buries the one line on screen that is actually a formula. The
   // gate in `line.ts` decides.
-  const latex = engine().formulasInCode(code, dialect, limits, view).join(' \\quad ');
+  const latex = engine().formulasInCode(code, dialect, limits).join(' \\quad ');
   latexCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
 }
@@ -644,13 +643,12 @@ function formulaOnLine(
   dialect: Dialect,
   config: ViewerConfig,
   limits: Limits,
-  joined: () => boolean,
-  view?: () => ViewContext | undefined
+  joined: () => boolean
 ): string | undefined {
   // Fortran fixed form reads columns, which the plain split does not know.
   const code = dialect.fixedForm ? (parts.endsInBlock ? undefined : engine().codeOf(text, dialect)) : parts.code;
   if (code && code.trim().length > 0) {
-    const latex = latexFor(code, dialect, limits, view?.());
+    const latex = latexFor(code, dialect, limits);
     if (latex && !joined()) return latex;
   }
   if (config.inComments && parts.comment) {
@@ -662,37 +660,6 @@ function formulaOnLine(
 
 /** Lines looked at on each side of a formula for a statement it is part of. */
 const NEIGHBOUR_LINES = 3;
-
-/** Lines above read for the names a language predefines (the engine's VIEW_LINES, known before it loads). */
-const VIEW_LINES_INLINE = 200;
-
-/**
- * The code of lines `from` to `to` (exclusive), `undefined` for a line
- * with none or inside a block comment: what {@link viewAbove} reads.
- */
-function codeLines(document: vscode.TextDocument, from: number, to: number, dialect: Dialect): Array<string | undefined> {
-  const e = engine();
-  const start = stateBefore(document, from, dialect);
-  let state = start.state;
-  const out: Array<string | undefined> = [];
-  for (let i = from; i < to; i++) {
-    const parts = e.splitLineComment(document.lineAt(i).text, dialect, state, start.strings);
-    out.push(state || !parts.code.trim() ? undefined : parts.code);
-    state = parts.endsInBlock;
-  }
-  return out;
-}
-
-/**
- * What the lines above line `n` say of the names the language predefines
- * (see `viewContext`), where it has such names.
- */
-function viewAbove(document: vscode.TextDocument, n: number, code: string, dialect: Dialect, limits: Limits): ViewContext | undefined {
-  if (!dialect.viewConstants?.length) return undefined;
-  const e = engine();
-  const from = Math.max(0, n - e.VIEW_LINES);
-  return e.viewContext(codeLines(document, from, n, dialect), code, dialect, limits, from === 0);
-}
 
 /** Block-comment state at the start of a line, and whether strings were followed to get it. */
 interface LineStart {
@@ -836,10 +803,6 @@ function scanVisibleFormulas(
     }
 
     const last = Math.min(range.end.line, document.lineCount - 1, dialect.replayFromTop ? TOP_REPLAY_LINES : Infinity);
-    // The code of the lines above and in the range, read once, for the names
-    // the language predefines (see `viewAbove`).
-    const viewFrom = Math.max(0, range.start.line - VIEW_LINES_INLINE);
-    const viewCodes = dialect.viewConstants?.length ? codeLines(document, viewFrom, last + 1, dialect) : undefined;
     for (let line = range.start.line; line <= last; line++) {
       if (found.length >= config.maxInline) return found;
       const text = document.lineAt(line).text;
@@ -855,13 +818,7 @@ function scanVisibleFormulas(
       const first = Math.max(0, line - NEIGHBOUR_LINES);
       const known = starts.get(first);
       const start = known === undefined ? stateBefore(document, first, dialect) : { state: known, strings };
-      const view = viewCodes
-        ? () => {
-            const from = Math.max(viewFrom, line - VIEW_LINES_INLINE);
-            return engine().viewContext(viewCodes.slice(from - viewFrom, line - viewFrom), parts.code, dialect, limits, from === 0);
-          }
-        : undefined;
-      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits, start), view);
+      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits, start));
       if (latex) {
         seen.add(line);
         found.push({ line, latex });

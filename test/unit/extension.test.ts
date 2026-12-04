@@ -569,7 +569,8 @@ test('the hover applies the rules of the whole line: scalar names, reassignment,
 });
 
 test('adversarial view cases, by hover', async () => {
-  // The cases of view-cases.js, which the dialect tests run through renderLine.
+  // The cases of view-cases.js, which the dialect tests run through
+  // renderLine: the use line draws the same with the lines above as alone.
   setSettings({});
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { viewCases, judge } = require('../view-cases');
@@ -578,50 +579,39 @@ test('adversarial view cases, by hover', async () => {
   const drawn = { constant: 0, variable: 0 };
   for (const c of cases) {
     const text: string = c.lines[c.use];
-    const latex = await hoverIn(c.lang, c.lines, c.use, text.indexOf('=') + 2);
+    const col = text.indexOf('=') + 2;
+    const latex = await hoverIn(c.lang, c.lines, c.use, col);
+    const alone = await hoverIn(c.lang, [text], 0, col);
     if (latex) drawn[/\\mathrm\{[eij]\}|\\sqrt\{-1\}/.test(latex) ? 'constant' : 'variable']++;
-    const why = judge(c, latex);
+    const why = judge(c, latex, alone);
     if (why) wrong.push(`${c.id}: ${why}: ${latex}`);
   }
   assert.deepEqual(wrong.slice(0, 20), []);
-  assert.ok(cases.length > 6000, `${cases.length} cases`);
-  // The hover draws: neither reading is refused everywhere.
-  assert.ok(drawn.constant > 100 && drawn.variable > 1000, JSON.stringify(drawn));
+  assert.ok(cases.length > 8000, `${cases.length} cases`);
+  // The hover draws: the plain variables of each language are drawn.
+  assert.ok(drawn.variable > 1000, JSON.stringify(drawn));
   console.log(`adversarial view cases by hover: ${cases.length}, ${wrong.length} wrong, drawn ${JSON.stringify(drawn)}`);
 });
 
-test('e, i and j: the constant only where nothing in view binds them, a variable only in scope, by hover and inline', async () => {
+test('e, i and j are decided by the line alone, by hover and inline', async () => {
   setSettings({});
-  assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z = a*i;', 'end'], 1, 4), 'z = a \\cdot i');
-  assert.equal(await hoverIn('matlab', ['for j = 1:n', '  % the column', '  c = a * j;', 'end'], 2, 4), 'c = a \\cdot j');
-  assert.equal(await hoverIn('matlab', ['y = exp(i*w*t);'], 0, 4), 'y = \\mathrm{e}^{\\mathrm{i} \\cdot w \\cdot t}');
-  // A loop in an earlier function: neither the constant nor a variable.
-  const earlier = ['function a = f(n)', '  for i = 1:n', '    a = i;', '  end', 'end', 'function z = g(w, t)', '  z = exp(i*w*t);'];
-  assert.equal(await hoverIn('matlab', earlier, 6, 6), undefined);
-  // Inside %{ %} a loop is a comment.
-  assert.equal(await hoverIn('matlab', ['%{', 'for i = 1:n', '%}', 'y = exp(i*w*t);'], 3, 4), 'y = \\mathrm{e}^{\\mathrm{i} \\cdot w \\cdot t}');
-  assert.equal(await hoverIn('sage', ['for i in range(n):', '    y = x^2 + i'], 1, 6), 'y = x^{2} + i');
-  assert.equal(await hoverIn('sage', ['y = x^2 + i'], 0, 2), 'y = x^{2} + \\mathrm{i}');
-  assert.equal(await hoverIn('sage', ['def f():', '    e = 3', '    return e', 'y = x^e'], 3, 2), undefined);
-  assert.equal(await hoverIn('octave', ['e = 0.1;', 'y = x*e;'], 1, 2), 'y = x \\cdot e');
-  assert.equal(await hoverIn('octave', ['y = x*e;'], 0, 2), 'y = x \\cdot \\mathrm{e}');
-  // A loop inside a string makes nothing a variable.
-  assert.equal(await hoverIn('sage', ['"""', 'for i in range(n):', '"""', 'y = x^2 + i'], 3, 2), 'y = x^{2} + \\mathrm{i}');
+  // A loop above proves nothing; the line's own target does.
+  assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z = a*i;', 'end'], 1, 4), undefined);
+  assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z(i) = a*i;', 'end'], 1, 4), 'z_{i} = a \\cdot i');
+  assert.equal(await hoverIn('matlab', ['y = exp(i*w*t);'], 0, 4), undefined);
+  assert.equal(await hoverIn('matlab', ['y = 1i*x;'], 0, 4), 'y = \\mathrm{i} \\cdot x');
+  assert.equal(await hoverIn('sage', ['y = x^2 + i'], 0, 2), undefined);
+  assert.equal(await hoverIn('octave', ['e = 0.1;', 'y = x*e;'], 1, 2), undefined);
+  assert.equal(await hoverIn('matlab', ['y = x*e;'], 0, 2), 'y = x \\cdot e');
 
   setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
-  const editor = makeEditor(['for i = 1:n', '  z = a*i;', 'end', 'function z = g(w, t)', '  z = exp(i*w*t);']);
+  const editor = makeEditor(['for i = 1:n', '  z = a*i;', '  w(i) = 2*i;', 'end']);
   editor.document.languageId = 'matlab';
   vscode.window.activeTextEditor = editor;
   fire('visible', { textEditor: editor });
   await settle();
-  // In the loop, i is the loop's; in the function after it, i is bound in view but not in scope.
+  // Only the line whose target shows i is drawn.
   assert.equal(editor.decorations.at(-1)?.length, 1);
-  const bare = makeEditor(['y = exp(i*w*t);', 'z = 2*x;']);
-  bare.document.languageId = 'matlab';
-  vscode.window.activeTextEditor = bare;
-  fire('visible', { textEditor: bare });
-  await settle();
-  assert.equal(bare.decorations.at(-1)?.length, 2);
   setSettings({});
 });
 

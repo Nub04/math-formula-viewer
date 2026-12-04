@@ -328,11 +328,10 @@ const python: SyntaxSpec = {
 
 const hpppl: SyntaxSpec = {
   id: 'hpppl',
-  // `e` and `i` are Euler's number and the imaginary unit where nothing in
-  // view binds them (see `viewConstants`).
-  imagNames: ['i'],
-  viewConstants: ['e', 'i'],
-  functionScope: 'begin',
+  // `e` and `i` are Euler's number and the imaginary unit, but programs
+  // reuse them: drawn only where the line shows a variable (an assignment
+  // target or its index, a loop target), and as nothing otherwise.
+  unclearNames: ['e', 'i'],
   languages: ['hpppl', 'hp-ppl', 'hpprime', 'hpprgm'],
   ...C_COMMENTS,
   stringDelims: ['"'],
@@ -381,7 +380,7 @@ const hpppl: SyntaxSpec = {
   // HP PPL's LOG is the common logarithm; LN is the natural one. Which of
   // NTHROOT's arguments is the index is not confirmed, so it is not drawn.
   // `Σ(X*K, K, 1, N)` and `SUM(X^K, K, 0, N)` bind their index; `SUM(L1)` sums a list.
-  conventions: { e: 'constant', 'Σ/*': 'refuse', '∑/*': 'refuse', 'SUM/2': 'refuse', 'SUM/3': 'refuse', 'SUM/4': 'refuse', 'SUM/5': 'refuse', 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
+  conventions: { 'Σ/*': 'refuse', '∑/*': 'refuse', 'SUM/2': 'refuse', 'SUM/3': 'refuse', 'SUM/4': 'refuse', 'SUM/5': 'refuse', 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
 };
 
 const go: SyntaxSpec = {
@@ -821,12 +820,12 @@ const matlab: SyntaxSpec = {
   numSuffix: [],
   imagSuffix: ['i', 'j', 'I', 'J'],
   // MATLAB predefines i and j as the imaginary unit, yet programs reuse them
-  // as loop variables: the constant only where nothing in view binds them,
-  // a variable where the line or its function does (see `viewConstants`).
-  // `e`, `I` and `J` are plain variables: MATLAB defines no such constant.
-  imagNames: ['i', 'j'],
-  viewConstants: ['i', 'j'],
-  functionScope: 'end',
+  // as loop variables: drawn only where the line shows a variable (an
+  // assignment target or its index, a loop target), and as nothing
+  // otherwise; `1i` and `1j` are the imaginary unit. `e`, `I` and `J` are
+  // plain variables: MATLAB defines no such constant (Euler's number is
+  // `exp(1)`).
+  unclearNames: ['i', 'j'],
   indexParens: true,
   quotePostfix: true,
   conditionWords: ['if', 'elseif', 'while', 'until'],
@@ -838,16 +837,16 @@ const matlab: SyntaxSpec = {
 
 /**
  * Octave: MATLAB's syntax, with `e` Euler's number and `I` and `J`, like `i`
- * and `j`, the imaginary unit, unless the lines in view make them variables.
+ * and `j`, the imaginary unit, each drawn only as a variable the line shows.
  */
 const octave: SyntaxSpec = {
   ...matlab,
   id: 'octave',
   languages: ['octave'],
-  imagNames: ['i', 'j', 'I', 'J'],
-  viewConstants: ['e', 'i', 'j', 'I', 'J'],
-  blockComment: [['%{', '%}'], ['#{', '#}']],
-  conventions: { ...matlab.conventions, e: 'constant' }
+  // `e` is Euler's number and `I` and `J`, like `i` and `j`, the imaginary
+  // unit; all are drawn as MATLAB's `i` and `j` are.
+  unclearNames: ['e', 'i', 'j', 'I', 'J'],
+  blockComment: [['%{', '%}'], ['#{', '#}']]
 };
 
 const r: SyntaxSpec = {
@@ -1278,13 +1277,12 @@ const sage: SyntaxSpec = {
   infix: { ...python.infix, '^': [60, 'pow', 'R'], '^^': [18, 'xor'] },
   compound: [...python.compound, '^^='],
   callTargets: true,
-  // `I` and `i` are Sage's imaginary unit and `e` Euler's number where
-  // nothing in view binds them (see `viewConstants`).
-  imagNames: ['I', 'i', ...(python.imagNames ?? [])],
-  viewConstants: ['e', 'i', 'I'],
-  functionScope: 'indent',
+  // `I` and `i` are Sage's imaginary unit and `e` Euler's number, but
+  // programs reuse them: drawn only where the line shows a variable, and as
+  // nothing otherwise. SymPy's `sp.I` stays the imaginary unit.
+  unclearNames: [...(python.unclearNames ?? []), 'e', 'i', 'I'],
   // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
-  conventions: { ...python.conventions, e: 'constant', oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
+  conventions: { ...python.conventions, oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };
 
 /**

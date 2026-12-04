@@ -470,7 +470,6 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   // short, as another name. Nothing is drawn instead.
   if (!isDrawableName(name)) throw syntaxError('undrawable name');
   const variable = asVariable || dialect.variables?.has(foldCase(name, dialect)) === true;
-  if (!variable && dialect.refusedNames?.has(foldCase(name, dialect))) throw syntaxError('a predefined name the code in view may bind');
   if (!variable && dialect.imagNames?.includes(name)) return imaginaryUnit(dialect);
   if (!variable && dialect.unclearNames?.includes(name)) throw syntaxError('a name whose meaning depends on the implementation');
   const constant = variable ? undefined : constantLatex(name, dialect);
@@ -583,7 +582,6 @@ function isFactorization(node: Node, dialect: Dialect): boolean {
  */
 export function subscriptDialect(dialect: Dialect): Dialect {
   let within = dialect.infix['*']?.sem === 'vmul' && !dialect.scalarResult ? { ...dialect, scalarResult: true } : dialect;
-  if (within.unclearNames?.length) within = { ...within, unclearNames: within.unclearNames.filter((n) => n !== 'i' && n !== 'j' && n !== 'e') };
   return within;
 }
 

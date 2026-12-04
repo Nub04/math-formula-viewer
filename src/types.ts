@@ -481,17 +481,8 @@ export interface SyntaxSpec {
   parenlessCalls?: boolean;
   /** NumPy's and torch's `A.T`, `A.mT`, `A.mH` are transposes (Python); elsewhere a member `T` is a field. */
   arrayTransposes?: boolean;
-  /**
-   * Names the language predefines as constants that programs often bind
-   * (Sage's `e` and `i`, MATLAB's `i` and `j`): drawn as the constant only
-   * where nothing in view binds them, and as a variable only where the line
-   * or its function does.
-   */
-  viewConstants?: string[];
   /** Block comment delimiters count only alone on their line (MATLAB's `%{` and `%}`). */
   blockCommentLines?: boolean;
-  /** How a function's body is found: by `end` (MATLAB, Octave), by indentation (Sage), or `BEGIN`/`END` (HP PPL). */
-  functionScope?: 'end' | 'indent' | 'begin';
   /** `name::Type` annotates the name before it with a type (Julia), where Fortran's `real :: x` names after. */
   colonsAnnotate?: boolean;
   /**
@@ -650,8 +641,6 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
    * (`float s = 2.0;`), which are numbers, not vectors, in its other statements.
    */
   scalarNames?: ReadonlySet<string>;
-  /** Names of {@link SyntaxSpec.viewConstants} the line cannot draw: the code in view may bind them. */
-  refusedNames?: ReadonlySet<string>;
   /** For one statement only: it declares a number type (`float y = ...`), so its value is a number, not a vector. */
   scalarResult?: boolean;
   /** For one statement only: it declares an unsigned integer type, so wrapping arithmetic in it is mod 2^n. */
