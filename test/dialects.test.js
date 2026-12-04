@@ -442,6 +442,16 @@ line('c complex.h I', 'c', 'double complex ce = cexp(I * theta);', '\\mathit{ce}
 line('c complex impedance', 'c', 'double complex z = r + I * w * l;', 'z = r + i \\cdot w \\cdot l');
 line('c I without complex is a name', 'c', 'double v = I * R;', 'v = I \\cdot R');
 
+// A division of two integers the line shows to be integers (literals,
+// conversions to an integer type) truncates where the language says so.
+line('c integer literals divide by truncation', 'c', 'x = 7 / 2;', 'x = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('c one half of an integer is zero', 'c', 'double h = 1 / 2 * b;', 'h = \\operatorname{trunc}\\left(\\frac{1}{2}\\right) \\cdot b');
+line('cpp a truncated value halved', 'cpp', 'double r = static_cast<int>(x) / 2;', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
+line('rust integer literals divide by truncation', 'rust', 'let q = 7 / 2;', 'q = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('c a float literal keeps the fraction', 'c', 'double h = 1.0 / 2 * b;', 'h = \\frac{1.0}{2} \\cdot b');
+line('python 7 / 2 is a fraction', 'python', 'q = 7 / 2', 'q = \\frac{7}{2}');
+line('javascript 7 / 2 is a fraction', 'javascript', 'const q = 7 / 2;', 'q = \\frac{7}{2}');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

@@ -313,6 +313,8 @@ export interface SyntaxSpec {
   fixedForm?: boolean;
   /** Identifiers ignore case, so the shared vocabulary may be reached in any case. */
   caseInsensitive?: boolean;
+  /** `/` between two integers is an integer division that truncates (`7 / 2` is 3 in C, Java, Rust, Fortran). */
+  intQuotient?: boolean;
   /**
    * Library conventions this language's standard functions follow where they
    * differ from the shared reading: `"log/2": "base-first"`, `"mod/2": "rem"`.

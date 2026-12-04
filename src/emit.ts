@@ -601,6 +601,48 @@ function integerOperand(node: Node, dialect: Dialect): Node {
   }
 }
 
+/** True for an integer literal: digits with at most an integer type suffix (`7`, `2u`, `8i32`, `0x1F`). */
+function isIntegerLiteral(text: string, dialect: Dialect): boolean {
+  const v = stripDigitSeparators(text);
+  if (v.length > 1 && v[0] === '0' && (v[1] === 'x' || v[1] === 'X')) return !v.includes('.') && !v.includes('p') && !v.includes('P');
+  let i = 0;
+  while (i < v.length && v[i] >= '0' && v[i] <= '9') i++;
+  if (i === 0) return false;
+  const suffix = v.slice(i);
+  if (suffix === '') return true;
+  if (dialect.imagSuffix?.includes(suffix)) return false;
+  const c = suffix[0];
+  return (c === 'u' || c === 'U' || c === 'l' || c === 'L' || c === 'i') && !suffix.includes('f') && !suffix.includes('F');
+}
+
+/**
+ * True when the line shows a value to be an integer: an integer literal, a
+ * conversion to an integer type, an integer division, or the sum,
+ * difference, product or integer remainder of such values.
+ */
+function isIntegerValue(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'num':
+      return isIntegerLiteral(node.v, dialect);
+    case 'cast':
+      return node.to === 'int';
+    case 'group':
+      return isIntegerValue(node.inner, dialect);
+    case 'unary': {
+      const sem = dialect.prefix[node.op]?.sem;
+      return (sem === 'neg' || sem === 'pos') && isIntegerValue(node.arg, dialect);
+    }
+    case 'binary': {
+      if (node.op === TRUNCDIV_OP) return true;
+      const spec = infixSpec(node.op, dialect);
+      if (spec?.sem === 'div') return dialect.intQuotient === true && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
+      return (spec?.sem === 'add' || spec?.sem === 'sub' || spec?.sem === 'mul' || spec?.sem === 'irem') && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect);
+    }
+    default:
+      return false;
+  }
+}
+
 /** True for the integer literal zero, possibly bracketed. */
 function isZeroLiteral(node: Node): boolean {
   if (node.t === 'group') return isZeroLiteral(node.inner);
@@ -683,6 +725,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // MATLAB and Julia `/` is right division, X B^{-1}: drawn as a
       // fraction unless the divisor is visibly a matrix expression.
       if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
+      // Two values the line shows to be integers: an integer division.
+      if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // `x | 0` truncates to an integer in JavaScript; on an integer, in any
       // language, it is that integer, which trunc also is.
       if (spec.sem === 'bor' && isZeroLiteral(node.r)) return emitCast('int', left);

@@ -80,6 +80,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   dotIsValue: 'b',
   fixedForm: 'b',
   caseInsensitive: 'b',
+  intQuotient: 'b',
   conventions: 'c'
 };
 
