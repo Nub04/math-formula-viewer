@@ -1715,6 +1715,11 @@ console.log('qualified number types');
 line('cpp std::size_t remainder', 'cpp', 'std::size_t i = k % n;', R`i = \operatorname{rem}\left(k,\;n\right)`);
 line('cpp std::int64_t remainder', 'cpp', 'std::int64_t r = a % b;', R`r = \operatorname{rem}\left(a,\;b\right)`);
 
+console.log('matlab index argument');
+// Where parentheses also index, the argument of an unknown name is an index position.
+line('matlab vals(i) in a sum', 'matlab', 's = s + vals(i);', R`s \leftarrow s + \operatorname{vals}\left(i\right)`);
+silent('matlab i alone is still unclear', 'matlab', 't = i * dt;');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

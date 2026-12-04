@@ -944,7 +944,10 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   }
 
   const emittedNamed = (named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
-  const emittedArgs = typed.map((a) => emitNode(a, dialect));
+  // `vals(i)` where parentheses also index: an element or a call, the
+  // argument sits where an index may, so `i` there is a loop variable.
+  const argDialect = dialect.indexParens && path.length === 0 && !named?.length && !isMathWord(last, dialect) && args.length > 0 && args.every(isIndexLike) ? subscriptDialect(dialect) : dialect;
+  const emittedArgs = typed.map((a) => emitNode(a, argDialect));
   if (surelyValue) {
     // An unknown method on a value: its receiver is argument one.
     return emitGeneric(headOf(last), [emitName(recvName, dialect), ...emittedArgs], emittedNamed);
