@@ -202,6 +202,20 @@ test('markdown: definitions persist to later formulas (KaTeX globalGroup)', () =
   assert.deepEqual(all('markdown', '$$\\newcommand{\\RR}{\\mathbb{R}}$$\n\nthen $\\RR^n$'), ['\\mathbb{R}^n']);
 });
 
+test('markdown: \\let, \\edef, \\xdef and \\futurelet in math make their name unrenderable for later formulas', () => {
+  // The preview's KaTeX runs them with globalGroup, so they persist; they are
+  // not modelled, so the name renders nothing rather than its built-in meaning.
+  assert.deepEqual(all('markdown', '$\\let\\vec\\mathbf$\n\nthen $\\vec{v}$ $w$'), ['w']);
+  assert.deepEqual(all('markdown', '$\\let\\vec=\\mathbf$ then $\\vec{v}$ $w$'), ['w']);
+  assert.deepEqual(all('markdown', '$\\edef\\vec{\\mathbf}$\n\nthen $\\vec{v}$ $w$'), ['w']);
+  assert.deepEqual(all('markdown', '$\\xdef\\vec#1{\\mathbf{#1}}$ then $\\vec{v}$ $w$'), ['w']);
+  assert.deepEqual(all('markdown', '$\\futurelet\\vec\\a\\b$ then $\\vec{v}$ $w$'), ['w']);
+  // A later definition in the same formula is still read.
+  assert.deepEqual(all('markdown', '$\\let\\a\\b \\renewcommand\\vec{\\mathbf}$\n\nthen $\\vec{v}$'), ['\\mathbf{v}']);
+  // After a definition that cannot be read, later ones in the formula render nothing.
+  assert.deepEqual(all('markdown', '$\\newcommand\\x[a]{y} \\renewcommand\\vec{\\mathbf}$ then $\\vec{v}$ $w$'), ['w']);
+});
+
 test('markdown: settings macros are used, and bounded', () => {
   assert.deepEqual(all('markdown', '$\\RR \\f{x}$', { settingsMacros: { '\\RR': '\\mathbb{R}', '\\f': 'f(#1)' } }), ['\\mathbb{R} f(x)']);
   // A name that is not a control sequence is ignored.

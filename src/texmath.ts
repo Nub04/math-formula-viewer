@@ -392,8 +392,30 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
     return close + 1;
   }
 
-  // \let, \edef, \xdef, \futurelet, environments: not modelled. Mark the
-  // name, when there is one, so a formula that uses it renders nothing.
+  // \let, \futurelet, \edef, \xdef: read to their end, but not modelled.
+  // Mark the name so a formula that uses it renders nothing.
+  if (word === 'let' || word === 'futurelet' || word === 'edef' || word === 'xdef') {
+    i = skipTokenSpaces(s, i);
+    if (s.charCodeAt(i) !== 92) return -1;
+    const end = controlEnd(s, i);
+    table.set(s.slice(i, end), null);
+    // \futurelet\cs leaves the two tokens it peeks at in place.
+    if (word === 'futurelet') return end;
+    i = isLetter(s.charCodeAt(i + 1)) ? skipTokenSpaces(s, end) : end;
+    if (word === 'let') {
+      // <name><optional =><one optional space><token>
+      if (s.charCodeAt(i) === 61) i = skipTokenSpaces(s, i + 1);
+      const c = s.charCodeAt(i);
+      if (c === 92) return controlEnd(s, i);
+      return i >= s.length || c === 123 || c === 125 || c === 37 || c === 10 ? -1 : i + 1;
+    }
+    while (s.charCodeAt(i) === 35 && s.charCodeAt(i + 1) >= 49 && s.charCodeAt(i + 1) <= 57) i += 2;
+    if (s.charCodeAt(i) !== 123) return -1;
+    const close = groupEnd(s, i, MAX_BODY);
+    return close < 0 ? -1 : close + 1;
+  }
+
+  // Environments: not modelled. Mark the name, when there is one.
   i = skipTokenSpaces(s, i);
   if (s.charCodeAt(i) === 92) {
     const end = controlEnd(s, i);
@@ -408,13 +430,50 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
 }
 
 /**
+ * The name a definer at `at` (just after its command word) would define, or
+ * undefined: `\name`, or `{\name}`.
+ */
+function definedName(s: string, at: number): string | undefined {
+  let i = skipTokenSpaces(s, at);
+  if (s.charCodeAt(i) === 42) i = skipTokenSpaces(s, i + 1);
+  if (s.charCodeAt(i) === 123) i = skipTokenSpaces(s, i + 1);
+  return s.charCodeAt(i) === 92 ? s.slice(i, controlEnd(s, i)) : undefined;
+}
+
+/**
+ * Mark as unrenderable every name that a definer in `s[from, ...)` would
+ * define. Used when a definition could not be read: what follows it is not
+ * known to run (KaTeX stops at the error), nor known not to.
+ */
+function poisonDefinitions(s: string, from: number, table: MacroTable): void {
+  for (let i = from; i < s.length; i++) {
+    if (s.charCodeAt(i) !== 92) continue;
+    if (!isLetter(s.charCodeAt(i + 1))) {
+      i++;
+      continue;
+    }
+    const end = wordEnd(s, i + 1);
+    if (DEFINERS.has(s.slice(i + 1, end))) {
+      const name = definedName(s, end);
+      if (name) table.set(name, null);
+    }
+    i = end - 1;
+  }
+}
+
+/**
  * Take every definition out of a formula body, recording each in `table`.
- * Returns the body without them, or undefined when one could not be read.
+ * Returns the body without them, or undefined when the formula must not
+ * render: a definition in it is not modelled, or could not be read (then
+ * every name a later definer in it would define is marked unrenderable).
  */
 function takeDefinitions(tex: string, table: MacroTable, latex: boolean): string | undefined {
   if (tex.indexOf('\\') < 0) return tex;
   let out = '';
   let from = 0;
+  // Set by a definition that is read but not modelled: the formula renders
+  // nothing, but later definitions in it are still recorded.
+  let dead = false;
   for (let i = 0; i < tex.length; i++) {
     if (tex.charCodeAt(i) !== 92) continue;
     if (!isLetter(tex.charCodeAt(i + 1))) {
@@ -424,11 +483,12 @@ function takeDefinitions(tex: string, table: MacroTable, latex: boolean): string
     const end = wordEnd(tex, i + 1);
     const word = tex.slice(i + 1, end);
     if (DEFINERS.has(word)) {
-      // \let, \edef, \xdef, \futurelet and environments are not modelled:
-      // stripping only the command and the name would leave residue.
-      if (!MODELLED.has(word)) return undefined;
       const after = readDefinition(tex, word, end, table, latex);
-      if (after < 0) return undefined;
+      if (after < 0) {
+        poisonDefinitions(tex, end, table);
+        return undefined;
+      }
+      if (!MODELLED.has(word)) dead = true;
       out = joinTex(out, tex.slice(from, i));
       from = after;
       i = after - 1;
@@ -436,7 +496,7 @@ function takeDefinitions(tex: string, table: MacroTable, latex: boolean): string
       i = end - 1;
     }
   }
-  return joinTex(out, tex.slice(from));
+  return dead ? undefined : joinTex(out, tex.slice(from));
 }
 
 /**
