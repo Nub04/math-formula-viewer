@@ -124,12 +124,12 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 62.3 KB, 22.0 KB gzipped |
+| Engine `dist/engine.js` (lazy, first formula) | 62.6 KB, 22.1 KB gzipped |
 | Language syntax (lazy) | 23 JSON files, 21.2 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
-| Heap after one C++ hover | 737 KB |
-| Heap after a hover in all 43 language ids | ~1440 KB, 1438 to 1449 KB from run to run |
+| Heap after one C++ hover | 739 KB |
+| Heap after a hover in all 43 language ids | ~1445 KB, 1438 to 1454 KB from run to run |
 | LaTeX to SVG, cold | ~100 ms, once per session |
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
@@ -138,13 +138,13 @@ and the failure goes to the extension's output channel. Before the check
 was added, the heap after one C++ hover was 684 KB; with it, 702 KB, and
 most of the difference is the code of the check. The name check, the
 integer-division rules and the other fixes of the second review (see
-Correctness notes) added 5.2 KB to the engine and took the heap after one
-C++ hover from 710 KB to 737 KB on the same bench. They keep no cache or
+Correctness notes) added 5.4 KB to the engine and took the heap after one
+C++ hover from 710 KB to 739 KB on the same bench. They keep no cache or
 table, so the growth is the engine's larger code.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
-76.5 KB, and the heap after one C++ hover grows from 737 KB to 1064 KB
+76.5 KB, and the heap after one C++ hover grows from 739 KB to 1064 KB
 (after all 43 ids, from about 1440 KB to about 1582 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
