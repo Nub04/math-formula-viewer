@@ -1425,7 +1425,7 @@ console.log('scipy constants');
 line('python constants.epsilon_0', 'python', 'eps = constants.epsilon_0 * A / d', R`\mathit{eps} = \frac{\epsilon_{0} \cdot A}{d}`);
 line('python scipy.constants.epsilon_0', 'python', 'eps = scipy.constants.epsilon_0 * A / d', R`\mathit{eps} = \frac{\epsilon_{0} \cdot A}{d}`);
 line('python constants.h', 'python', 'E = constants.h * f', R`E = h \cdot f`);
-line('python an object field keeps its object', 'python', 'y = obj.epsilon_0 * 2', R`y = \mathit{obj}_{\epsilon_{0}} \cdot 2`);
+silent('python obj.epsilon_0 may be the constant or a field', 'python', 'y = obj.epsilon_0 * 2');
 
 console.log('distributions are not special functions');
 // A distribution is never its special function: only a bare call or one
@@ -1792,6 +1792,13 @@ console.log('borrowed operand');
 // A sum with a borrowed operand: Rust's String + &str, C's pointer arithmetic.
 silent('rust a + &b', 'rust', 'let y = a + &b;');
 line('rust a + b stays', 'rust', 'let y = a + b;', R`y = a + b`);
+
+console.log('constants under an alias');
+// A physical constant's spelling under a module alias the line does not show: ε₀ or a field, undrawn.
+silent('python sc.epsilon_0', 'python', 'f = sc.epsilon_0 * E');
+silent('python sc.mu_0', 'python', 'f = sc.mu_0 * I');
+line('python a field h stays a field', 'python', 'w = rect.h * 2', R`w = \mathit{rect}_{h} \cdot 2`);
+line('python scipy.constants.mu_0', 'python', 'f = scipy.constants.mu_0 * I', R`f = \mu_{0} \cdot I`);
 
 console.log('');
 if (failures.length) {

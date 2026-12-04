@@ -11,7 +11,7 @@ Documents).
 | Language | VS Code language ids | Overrides |
 |---|---|---|
 | C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant; `std::max(a, b, comp)` takes a comparator; Eigen's `.array()` and `.matrix()` change what `*` means and are not drawn |
-| Python | `python` | `np.multiply`, `torch.mul` and `tf.multiply` are element-wise, `A \odot B`; SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀, and its `constants.e` the elementary charge e, not Euler's number; `solve` is A^{-1} b only under `linalg` (SymPy's finds roots); `np.log(x, out)` and `np.power(a, b, out)` take an output array and are not drawn; SymPy's `sp.I` is the imaginary unit |
+| Python | `python` | `np.multiply`, `torch.mul` and `tf.multiply` are element-wise, `A \odot B`; SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀, and its `constants.e` the elementary charge e, not Euler's number; `epsilon_0` and `mu_0` under any other module alias or object (`sc.epsilon_0`) are not drawn; `solve` is A^{-1} b only under `linalg` (SymPy's finds roots); `np.log(x, out)` and `np.power(a, b, out)` take an output array and are not drawn; SymPy's `sp.I` is the imaginary unit |
 | Rust | `rust` | |
 | Java | `java` | `Collections.max(xs, cmp)` takes a comparator |
 | C# | `csharp` | `double.Epsilon` is the smallest subnormal; LINQ's one-argument `Max`, `Min` and `Sum` take a selector |

@@ -442,6 +442,14 @@ function emitName(name: string, dialect: Dialect, asVariable = false): Emitted {
   if (!variable && dialect.imagNames?.includes(name)) return imaginaryUnit(dialect);
   if (!variable && dialect.unclearNames?.includes(name)) throw syntaxError('a name whose meaning depends on the implementation');
   const constant = variable ? undefined : constantLatex(name, dialect);
+  // `sc.epsilon_0`: a physical constant's spelling under a module alias the
+  // line does not show, the constant or a field named so.
+  if (!variable && !constant && dialect.namespaceRoots?.length) {
+    const { path, last } = splitPath(name, dialect);
+    if (path.length === 1 && path[0].length > 1 && SCIPY_GREEK_CONSTANTS.has(last) && !isNamespacePath(path, lastSeparator(name, dialect), dialect)) {
+      throw syntaxError('a constant under an unknown module');
+    }
+  }
   // A library's spelling is the constant itself, recorded by its value, so
   // `np.pi` and `math.pi` are one thing; a bare `pi` may be a variable.
   const key = constant && isLibrarySpelling(name, dialect) ? `k:${constant}` : nameKey(name, dialect);
@@ -1174,6 +1182,9 @@ function isScalarLiteral(node: Node): boolean {
 }
 
 /** True for a literal written as floating point: `2.0`, `1e3`, `0.5f`; never hexadecimal. */
+/** SciPy's constants spelled as Greek letters, which a field of that name would draw alike. */
+const SCIPY_GREEK_CONSTANTS: ReadonlySet<string> = new Set(['epsilon_0', 'mu_0']);
+
 /** `&b`: a reference to a value. */
 function isBorrow(node: Node, dialect: Dialect): boolean {
   return node.t === 'unary' && dialect.prefix[node.op]?.sem === 'ref';
