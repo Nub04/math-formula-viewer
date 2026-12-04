@@ -973,6 +973,12 @@ for (const name of ['a\\b', 'a{b}', 'x^2', 'a#b', 'a&b', 'a~b', 'a\\href{x}']) {
 }
 
 // ------------------------------------------------- prototype-chain safety
+console.log('several lines: only the last is read, under what the others leave open');
+silent('python a line inside a triple-quoted string', 'python', 's = """\ny = a ** b');
+line('python a line after a triple-quoted string', 'python', 's = """\nnote\n"""\ny = a ** b', 'y = a^{b}');
+silent('c a line inside a block comment', 'c', '/* old\ny = a * b;');
+line('c a line after a block comment', 'c', '/* old */\ny = a * b;', 'y = a \\cdot b');
+
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice
 // "undefined" into the TeX, in every dialect.

@@ -11,7 +11,7 @@
 import { dialectFor } from './dialects/index';
 import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isFloatLiteral, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
-import { splitLineComment } from './extract';
+import { splitLineComment, type BlockState } from './extract';
 import { splitPath } from './names';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
@@ -493,7 +493,7 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
 }
 
 /** The code half of a line, or `undefined` when the line holds no code. */
-export function codeOf(line: string, dialect: Dialect): string | undefined {
+export function codeOf(line: string, dialect: Dialect, state: BlockState = false): string | undefined {
   let text = line;
   if (dialect.fixedForm) {
     // Fortran fixed form: a letter or `*` in column 1 is a comment, a mark in
@@ -503,7 +503,7 @@ export function codeOf(line: string, dialect: Dialect): string | undefined {
     if (text.length > 5 && text[5] !== ' ' && text[5] !== '0' && text[5] !== '\t') return undefined;
     text = text.length > 6 ? ' '.repeat(6) + text.slice(6, 72) : '';
   }
-  const code = splitLineComment(text, dialect, false).code;
+  const code = splitLineComment(text, dialect, state).code;
   return code.trim() ? code : undefined;
 }
 
@@ -603,7 +603,13 @@ export function lineFormulas(languageId: string, line: string, limits: Limits = 
   if (!dialect) return [];
   // A term language reads several lines at once and strips its own comments.
   if (dialect.terms) return termEngine().formulasInLines(line.split('\n'), dialect, limits);
-  const code = codeOf(line, dialect);
+  // Several lines: the comments, strings and skipped calls the lines above
+  // leave open are carried down, and only the last line is read.
+  const lines = line.split('\n');
+  if (lines.length > 200) return [];
+  let state: BlockState = false;
+  for (let i = 0; i < lines.length - 1; i++) state = splitLineComment(lines[i], dialect, state).endsInBlock;
+  const code = codeOf(lines[lines.length - 1], dialect, state);
   if (!code) return [];
   return formulasInCode(code, dialect, limits);
 }
