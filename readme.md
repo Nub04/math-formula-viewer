@@ -91,8 +91,13 @@ the squared magnitude). A few syntax flags also drive a reading:
 - `lambda` (`=>` in JavaScript, TypeScript, C#, Scala and Dart; `->` in Java
   and Julia; `|x|` in Rust). A lambda with plain parameter names, written as a
   call's argument, is drawn `x \mapsto body`, its parameters read as variables
-  (`e` is not Euler's number there). A call passed one counts as mathematics
-  only by the lambda's body, so `items.filter(x => x.done)` is not drawn.
+  (`e` is not Euler's number there). Rust's `move |x| body` is the same
+  closure. A call passed one counts as mathematics only by the lambda's body,
+  so `items.filter(x => x.done)` is not drawn. A lambda whose body is a test
+  (a relation, a connective or a negation, `p => p.age >= 18`) is a predicate
+  for a query on a collection, and the line is not drawn. Nor is a notation
+  passed a lambda: `xs.Max(x => x * 2)` is the largest f(x) over xs, not the
+  max of xs and a function.
 
 ### How a name is read
 
@@ -140,7 +145,7 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 68.7 KB, 24.0 KB gzipped |
+| Engine `dist/engine.js` (lazy, first formula) | 69.7 KB, 24.2 KB gzipped |
 | Language syntax (lazy) | 23 JSON files, 21.4 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
@@ -169,11 +174,15 @@ them, they took the heap after one C++ hover from 750 KB to 775 KB and
 after a hover in every language from about 1463 KB to about 1525 KB. They
 keep no cache, and the one table they add holds two formats under twelve
 type names; benched commit by commit, the growth follows the code each
-adds, within the bench's 10 KB noise.
+adds, within the bench's 10 KB noise. The fixes from the review of those
+rules added 1.0 KB to the engine and no cache. Benched in one session with
+5 runs against the build before them, they moved the heap after one C++
+hover by 1 KB and after a hover in every language by 3 KB, within the
+noise.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
-83.0 KB, and the heap after one C++ hover grows from 775 KB to 1117 KB
+84.0 KB, and the heap after one C++ hover grows from 775 KB to 1117 KB
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
@@ -323,7 +332,7 @@ Drawn as written it always reads ten, so a line that holds one is not drawn
 in any language. A flag for the octal languages alone cost about 15 KB of
 heap after a hover in every language, for lines that are rare.
 
-Two different names on one statement are never drawn alike. Names are drawn
+Two different names on one line are never drawn alike. Names are drawn
 in the usual style (`x0` and `x_0` as x with 0 below, `alpha` as α, a bare
 `pi` as π), and every name, array element and constant a statement draws is
 recorded. Where two different sources would look the same, as `x0`, `x_0`
@@ -332,10 +341,21 @@ and `x[0]` would, or `alpha` beside `α`, or a variable `pi` beside
 (`\mathit{x0} - \mathit{x\_0}`) and the statement is drawn again. The
 constant e beside a variable named e is drawn `\exp(1)` (an exponential
 `\exp(x)`), and the imaginary unit beside a variable named i is drawn
-`\sqrt{-1}`. If spelling out still leaves two alike, nothing is drawn. A
+`\sqrt{-1}`. If spelling out still leaves two alike, nothing is drawn. The
+statements of one line are drawn side by side, so the same holds across
+them: `const n = a * 2; const w = a +% b;` in Zig would draw the variable n
+beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that
+is not drawn (`const n = 5;`) shows no name and is not counted. A
 name the statement assigns to or indexes is never a constant (`pi = pi + 1`,
 `pi[k]`), and a bare name shaped like a constant formula (`PI_2`, `E_1`) is a
 variable; only a library's spelling (`M_PI_2`) is the fraction.
+
+A call on anything but a name (`f(a)(b)`, Scala's curried
+`xs.foldLeft(0.0)((a, b) => a + b)`) has no callee to draw, and is not
+drawn. Where comparisons do not chain, a comparison compared again is a
+truth value and is bracketed: `a < b == flag` in C is `(a < b) = flag`,
+never the chain a < b = flag. In Python, which chains them, the chain is
+drawn bare unless brackets were written.
 
 `log` is natural everywhere except where a convention says otherwise: base 10
 in HP PPL, base first in Julia and Zig. `atan2(y, x)` takes its arguments in
