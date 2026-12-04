@@ -380,7 +380,8 @@ const hpppl: SyntaxSpec = {
   declWords: ['LOCAL', 'local'],
   // HP PPL's LOG is the common logarithm; LN is the natural one. Which of
   // NTHROOT's arguments is the index is not confirmed, so it is not drawn.
-  conventions: { e: 'constant', 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
+  // `Σ(X*K, K, 1, N)` and `SUM(X^K, K, 0, N)` bind their index; `SUM(L1)` sums a list.
+  conventions: { e: 'constant', 'Σ/*': 'refuse', '∑/*': 'refuse', 'SUM/2': 'refuse', 'SUM/3': 'refuse', 'SUM/4': 'refuse', 'SUM/5': 'refuse', 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
 };
 
 const go: SyntaxSpec = {

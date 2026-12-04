@@ -1861,6 +1861,11 @@ line('matlab A(i,j) in loops over both', 'matlab', 'function A = hilb2(n)\n  for
 line('sage f with no binding of e', 'sage', 'f(x) = x^2 + e^x', R`f\left(x\right) = x^{2} + \mathrm{e}^{x}`);
 line('hpppl e with nothing binding it', 'hpppl', 'Y:=e^(-X);', R`Y = \mathrm{e}^{-X}`);
 
+console.log('hp sums');
+// HP PPL's Σ and SUM bind their index: not drawn.
+silent('hpppl Σ over k', 'hpppl', 'S:=Σ(X*K,K,1,N);');
+silent('hpppl SUM over k', 'hpppl', 'S:=SUM(X^K,K,0,N);');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

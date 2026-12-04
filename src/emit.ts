@@ -908,7 +908,14 @@ function stringsInGeneric(name: string, args: Node[], named: NamedArg[] | undefi
  */
 function refusedCall(recvName: string, sep: string, last: string, arity: number, dialect: Dialect): void {
   const conventions = dialect.conventions;
-  if (!conventions || !recvName) return;
+  if (!conventions) return;
+  // A free call: `Σ/*` refuses HP PPL's `Σ(X*K, K, 1, N)`, `SUM/4` its SUM of four.
+  if (!recvName) {
+    for (const key of [`${last}/${arity}`, `${last}/*`]) {
+      if (Object.prototype.hasOwnProperty.call(conventions, key) && conventions[key] === 'refuse') throw syntaxError('a call that binds its argument');
+    }
+    return;
+  }
   // `.apply/*`: refused with any number of arguments.
   for (const key of [`${recvName}${sep}${last}/${arity}`, `${sep}${last}/${arity}`, `${sep}${last}/*`]) {
     if (Object.prototype.hasOwnProperty.call(conventions, key) && conventions[key] === 'refuse') throw syntaxError('a function passed to a notation');
