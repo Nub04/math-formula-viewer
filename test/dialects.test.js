@@ -793,6 +793,15 @@ silent('python lambda is not read', 'python', 'ys = map(lambda x: x * 2, xs)');
 silent('scala a curried fold', 'scala', 'val y = xs.foldLeft(0.0)((a, b) => a + b)');
 silent('scala a curried fold without a side', 'scala', 'val y = xs.fold(0.0)((a, b) => a + b)');
 silent('scala a curried call', 'scala', 'val y = f(a)(b + 1)');
+// A call on a call's result has no callee to draw, in any language.
+silent('python a curried call', 'python', 'y = f(a)(b)');
+silent('python a call on a notation', 'python', 'y = math.sqrt(a)(b)');
+silent('javascript a call on an element', 'javascript', 'const y = fns[i](x + 1);');
+silent('javascript a curried call in a product', 'javascript', 'const y = curry(a)(b) * 2;');
+silent('rust a call on a field', 'rust', 'let y = (self.f)(x) * 2.0;');
+silent('cpp a curried call in a sum', 'cpp', 'auto y = f(a)(b) + 1;');
+silent('julia a call on a sum', 'julia', 'y = (a + b)(c + d)');
+silent('matlab a call on an element', 'matlab', 'y = a(1)(2) + 1;');
 silent('c++ a call on a call', 'cpp', 'double y = f(a)(b + 1);');
 silent('python a call on a call', 'python', 'y = f(a)(b + 1)');
 silent('javascript a call on an element', 'javascript', 'const y = fs[0](x + 1);');
