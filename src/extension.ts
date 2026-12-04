@@ -93,7 +93,7 @@ function documentKey(document: vscode.TextDocument): string {
   return `${n}\0${document.version}\0${document.languageId}`;
 }
 
-/** The renderer chunk. Resolved on first render, then kept for the session. */
+/** The renderer chunk. Loaded on first render, released when idle (see {@link releaseWhenIdle}). */
 let renderModule: RenderModule | undefined;
 
 /** The single decoration type used for inline previews. */
@@ -297,7 +297,7 @@ function logDialectFailure(dialectId: string, err: unknown): void {
   logFailure('load', `dialect ${dialectId}`, err);
 }
 
-/** The engine, loaded the first time it is needed. */
+/** The engine, loaded the first time it is needed, released when idle. */
 let engineModule: typeof EngineModule | undefined;
 
 /**
@@ -306,8 +306,80 @@ let engineModule: typeof EngineModule | undefined;
  * `dist/engine.js`), so activation never loads them.
  */
 function engine(): typeof EngineModule {
+  releaseWhenIdle();
   engineModule = engineModule ?? (require('./engine') as typeof EngineModule);
   return engineModule;
+}
+
+/**
+ * How long the engine and the renderer may go unused before they are
+ * released: between this and twice this after the last use.
+ */
+const IDLE_RELEASE_MS = 5 * 60 * 1000;
+
+/** The pending release check, if any. */
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Whether the engine or the renderer was used since {@link idleTimer} was armed. */
+let usedSinceArmed = false;
+
+/**
+ * Note a use of the engine or the renderer, and make sure a release check
+ * is pending. Called on every use, so it only sets a flag; the timer is armed
+ * once and re-armed by its own check while uses keep coming.
+ */
+function releaseWhenIdle(): void {
+  if (idleTimer) {
+    usedSinceArmed = true;
+    return;
+  }
+  armIdleTimer();
+}
+
+function armIdleTimer(): void {
+  usedSinceArmed = false;
+  idleTimer = setTimeout(onIdleTimer, IDLE_RELEASE_MS);
+  // A pending release must never keep the host process alive.
+  idleTimer.unref?.();
+}
+
+function onIdleTimer(): void {
+  idleTimer = undefined;
+  if (usedSinceArmed) armIdleTimer();
+  else releaseOnDemandModules();
+}
+
+/**
+ * Drop the renderer (MathJax, several MB once it has drawn) and the engine
+ * (parser, emitter, vocabulary and every syntax table read so far), so the
+ * collector can take them. Both load again on the next use. The result
+ * caches hold only strings, never a module or a table, so they are kept:
+ * a formula already computed or drawn is still answered without either.
+ */
+function releaseOnDemandModules(): void {
+  renderModule = undefined;
+  engineModule = undefined;
+  unload('./render.js');
+  unload('./engine');
+}
+
+/**
+ * Remove a lazily required module from Node's module cache and from this
+ * module's children, the two places that keep it alive. A specifier that
+ * does not resolve to a file (the engine is compiled into the bundle outside
+ * the production build) is left alone.
+ */
+function unload(specifier: string): void {
+  let file: string;
+  try {
+    file = require.resolve(specifier);
+  } catch {
+    return;
+  }
+  const loaded = require.cache[file];
+  delete require.cache[file];
+  const index = loaded ? module.children.indexOf(loaded) : -1;
+  if (index >= 0) module.children.splice(index, 1);
 }
 
 /**
@@ -525,6 +597,7 @@ async function renderCached(latex: string): Promise<string | undefined> {
   if (hit !== undefined) return hit || undefined;
 
   try {
+    releaseWhenIdle();
     renderModule = renderModule ?? (require('./render.js') as RenderModule);
     const { dataUri } = await renderModule.renderToDataUri(latex, color);
     renderCache.set(key, dataUri, dataUri.length);
@@ -805,6 +878,8 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = undefined;
   decorationType?.dispose();
   decorationType = undefined;
   renderCache.clear();

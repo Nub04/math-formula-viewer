@@ -170,6 +170,19 @@ Module._load = function (request, parent, isMain) {
   return origLoad.apply(this, arguments);
 };
 
+// The idle-release timer (minutes long) is held here, to be run by hand;
+// every shorter timer (the debounce) is a real one.
+const idleTimers = [];
+const realSetTimeout = global.setTimeout;
+global.setTimeout = function (fn, ms, ...rest) {
+  if (ms >= 60 * 1000) {
+    const handle = { fn, unrefd: false, unref() { handle.unrefd = true; return handle; }, ref() { handle.unrefd = false; return handle; } };
+    idleTimers.push(handle);
+    return handle;
+  }
+  return realSetTimeout(fn, ms, ...rest);
+};
+
 // ---------------------------------------------------------------- fixture
 const LINES = [
   '#include <cmath>',
@@ -744,6 +757,36 @@ async function main() {
   // refused a shipped table would show up here, and nowhere in the corpus or
   // unit runs, which use the TypeScript tables. Lua and Rust were broken on
   // purpose above.
+  // --- idle release ---------------------------------------------------------
+  // After minutes with no render the renderer and the engine are dropped
+  // from memory. What was already computed stays free: a repeat hover loads
+  // neither again. Something new reloads both.
+  const renderFile = path.join(DIST, 'render.js');
+  const engineFile = path.join(DIST, 'engine.js');
+  const idleDoc = makeDoc('cpp', ['    double y = id_a * id_b + sin(id_x);', '    double z = id_c / (id_d + 1);']);
+  const idleFirst = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
+  check('the renderer and the engine are loaded after a render', !!require.cache[renderFile] && !!require.cache[engineFile]);
+  check('the idle-release timer is armed and does not hold the process open', idleTimers.length === 1 && idleTimers[0].unrefd);
+  for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
+  check('an idle release drops the renderer and the engine', !require.cache[renderFile] && !require.cache[engineFile]);
+  check('nothing re-arms the timer until the next use', idleTimers.length === 0);
+  const readsBeforeRepeat = dialectReads.length;
+  const idleRepeat = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
+  check(
+    'a repeat hover after an idle release loads neither again',
+    imageUri(idleRepeat) === imageUri(idleFirst) && !!imageUri(idleFirst) &&
+      !require.cache[renderFile] && !require.cache[engineFile] && dialectReads.length === readsBeforeRepeat,
+    `reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  const idleNew = await provider.provideHover(idleDoc, new Position(1, 18), liveToken);
+  check(
+    'a new formula after an idle release reloads both and renders',
+    !!imageUri(idleNew) && !!require.cache[renderFile] && !!require.cache[engineFile] &&
+      dialectReads.slice(readsBeforeRepeat).join(',') === 'c.json',
+    `reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  check('the reload re-arms the timer', idleTimers.length === 1);
+
   const builtEngine = require(path.join(DIST, 'engine.js'));
   const unresolved = langs.filter((l) => !['lua', 'rust'].includes(l) && !builtEngine.dialectFor(l));
   check('every other language id has a dialect from its JSON table', unresolved.length === 0, unresolved.join(', '));

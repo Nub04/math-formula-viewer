@@ -103,7 +103,7 @@ const originalLoad = (Module as any)._load;
 writeStub(path.join(__dirname, 'render.js'));
 
 export function writeStub(file: string): void {
-  const stub = 'exports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
+  const stub = 'globalThis.__rendererLoads = (globalThis.__rendererLoads || 0) + 1;\nexports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== stub) fs.writeFileSync(file, stub);
 }
 

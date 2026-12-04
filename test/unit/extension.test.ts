@@ -116,7 +116,7 @@ const originalLoad = (Module as any)._load;
 (globalThis as any).__fakeRenderer = fakeRenderer;
 // Test files run in parallel and activation.test.ts writes the same file, so
 // it is written only when it is not already there.
-const stub = 'exports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
+const stub = 'globalThis.__rendererLoads = (globalThis.__rendererLoads || 0) + 1;\nexports.renderToDataUri = (...args) => globalThis.__fakeRenderer.renderToDataUri(...args);\n';
 const stubFile = path.join(__dirname, 'render.js');
 if (!fs.existsSync(stubFile) || fs.readFileSync(stubFile, 'utf8') !== stub) fs.writeFileSync(stubFile, stub);
 
