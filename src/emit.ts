@@ -1032,6 +1032,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       // `a < b = c` reads as a chain. Only where the language chains
       // comparisons (Python) and no brackets were written is it one.
       if (COMPARISONS.has(spec.sem)) {
+        const bare = (n: Node): boolean => n.t === 'binary' && COMPARISONS.has(infixSpec(n.op, dialect)?.sem ?? '');
+        if (dialect.chainsUnknown && (bare(node.l) || bare(node.r))) throw syntaxError('a comparison chain whose reading is not known');
         if (comparedTruth(node.l, dialect)) leftFloor = Math.max(leftFloor, P.REL + 1);
         if (comparedTruth(node.r, dialect)) rightFloor = Math.max(rightFloor, P.REL + 1);
       }

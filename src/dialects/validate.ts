@@ -65,6 +65,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   identExtra: 's',
   identLead: 's',
   chainsComparisons: 'b',
+  chainsUnknown: 'b',
   juxtapose: 'b',
   quotePostfix: 'b',
   dottedOps: 'b',

@@ -316,6 +316,11 @@ export interface SyntaxSpec {
   identLead?: string;
   /** `a < b < c` is a chained comparison. */
   chainsComparisons?: boolean;
+  /**
+   * Whether comparisons chain is not documented (HP PPL): a comparison
+   * compared again without brackets is not drawn.
+   */
+  chainsUnknown?: boolean;
   /** A numeric literal written against a name or `(` multiplies it (Julia `2x`). */
   juxtapose?: boolean;
   /** `'` straight after a value is a postfix operator, not a string (MATLAB, Julia). */

@@ -599,7 +599,9 @@ A call on anything but a name (`f(a)(b)`, Scala's curried
 drawn. Where comparisons do not chain, a comparison compared again is a
 truth value and is bracketed: `a < b == flag` in C is `(a < b) = flag`,
 never the chain a < b = flag. In Python, which chains them, the chain is
-drawn bare unless brackets were written.
+drawn bare unless brackets were written. No HP source says whether HP PPL
+chains them, so there a comparison compared again without brackets is not
+drawn (`chainsUnknown`).
 
 A line inside a triple-quoted string (Python's `"""` and `'''`, Julia's
 `"""`) is not drawn, whatever `previewInComments` says, and neither is the

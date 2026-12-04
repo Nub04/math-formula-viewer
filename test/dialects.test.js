@@ -230,6 +230,12 @@ eq('hpppl √x is the square root of x', render('hpppl', '√x'), '\\sqrt{x}');
 line('hpppl assigned Greek name', 'hpppl', '  Δv:=a*Δt;', '\\Delta v = a \\cdot \\Delta t');
 // Built-in names are reached in any case (SIN, sin), but variables keep
 // their case: PI and pi, A and a are different names on the Prime.
+// Whether HP PPL chains comparisons is not documented: a comparison
+// compared again without brackets is not drawn.
+silent('hpppl a comparison compared again', 'hpppl', 'y := a < b == c;');
+silent('hpppl a chain of two orderings', 'hpppl', 'y := a < b < c;');
+line('hpppl bracketed comparisons are drawn', 'hpppl', 'y := (a < b) == c;', 'y = \\left(\\left(a < b\\right) = c\\right)');
+line('hpppl one comparison is drawn', 'hpppl', 'y := a < b;', 'y = \\left(a < b\\right)');
 line('hpppl a variable PI leaves pi the constant', 'hpppl', 'PI := pi*2;', '\\mathit{PI} = \\pi \\cdot 2');
 line('hpppl A and a are two variables', 'hpppl', 'A := a*2;', 'A = a \\cdot 2');
 line('python Greek name is drawn as its letter', 'python', 'λ = c / f', '\\lambda = \\frac{c}{f}');

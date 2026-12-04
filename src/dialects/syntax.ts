@@ -327,7 +327,8 @@ const hpppl: SyntaxSpec = {
   member: ['.'],
   numSuffix: [],
   identExtra: 'π∞θαβγΔσμ',
-  chainsComparisons: true,
+  // No HP source says whether `a < b == c` chains.
+  chainsUnknown: true,
   // SIN and sin are one function, but A and a are two variables.
   caseInsensitive: true,
   caseSensitiveNames: true,
