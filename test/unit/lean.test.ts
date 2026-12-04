@@ -179,3 +179,16 @@ test('the inline preview draws each statement once, on the line that ends it', a
   assert.deepEqual(drawn.map((d) => d.range.start.line), [2, 6]);
   changeSettings({});
 });
+
+test('a line over the length limit is not scanned, and nothing after it in the window is drawn', async () => {
+  changeSettings({});
+  const huge = `-- ${'x'.repeat(200_000)}`;
+  const lines = [huge, 'theorem after_long (x : ℝ) : x ^ 2 + 1 > 0 := by'];
+  assert.equal(await hoverLatex(lines, 1), undefined);
+  // Well below it, past the replayed window, statements are drawn again.
+  const far = [huge, ...Array.from({ length: 260 }, () => ''), 'theorem far_below (x : ℝ) : x ^ 2 + 1 > 0 := by'];
+  assert.equal(await hoverLatex(far, far.length - 1), 'x^{2} + 1 > 0');
+  // A statement over the limit draws nothing.
+  const wide = [`theorem wide (x : ℝ) : ${Array.from({ length: 120 }, () => 'x').join(' + ')} > 0 := by`];
+  assert.equal(await hoverLatex(wide, 0), undefined);
+});

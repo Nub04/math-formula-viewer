@@ -27,6 +27,8 @@ const SPAN = 12;
 const LOOKBACK = 200;
 /** Results remembered, by statement text. */
 const CACHE_ENTRIES = 512;
+/** Characters of keys and results remembered, at most. */
+const CACHE_CHARS = 1 << 20;
 
 // ------------------------------------------------------------ comments
 
@@ -303,6 +305,7 @@ export interface TermEngine {
 export function create(deps: TermDeps): TermEngine {
   const grammars = new WeakMap<Dialect, Grammar | null>();
   const cache = new Map<string, string>();
+  let cacheChars = 0;
 
   /**
    * The compiled grammar, or null for one that was refused. A grammar is
@@ -319,22 +322,31 @@ export function create(deps: TermDeps): TermEngine {
     return g;
   };
 
-  /** Code lines from..to (inclusive), with comment state replayed from above `from`. */
-  const codeLines = (getLine: (n: number) => string, lineCount: number, from: number, to: number): (n: number) => string | undefined => {
+  /**
+   * Code lines from..to (inclusive), with comment state replayed from above
+   * `from`. A line longer than the formula limit is not read: it and every
+   * line after it in the window are undefined, since the comment state after
+   * it is not known.
+   */
+  const codeLines = (getLine: (n: number) => string, lineCount: number, from: number, to: number, limits: Limits): (n: number) => string | undefined => {
     const start = Math.max(0, from - LOOKBACK);
     const end = Math.min(lineCount - 1, to);
     const lines: string[] = [];
     let state = 0;
     for (let n = start; n <= end; n++) {
-      const r = codeOfLine(getLine(n), state);
+      const line = getLine(n);
+      if (line.length > limits.maxChars) break;
+      const r = codeOfLine(line, state);
       state = r.state;
       lines.push(r.code);
     }
-    return (n) => (n < start || n > end ? undefined : lines[n - start]);
+    return (n) => (n < start || n - start >= lines.length ? undefined : lines[n - start]);
   };
 
   /** The LaTeX of one block, '' when it is not drawn. Cached by its text. */
   const latexOf = (b: Block, g: Grammar, limits: Limits): string => {
+    // Checked before the key is built: a block over the limit is never kept.
+    if (b.text.length > limits.maxChars || b.binders.length > limits.maxChars || (b.result?.length ?? 0) > limits.maxChars || (b.name?.length ?? 0) > limits.maxChars) return '';
     const key = `${limits.maxChars}\0${limits.maxTokens}\0${b.kind}\0${b.name ?? ''}\0${b.binders}\0${b.result ?? ''}\0${b.text}`;
     const hit = cache.get(key);
     if (hit !== undefined) return hit;
@@ -346,13 +358,17 @@ export function create(deps: TermDeps): TermEngine {
       if (!(e instanceof TermError) && !deps.isSourceError(e)) throw e;
       latex = '';
     }
-    if (cache.size >= CACHE_ENTRIES) cache.clear();
+    const weight = key.length + latex.length;
+    if (cache.size >= CACHE_ENTRIES || cacheChars + weight > CACHE_CHARS) {
+      cache.clear();
+      cacheChars = 0;
+    }
     cache.set(key, latex);
+    cacheChars += weight;
     return latex;
   };
 
   const draw = (b: Block, g: Grammar, limits: Limits): string => {
-    if (b.text.length > limits.maxChars || b.binders.length > limits.maxChars) throw new TermError('too long');
     const env = new Map<string, VarInfo>();
     const params: string[] = [];
     for (const group of groupsOf(b.binders)) {
@@ -389,7 +405,7 @@ export function create(deps: TermDeps): TermEngine {
     formulasInLines(lines, dialect, limits) {
       const g = grammarOf(dialect);
       if (!g) return [];
-      const at = codeLines((n) => lines[n] ?? '', lines.length, 0, lines.length - 1);
+      const at = codeLines((n) => lines[n] ?? '', lines.length, 0, lines.length - 1, limits);
       const out: string[] = [];
       for (let n = 0; n < lines.length; n++) {
         const b = blockAt(at, n, g);
@@ -403,7 +419,7 @@ export function create(deps: TermDeps): TermEngine {
     formulaAt(getLine, lineCount, line, dialect, limits) {
       const g = grammarOf(dialect);
       if (!g) return undefined;
-      const at = codeLines(getLine, lineCount, line - SPAN, line + 2 * SPAN);
+      const at = codeLines(getLine, lineCount, line - SPAN, line + 2 * SPAN, limits);
       const b = blockAt(at, line, g);
       if (!b || line > b.anchor) return undefined;
       return latexOf(b, g, limits) || undefined;
@@ -411,7 +427,7 @@ export function create(deps: TermDeps): TermEngine {
     formulasIn(getLine, lineCount, from, to, dialect, limits, max) {
       const g = grammarOf(dialect);
       if (!g) return [];
-      const at = codeLines(getLine, lineCount, from - SPAN, to + SPAN);
+      const at = codeLines(getLine, lineCount, from - SPAN, to + SPAN, limits);
       const out: Array<{ line: number; latex: string }> = [];
       for (let n = from; n <= to && out.length < max; n++) {
         const b = blockAt(at, n, g);
