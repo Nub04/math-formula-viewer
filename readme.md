@@ -475,7 +475,9 @@ approximation of intent, not a proof.
   `\text{“fro”}`. Any other string leaves the line undrawn.
 - MathJax runs with an explicit package allowlist. `html` is excluded, which is
   what supplies `\href`, `\class`, `\style`, and `\data`. Verified: a
-  `\href{javascript:...}` in a comment produces inert output.
+  `\href{javascript:...}` in a comment produces inert output. `noundefined`
+  is excluded too, so an unknown control sequence is a TeX error and the
+  formula is not drawn, instead of showing the name in red.
 - `maxMacros` and `maxBuffer` bound macro expansion. Verified: `\def\a{\a\a}\a`
   is rejected rather than hanging the editor.
 - Generated SVG is sanitized. Script, `foreignObject`, `iframe`, and `image`

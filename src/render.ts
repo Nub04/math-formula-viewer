@@ -21,7 +21,7 @@ import { SVG } from 'mathjax-full/js/output/svg.js';
 import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
 import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
 // Each configuration module registers its package with MathJax when it is
-// loaded. Importing these five directly, rather than `AllPackages`, keeps the
+// loaded. Importing these four directly, rather than `AllPackages`, keeps the
 // other ~30 TeX packages (mhchem, physics, bussproofs, ...) out of the bundle:
 // they were loaded and registered on every first render only to be filtered
 // out of the package list below.
@@ -29,7 +29,6 @@ import 'mathjax-full/js/input/tex/base/BaseConfiguration.js';
 import 'mathjax-full/js/input/tex/ams/AmsConfiguration.js';
 import 'mathjax-full/js/input/tex/newcommand/NewcommandConfiguration.js';
 import 'mathjax-full/js/input/tex/configmacros/ConfigMacrosConfiguration.js';
-import 'mathjax-full/js/input/tex/noundefined/NoUndefinedConfiguration.js';
 import { MapHandler } from 'mathjax-full/js/input/tex/MapHandler.js';
 import type { LiteElement } from 'mathjax-full/js/adaptors/lite/Element.js';
 
@@ -65,8 +64,12 @@ const EX_PX = 7;
  * `\class`, `\style` and `\data`, i.e. everything that lets a formula reach
  * back out into the host document. Leaving it out is the first line of
  * defence; `sanitizeSvg` is the second.
+ *
+ * `noundefined` is absent as well: it draws an unknown control sequence as
+ * its name in red, which is a wrong formula, not a formula. Without it an
+ * unknown control sequence is a TeX error, and the formula is not drawn.
  */
-const ALLOWED_PACKAGES = ['base', 'ams', 'newcommand', 'configmacros', 'noundefined'];
+const ALLOWED_PACKAGES = ['base', 'ams', 'newcommand', 'configmacros'];
 
 /**
  * The MathJax tables a formula can write to: what `\newcommand`, `\def`,

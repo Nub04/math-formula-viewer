@@ -109,6 +109,10 @@ async function main() {
     check(`${JSON.stringify(latex)} renders the same the second time`, first === second, `${first.slice(0, 60)} / ${second.slice(0, 60)}`);
   }
 
+  // An undefined control sequence is a failure, not a red name.
+  const undefinedMacro = await outcome(renderer, '\\foo + 1');
+  check('an undefined control sequence does not render', undefinedMacro.startsWith('error:'), undefinedMacro.slice(0, 60));
+
   console.log('');
   if (failures.length) {
     console.log(`render state: ${passed} passed, ${failures.length} FAILED`);
