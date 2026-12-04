@@ -270,7 +270,7 @@ console.log('python');
 // `**` binds tighter than a unary operator on its left: -x**2 is -(x**2).
 eq('python -x**2 negates the power', render('python', '-x**2'), '-\\left(x^{2}\\right)');
 eq('python -2**2 negates the power', render('python', '-2**2'), '-\\left(2^{2}\\right)');
-eq('python ~x**2 inverts the power', render('python', '~x**2'), '\\sim \\left(x^{2}\\right)');
+silent('python ~x**2, a bitwise complement, is not drawn', 'python', 'y = ~x**2');
 eq('python (-x)**2 keeps its group', render('python', '(-x)**2'), '\\left(-x\\right)^{2}');
 eq('python 2**-x', render('python', '2**-x'), '2^{-x}');
 eq('python 2**-x*y', render('python', '2**-x*y'), '2^{-x} \\cdot y');
@@ -1566,6 +1566,10 @@ console.log('distributions inside rand and pdf');
 // An argument of rand or pdf is a distribution, never the special function.
 silent('julia rand of a lower-case beta', 'julia', 'y = rand(beta(a, b))');
 silent('julia pdf of a gamma', 'julia', 'p = pdf(gamma(a), x)');
+
+console.log('bitwise complement');
+// The bitwise complement is not drawn.
+for (const [lang, src] of [['python', 'y = ~a'], ['c', 'int y = ~a;'], ['julia', 'y = ~a'], ['java', 'int y = ~a;'], ['swift', 'let y = ~a'], ['go', 'y := ^a'], ['go', 'mask := ^x & (x - 1)']]) silent(`${lang} ${src}`, lang, src);
 
 console.log('');
 if (failures.length) {

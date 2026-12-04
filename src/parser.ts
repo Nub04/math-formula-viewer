@@ -166,9 +166,13 @@ export class Parser {
     }
   }
 
-  /** A spelling that marks the line as not mathematics. */
+  /**
+   * A spelling that marks the line as not mathematics. The bitwise
+   * complement (`~a`, Go's `^a`) is one too: `\sim a` would say "distributed
+   * as" or "similar to", and `\lnot a` the logical negation.
+   */
   private refuse(spec: OpSpec | undefined, tok: Token): void {
-    if (spec?.sem === REFUSE) throw syntaxError(`not mathematics: ${tok.text}`);
+    if (spec?.sem === REFUSE || spec?.sem === 'bnot') throw syntaxError(`not mathematics: ${tok.text}`);
   }
 
   /** Parse an expression whose operators bind at least as tightly as `minPrec`. */
