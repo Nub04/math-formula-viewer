@@ -308,15 +308,48 @@ function paramNames(toks: Token[], from: number, to: number): string[] | undefin
 export function lineStatements(code: string, dialect: Dialect, limits: Limits, cap = 4): Statement[] {
   if (code.length > 20000) return [];
   const out: Statement[] = [];
+  // Names an earlier statement of the line declares with an integer type
+  // and no value (`int k; k = x * 0.5;`): later assignments to them are
+  // integer declarations too.
+  const intNames = new Set<string>();
   for (const [a, b] of splitSemicolons(code, dialect)) {
     if (out.length >= cap) break;
     const seg = code.slice(a, b);
     if (!seg.trim()) continue;
     if (seg.length > limits.maxChars) continue;
+    const declares = valuelessIntDeclaration(seg, dialect, limits);
+    if (declares) {
+      intNames.add(declares);
+      continue;
+    }
     const statement = readStatement(seg, dialect, limits);
-    if (statement) out.push(...statement);
+    if (!statement) continue;
+    for (const s of statement) {
+      if (s.kind === 'assign' && s.targets?.length === 1 && intNames.has(s.targets[0].trim())) s.declaredInt = true;
+    }
+    out.push(...statement);
   }
   return out.slice(0, cap);
+}
+
+/** The name `int k` or `unsigned long n` declares with an integer type and no value, if the segment is one. */
+function valuelessIntDeclaration(seg: string, dialect: Dialect, limits: Limits): string | undefined {
+  if (!dialect.intTypes?.length) return undefined;
+  let toks: Token[];
+  try {
+    toks = tokenize(seg, limits, dialect.identExtra, dialect);
+  } catch (e) {
+    rethrowFault(e);
+    return undefined;
+  }
+  if (toks.length && toks[toks.length - 1].kind === 'eof') toks = toks.slice(0, -1);
+  if (toks.length < 2 || toks.some((t) => t.kind !== 'ident')) return undefined;
+  const words = toks.slice(0, -1).map((t) => t.text);
+  const ints = dialect.intTypes;
+  if (!words.some((w) => ints.includes(w))) return undefined;
+  if (words.some((w) => !ints.includes(w) && !(dialect.declWords ?? []).includes(w))) return undefined;
+  if (words.some((w) => (dialect.floatTypes ?? []).includes(w))) return undefined;
+  return toks[toks.length - 1].text;
 }
 
 /**
@@ -478,9 +511,11 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   }
   if (rhsFrom >= rhsTo || lhsFrom >= lhsTo) return undefined;
 
-  // Declaration words before the target.
+  // Declaration words before the target. One may be a type itself: C's `unsigned k = ...`.
   let declared = false;
+  let intWord = false;
   while (lhsFrom < lhsTo && isWord(toks[lhsFrom], dialect.declWords, dialect)) {
+    if ((dialect.intTypes ?? []).includes(toks[lhsFrom].text)) intWord = true;
     lhsFrom++;
     declared = true;
   }
@@ -542,8 +577,10 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
       if (toks[start + 1] && start + 1 < tTo && toks[start + 1].text === '(') return undefined;
       // An integer word beside a floating one is a floating type: `long double`.
       const words = toks.slice(tFrom, start).filter((t) => t.kind === 'ident').map((t) => t.text);
-      declaredInt = words.some((w) => (dialect.intTypes ?? []).includes(w)) && !words.some((w) => (dialect.floatTypes ?? []).includes(w));
+      declaredInt = (intWord || words.some((w) => (dialect.intTypes ?? []).includes(w))) && !words.some((w) => (dialect.floatTypes ?? []).includes(w));
       typeWords = plainTypeWords(toks, tFrom, start, dialect);
+    } else if (intWord) {
+      declaredInt = true;
     }
     targets.push(slice(seg, toks, start, tTo));
     // An annotated integer type is a declared one where it decides what `/`

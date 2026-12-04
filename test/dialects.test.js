@@ -1458,6 +1458,24 @@ console.log('matlab power is element-wise');
 line('matlab power is drawn by name', 'matlab', 'y = power(A, 2);', R`y = \operatorname{power}\left(A,\;2\right)`);
 line('octave power is drawn by name', 'octave', 'y = power(A, 2);', R`y = \operatorname{power}\left(A,\;2\right)`);
 
+console.log('a real value to an integer declaration, residuals');
+// A real value given to an integer declaration truncates (T1-9 residuals).
+line('c unsigned alone is an integer type', 'c', 'unsigned k = x*0.5;', R`k = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+line('c a product with pi truncates', 'c', 'int k = x * M_PI;', R`k = \operatorname{trunc}\left(x \cdot \pi\right)`);
+line('c pi alone truncates', 'c', 'int y = M_PI;', R`y = \operatorname{trunc}\left(\pi\right)`);
+line('c int32_t of a circle area truncates', 'c', 'int32_t y = M_PI*r*r;', R`y = \operatorname{trunc}\left(\pi \cdot r \cdot r\right)`);
+line('c fabs is real', 'c', 'int k = fabs(x);', R`k = \operatorname{trunc}\left(\left|x\right|\right)`);
+line('c fmax is real', 'c', 'int y = fmax(a,b);', R`y = \operatorname{trunc}\left(\max\left(a,\;b\right)\right)`);
+line('c an epsilon truncates', 'c', 'int y = x*DBL_EPSILON;', R`y = \operatorname{trunc}\left(x \cdot \varepsilon\right)`);
+eq('c a declaration earlier on the line', lineFormulas('c', 'int k; k = x*0.5;', DEFAULT_LIMITS).join(' | '), R`k = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+line('c int_fast32_t is an integer type', 'c', 'int_fast32_t y = x*0.5;', R`y = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+line('cpp wchar_t is an integer type', 'cpp', 'wchar_t w = x*0.5;', R`w = \operatorname{trunc}\left(x \cdot 0.5\right)`);
+silent('c a bool of a number', 'c', 'bool b = x*0.5;');
+line('c a bool of a comparison', 'c', 'bool b = x < 0.5;', R`b = \left(x < 0.5\right)`);
+// Integer constants and integer-keeping calls stay as they are.
+line('c abs of an int', 'c', 'int k = abs(n);', R`k = \left|n\right|`);
+line('c int max', 'c', 'int k = INT_MAX - n;', R`k = \mathit{INT\_MAX} - n`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

@@ -12,7 +12,7 @@ import { dialectFor } from './dialects/index';
 import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isFloatLiteral, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment, type BlockState } from './extract';
-import { splitPath, squash } from './names';
+import { constantLatex, splitPath, squash } from './names';
 import { canonical } from './vocab';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
@@ -127,6 +127,21 @@ const WHOLE_VALUED: ReadonlySet<string> = new Set(['floor', 'ceil', 'round', 'tr
 /** Notations whose value is an integer when their operands are. */
 const INTEGER_KEEPING: ReadonlySet<string> = new Set(['abs', 'mod', 'rem', 'max', 'min']);
 
+/** Truth-value types: a number given to one is converted to whether it is nonzero. */
+const TRUTH_TYPES: ReadonlySet<string> = new Set(['bool', '_Bool', 'boolean', 'Boolean', 'Bool']);
+
+/** True for a comparison, a logical combination of them, a negation or a truth literal. */
+function isTruthValue(node: Node, dialect: Dialect): boolean {
+  if (node.t === 'group') return isTruthValue(node.inner, dialect);
+  if (node.t === 'unary') return dialect.prefix[node.op]?.sem === 'not';
+  if (node.t === 'name') return node.v === 'true' || node.v === 'false';
+  if (node.t === 'binary') {
+    const sem = dialect.infix[node.op]?.sem;
+    return sem !== undefined && RELATIONS.has(sem);
+  }
+  return false;
+}
+
 /**
  * True when a value may not be an integer: it holds a floating literal, or
  * a call to a function that is not known to keep integers (`sqrt`, `sin`, an
@@ -136,11 +151,19 @@ function mayBeReal(node: Node, dialect: Dialect): boolean {
   switch (node.t) {
     case 'num':
       return isFloatLiteral(node.v);
+    case 'name': {
+      // A constant that is not a whole number: `M_PI`, `DBL_EPSILON`.
+      const tex = constantLatex(node.v, dialect);
+      return tex !== undefined && !/^-?[0-9]+$/.test(tex);
+    }
     case 'cast':
       return false;
     case 'call': {
-      const key = canonical(squash(splitPath(node.name, dialect).last));
+      const written = squash(splitPath(node.name, dialect).last);
+      const key = canonical(written);
       if (key !== undefined && WHOLE_VALUED.has(key)) return false;
+      // C's floating forms of an integer-keeping function: `fabs`, `fmax`.
+      if (key !== undefined && written === `f${key}`) return true;
       return key === undefined || !INTEGER_KEEPING.has(key) || node.args.some((a) => mayBeReal(a, dialect));
     }
     case 'method':
@@ -581,6 +604,9 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
         // `int k = x * 0.5;` is trunc(x * 0.5), `int r = sqrt(x);` trunc(√x).
         if (dialect.narrowsImplicitly) values = values.map((v): Node => (mayBeReal(v, dialect) && isMathematical(v, dialect, { kind: 'assign' }) ? { t: 'cast', to: 'int', arg: v } : v));
       }
+      // A truth value declared from a number is whether it is nonzero, which
+      // the number alone does not say: `bool b = x * 0.5;`.
+      if (statement.typeWords?.some((w) => TRUTH_TYPES.has(w)) && values.some((v) => !isTruthValue(v, dialect))) return undefined;
       // An assignment's formula includes its label. A label with a letter
       // that has no glyph here (`café`, `µ`) cannot be drawn, and the value
       // alone would say less than the line: nothing is drawn.

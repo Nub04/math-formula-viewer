@@ -133,9 +133,14 @@ the squared magnitude). A few syntax flags also drive a reading:
 - `narrowsImplicitly` (C, C++, CUDA, HLSL, Metal). A real value given to an
   integer declaration is converted by truncation, so `int k = x * 0.5;` is
   `k = \operatorname{trunc}(x \cdot 0.5)` and `int r = sqrt(x);` is
-  `\operatorname{trunc}(\sqrt{x})`. A value with no floating literal and no
-  call that may return a real (`int n = a + b;`, `int k = floor(x);`) is
-  taken to be an integer already.
+  `\operatorname{trunc}(\sqrt{x})`. A real constant (`M_PI`, `DBL_EPSILON`)
+  and C's floating forms (`fabs`, `fmax`) count as real. A value with no
+  floating literal, no real constant and no call that may return a real
+  (`int n = a + b;`, `int k = floor(x);`) is taken to be an integer already.
+  An integer type may be one word (`unsigned k = ...`), and a declaration
+  with no value earlier on the line counts (`int k; k = x * 0.5;`). A truth
+  value declared from a number (`bool b = x * 0.5;`) is not drawn, since it
+  stands for whether the number is nonzero.
 - `integerLiterals` (Rust). An integer literal is never a float (`x / 2`
   with `x: f64` does not compile), so a `/` with one divides integers:
   `(lo + hi) / 2` is `\operatorname{trunc}((lo + hi)/2)`. Beside a float
