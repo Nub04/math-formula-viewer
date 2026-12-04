@@ -568,6 +568,35 @@ test('the hover applies the rules of the whole line: scalar names, reassignment,
   assert.equal(await hoverIn('julia', ['m = 0xFF', 'y = a * b + 1', 'k = 0b101'], 1, 6), 'y = a \\cdot b + 1');
 });
 
+test('a loop or an assignment above makes i, j and e variables, by hover and inline', async () => {
+  setSettings({});
+  assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z = a*i;', 'end'], 1, 4), 'z = a \\cdot i');
+  assert.equal(await hoverIn('matlab', ['for j = 1:n', '  % the column', '  c = a * j;', 'end'], 2, 4), 'c = a \\cdot j');
+  assert.equal(await hoverIn('matlab', ['y = exp(i*w*t);'], 0, 4), undefined);
+  assert.equal(await hoverIn('sage', ['for i in range(n):', '    y = x^2 + i'], 1, 6), 'y = x^{2} + i');
+  assert.equal(await hoverIn('sage', ['y = x^2 + i'], 0, 2), 'y = x^{2} + \\mathrm{i}');
+  assert.equal(await hoverIn('octave', ['e = 0.1;', 'y = x*e;'], 1, 2), 'y = x \\cdot e');
+  assert.equal(await hoverIn('octave', ['y = x*e;'], 0, 2), 'y = x \\cdot \\mathrm{e}');
+  // A loop inside a block comment makes nothing a variable.
+  assert.equal(await hoverIn('sage', ['"""', 'for i in range(n):', '"""', 'y = x^2 + i'], 3, 2), 'y = x^{2} + \\mathrm{i}');
+
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['for i = 1:n', '  z = a*i;', 'end', 'y = exp(i*w*t);']);
+  editor.document.languageId = 'matlab';
+  vscode.window.activeTextEditor = editor;
+  fire('visible', { textEditor: editor });
+  await settle();
+  // Below the loop, `i` stays the loop's: both lines are drawn.
+  assert.equal(editor.decorations.at(-1)?.length, 2);
+  const bare = makeEditor(['y = exp(i*w*t);', 'for i = 1:n', '  z = a*i;', 'end']);
+  bare.document.languageId = 'matlab';
+  vscode.window.activeTextEditor = bare;
+  fire('visible', { textEditor: bare });
+  await settle();
+  assert.equal(bare.decorations.at(-1)?.length, 1);
+  setSettings({});
+});
+
 test('a SageMath file opened as Python is read as SageMath, and Python files are not', async () => {
   setSettings({});
   const at = async (fileName: string | undefined) => {

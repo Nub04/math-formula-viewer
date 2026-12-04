@@ -324,9 +324,9 @@ const python: SyntaxSpec = {
 
 const hpppl: SyntaxSpec = {
   id: 'hpppl',
-  // `e` and `i` are Euler's number and the imaginary unit unless a program
-  // reuses them as variables, which the line does not show.
-  unclearNames: ['e', 'i'],
+  // `e` and `i` are Euler's number and the imaginary unit unless the lines
+  // in view assign them.
+  imagNames: ['i'],
   languages: ['hpppl', 'hp-ppl', 'hpprime', 'hpprgm'],
   ...C_COMMENTS,
   stringDelims: ['"'],
@@ -374,7 +374,7 @@ const hpppl: SyntaxSpec = {
   declWords: ['LOCAL', 'local'],
   // HP PPL's LOG is the common logarithm; LN is the natural one. Which of
   // NTHROOT's arguments is the index is not confirmed, so it is not drawn.
-  conventions: { 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
+  conventions: { e: 'constant', 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
 };
 
 const go: SyntaxSpec = {
@@ -769,7 +769,7 @@ const julia: SyntaxSpec = {
 const matlab: SyntaxSpec = {
   id: 'matlab',
   roundedIntTypes: ['int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'],
-  languages: ['matlab', 'octave'],
+  languages: ['matlab'],
   lineComment: ['%', '#'],
   blockComment: [],
   stringDelims: ['"'],
@@ -810,11 +810,11 @@ const matlab: SyntaxSpec = {
   member: ['.'],
   numSuffix: [],
   imagSuffix: ['i', 'j', 'I', 'J'],
-  // Octave reads a bare I or J as the imaginary unit; MATLAB as a variable.
-  // Both predefine i and j as the imaginary unit and Octave e as Euler's
-  // number, yet programs reuse them as variables: unless the line assigns
-  // them, which reading holds is not on the line.
-  unclearNames: ['I', 'J', 'i', 'j', 'e'],
+  // MATLAB predefines i and j as the imaginary unit, yet programs reuse them
+  // as loop variables: unless the line or the lines above show a variable
+  // (an index, an assignment, a `for i`), which reading holds is not known.
+  // `e`, `I` and `J` are plain variables: MATLAB defines no such constant.
+  unclearNames: ['i', 'j'],
   indexParens: true,
   quotePostfix: true,
   conditionWords: ['if', 'elseif', 'while', 'until'],
@@ -822,6 +822,18 @@ const matlab: SyntaxSpec = {
   // length(x) counts elements.
   // `power(A, 2)` is `A.^2`, element-wise, not the matrix power.
   conventions: { inf: 'constant', Inf: 'constant', nan: 'constant', NaN: 'constant', 'length/1': 'generic', 'power/2': 'generic' }
+};
+
+/**
+ * Octave: MATLAB's syntax, with `e` Euler's number and `I` and `J`, like `i`
+ * and `j`, the imaginary unit, unless the lines in view make them variables.
+ */
+const octave: SyntaxSpec = {
+  ...matlab,
+  id: 'octave',
+  languages: ['octave'],
+  unclearNames: ['i', 'j', 'I', 'J'],
+  conventions: { ...matlab.conventions, e: 'constant' }
 };
 
 const r: SyntaxSpec = {
@@ -1252,12 +1264,11 @@ const sage: SyntaxSpec = {
   infix: { ...python.infix, '^': [60, 'pow', 'R'], '^^': [18, 'xor'] },
   compound: [...python.compound, '^^='],
   callTargets: true,
-  // `I` is Sage's imaginary unit. `i` and `e` are predefined too, as the
-  // imaginary unit and Euler's number, but often reused as variables.
-  imagNames: ['I'],
-  unclearNames: [...(python.unclearNames ?? []), 'i', 'e'],
+  // `I` and `i` are Sage's imaginary unit and `e` Euler's number, unless the
+  // lines in view assign them.
+  imagNames: ['I', 'i'],
   // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
-  conventions: { ...python.conventions, oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
+  conventions: { ...python.conventions, e: 'constant', oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };
 
 /**
@@ -1397,6 +1408,7 @@ export const syntaxes: SyntaxSpec[] = [
   zig,
   julia,
   matlab,
+  octave,
   r,
   fortran,
   fortranFixed,

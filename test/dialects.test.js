@@ -1641,14 +1641,15 @@ silent('lean a real divided by zero', 'lean4', 'theorem t (x : ℝ) : x / 0 = 0 
 line('lean a real divided by two', 'lean4', 'theorem t (x : ℝ) : x / 2 = x * 0.5 := by sorry', R`\frac{x}{2} = x \cdot 0.5`);
 
 console.log('predefined e and i');
-// e and i that the language predefines as constants, but a program may
-// reuse as variables, are not drawn unless the line assigns them.
-silent('sage e^x', 'sage', 'y = e^x');
-silent('sage i*x', 'sage', 'y = i*x');
-silent('octave e^x', 'octave', 'y = e^x;');
+// e and i that the language predefines are the constants unless the lines
+// in view make them variables; MATLAB's i, whose reuse as a loop variable
+// is common, is not drawn without that evidence.
+line('sage e^x', 'sage', 'y = e^x', R`y = \mathrm{e}^{x}`);
+line('sage i*x', 'sage', 'y = i*x', R`y = \mathrm{i} \cdot x`);
+line('octave e^x', 'octave', 'y = e^x;', R`y = \mathrm{e}^{x}`);
 silent('matlab i*x', 'matlab', 'y = i*x;');
-silent('hpppl e^X', 'hpppl', 'Y := e^X;');
-silent('hpppl i*X', 'hpppl', 'Y := i*X;');
+line('hpppl e^X', 'hpppl', 'Y := e^X;', R`Y = \mathrm{e}^{X}`);
+line('hpppl i*X', 'hpppl', 'Y := i*X;', R`Y = \mathrm{i} \cdot X`);
 eq('sage e assigned on the line is a variable', lineFormulas('sage', 'e = 2; y = e^x', DEFAULT_LIMITS).join(' | '), R`y = e^{x}`);
 
 console.log('python bare inf');
@@ -1719,6 +1720,35 @@ console.log('matlab index argument');
 // Where parentheses also index, the argument of an unknown name is an index position.
 line('matlab vals(i) in a sum', 'matlab', 's = s + vals(i);', R`s \leftarrow s + \operatorname{vals}\left(i\right)`);
 silent('matlab i alone is still unclear', 'matlab', 't = i * dt;');
+
+console.log('e and i by evidence');
+// MATLAB has no e, I or J constant: they are variables.
+line('matlab I is a variable', 'matlab', 'V = I*R;', R`V = I \cdot R`);
+line('matlab e with a field', 'matlab', 'd = e.Value * 2;', R`d = e_{\mathit{Value}} \cdot 2`);
+line('matlab e assigned above', 'matlab', 'e = 0.1;\ny = x*e;', R`y = x \cdot e`);
+line('matlab e.Line', 'matlab', 'first = max(1, e.Line - 3);', R`\mathit{first} = \max\left(1,\;e_{\mathit{Line}} - 3\right)`);
+// i and j are variables where the line or the lines above show it.
+line('matlab i indexes the target', 'matlab', 'g1(i) = abs(det(J));', R`{g_{1}}_{i} = \left|\det\left(J\right)\right|`);
+line('matlab i inside an index', 'matlab', 'X(i + 1) = x(floor(i / 2) + 1);', R`X_{i + 1} = x\left(\left\lfloor \frac{i}{2} \right\rfloor + 1\right)`);
+line('matlab i and j index the target', 'matlab', 'A(i,j) = 1/(i + j - 1);', R`A_{i,j} = \frac{1}{i + j - 1}`);
+line('matlab i assigned on the line', 'matlab', 'i = mod(j - 1, 4) + 1;', R`i = \left(\left(j - 1\right)\bmod 4\right) + 1`);
+line('matlab for i above', 'matlab', 'for i = 1:n\n  z = a*i;', R`z = a \cdot i`);
+line('matlab for i above, i + 1', 'matlab', 'for i = 1:n\n  k = i + 1;', R`k = i + 1`);
+line('matlab for j above', 'matlab', 'for j = 1:n\n  c = a * j;', R`c = a \cdot j`);
+line('matlab i in a field call', 'matlab', 'hi = max(br.Alpha(max(i - 1, 1)), br.Alpha(i));', R`\mathit{hi} = \max\left(\operatorname{br.Alpha}\left(\max\left(i - 1,\;1\right)\right),\;\operatorname{br.Alpha}\left(i\right)\right)`);
+silent('matlab i with no evidence', 'matlab', 'y = exp(i*w*t);');
+// Octave, Sage and HP PPL: e (and Sage's and HP PPL's i) are the constants unless assigned in view.
+line('octave e is Euler', 'octave', 'y = pi * e;', R`y = \pi \cdot \mathrm{e}`);
+line('octave e assigned above', 'octave', 'e = 0.1;\ny = x*e;', R`y = x \cdot e`);
+line('sage e^x', 'sage', 'f(x) = x^2 + e^x', R`f\left(x\right) = x^{2} + \mathrm{e}^{x}`);
+line('sage e^(-x^2)', 'sage', 'y = e^(-x^2)', R`y = \mathrm{e}^{-\left(x^{2}\right)}`);
+line('sage exp(x) + e', 'sage', 'y = exp(x) + e', R`y = \exp\left(x\right) + \exp\left(1\right)`);
+line('sage 2*e', 'sage', 'y = 2*e', R`y = 2 \cdot \mathrm{e}`);
+line('sage i is the imaginary unit', 'sage', 'z = a*i', R`z = a \cdot \mathrm{i}`);
+line('sage for i above', 'sage', 'for i in range(n):\n    y = x^2 + i', R`y = x^{2} + i`);
+line('sage e assigned above', 'sage', 'e = 3\ny = 2*e', R`y = 2 \cdot e`);
+line('hpppl e^(-X)', 'hpppl', 'Y:=e^(-X);', R`Y = \mathrm{e}^{-X}`);
+line('hpppl X*e', 'hpppl', 'Y:=X*e;', R`Y = X \cdot \mathrm{e}`);
 
 console.log('');
 if (failures.length) {

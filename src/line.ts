@@ -766,6 +766,116 @@ export function codeOf(line: string, dialect: Dialect, state: BlockState = false
   return code.trim() ? code : undefined;
 }
 
+/**
+ * True for a name whose reading a variable of that name changes: one the
+ * language leaves unclear, its imaginary unit, or a constant it declares
+ * (MATLAB's `i`, Sage's `e`).
+ */
+function shadowable(name: string, dialect: Dialect): boolean {
+  return dialect.unclearNames?.includes(name) === true || dialect.imagNames?.includes(name) === true || (Object.prototype.hasOwnProperty.call(dialect.conventions ?? {}, name) && dialect.conventions![name] === 'constant');
+}
+
+/** True when some name of the language may be a constant or a variable by the lines in view. */
+export function readsView(dialect: Dialect): boolean {
+  return !dialect.terms && (dialect.unclearNames?.length !== undefined || dialect.imagNames?.length !== undefined || Object.values(dialect.conventions ?? {}).includes('constant'));
+}
+
+/**
+ * The names a line of code above makes variables, among those
+ * {@link shadowable}: a loop's names (`for i = 1:n`, `for i in range(n):`,
+ * `FOR I FROM 1 TO N DO`) and the targets it assigns (`e = 0.1;`).
+ */
+export function viewNames(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
+  let tokens: Token[];
+  try {
+    tokens = tokenize(code, limits, '', dialect);
+  } catch (e) {
+    rethrowFault(e);
+    return [];
+  }
+  const out: string[] = [];
+  const first = tokens.findIndex((t) => t.kind !== 'punct' || t.text !== ';');
+  if (first >= 0 && tokens[first].kind === 'ident' && tokens[first].text.toLowerCase() === 'for') {
+    for (let k = first + 1; k < tokens.length && tokens[k].kind === 'ident'; k += 2) {
+      if (shadowable(tokens[k].text, dialect)) out.push(foldCase(tokens[k].text, dialect));
+      if (tokens[k + 1]?.text !== ',') break;
+    }
+    return out;
+  }
+  // Only a line that names one of them is read as statements.
+  if (!tokens.some((t) => t.kind === 'ident' && shadowable(t.text, dialect))) return out;
+  for (const name of assignedNames(lineStatements(code, dialect, limits), dialect, limits)) {
+    if (shadowable(name, dialect)) out.push(foldCase(name, dialect));
+  }
+  return out;
+}
+
+/**
+ * The names {@link shadowable} that the line shows to be variables: those in
+ * an index (`x(i)`, `a[i]`, `A(i,j) = ...`, `br.Alpha(i)` where parentheses
+ * also index and the callee is no known function).
+ */
+function indexedNames(statements: Statement[], dialect: Dialect, limits: Limits): string[] {
+  const out: string[] = [];
+  const visit = (node: unknown, inIndex: boolean, depth: number): void => {
+    if (!node || typeof node !== 'object' || depth > 400) return;
+    if (Array.isArray(node)) {
+      for (const n of node) visit(n, inIndex, depth + 1);
+      return;
+    }
+    const n = node as Node;
+    if (n.t === 'name') {
+      if (inIndex && shadowable(n.v, dialect)) out.push(foldCase(n.v, dialect));
+      return;
+    }
+    if (n.t === 'index') {
+      visit(n.target, inIndex, depth + 1);
+      visit(n.args, true, depth + 1);
+      return;
+    }
+    if (n.t === 'call' && dialect.indexParens && canonical(splitPath(n.name, dialect).last) === undefined) {
+      visit(n.args, true, depth + 1);
+      return;
+    }
+    for (const v of Object.values(n)) visit(v, inIndex, depth + 1);
+  };
+  for (const s of statements) {
+    if (!(s.targets ?? []).concat([s.text]).some((t) => tokenizes(t, dialect, limits, (name) => shadowable(name, dialect)))) continue;
+    for (const text of [...(s.targets ?? []), s.text]) {
+      try {
+        visit(Parser.parse(text, dialect, limits), false, 0);
+      } catch (e) {
+        rethrowFault(e);
+      }
+    }
+  }
+  return out;
+}
+
+/** True when `text` holds a name `wanted` accepts. */
+function tokenizes(text: string, dialect: Dialect, limits: Limits, wanted: (name: string) => boolean): boolean {
+  try {
+    return tokenize(text, limits, '', dialect).some((t) => t.kind === 'ident' && wanted(t.text));
+  } catch (e) {
+    rethrowFault(e);
+    return false;
+  }
+}
+
+/**
+ * The line's variables among the names {@link shadowable}: those indexed on
+ * the line and those the lines in view make variables. Where `i` and `j`
+ * are both unclear, either one shown a loop variable shows the other too:
+ * a program that counts with one counts with both.
+ */
+function evidenceVariables(statements: Statement[], dialect: Dialect, limits: Limits, view?: ReadonlySet<string>): string[] {
+  const found = new Set<string>([...indexedNames(statements, dialect, limits), ...(view ?? [])]);
+  for (const name of assignedNames(statements, dialect, limits)) if (shadowable(name, dialect)) found.add(foldCase(name, dialect));
+  const pair = ['i', 'j'].map((n) => foldCase(n, dialect));
+  if (dialect.unclearNames?.includes('i') && dialect.unclearNames.includes('j') && pair.some((n) => found.has(n))) for (const n of pair) found.add(n);
+  return [...found];
+}
+
 /** Every formula in a piece of code that holds no comment, in order. */
 /** The plain names the statements of a line assign to. */
 function assignedNames(statements: Statement[], dialect: Dialect, limits: Limits): string[] {
@@ -908,7 +1018,7 @@ export function opensBelow(line: string, dialect: Dialect, limits: Limits = DEFA
   return code !== undefined && endsOpen(code, dialect, limits);
 }
 
-export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
+export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS, view?: ReadonlySet<string>): string[] {
   // A term language's formulas are its declarations' statements, read by the term chunk.
   if (dialect.terms) return termEngine().formulasInLines([code], dialect, limits);
   // A statement that is not whole on this line is not drawn: a line that
@@ -919,7 +1029,8 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   if (reassignsRead(statements, dialect, limits)) return [];
   // A name any statement on the line assigns is a variable in all of them
   // (`pi = 2; c = pi * r`), whichever comes first.
-  const assigned = assignedNames(statements, dialect, limits);
+  // And so is one the line indexes with, or the lines above assign or loop over.
+  const assigned = [...assignedNames(statements, dialect, limits), ...(readsView(dialect) ? evidenceVariables(statements, dialect, limits, view) : [])];
   const lineVariables = assigned.length ? new Set(assigned.map((n) => foldCase(n, dialect))) : undefined;
   const scalars = scalarNames(statements, dialect, limits);
   const lineDialect: Dialect = scalars.size ? { ...dialect, scalarNames: scalars } : dialect;
@@ -996,16 +1107,19 @@ export function lineFormulas(languageId: string, line: string, limits: Limits = 
   // The nearest line above that holds code: if it leaves its statement
   // open, this line is the rest of it and is not drawn.
   let above: string | undefined;
+  // The names the lines above make variables (`for i = 1:n`, `e = 0.1;`).
+  const view = new Set<string>();
   for (let i = 0; i < lines.length - 1; i++) {
     const parts = splitLineComment(lines[i], dialect, state);
     if (!state && parts.code.trim()) above = lines[i];
+    if (!state && parts.code.trim() && readsView(dialect)) for (const name of viewNames(parts.code, dialect, limits)) view.add(name);
     state = parts.endsInBlock;
   }
   if (above !== undefined && opensBelow(above, dialect, limits)) return [];
   if (dialect.fixedForm && continuesAbove(lines[lines.length - 1], dialect, limits)) return [];
   const code = codeOf(lines[lines.length - 1], dialect, state);
   if (!code) return [];
-  return formulasInCode(code, dialect, limits);
+  return formulasInCode(code, dialect, limits, view.size ? view : undefined);
 }
 
 /**

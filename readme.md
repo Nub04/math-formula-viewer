@@ -24,7 +24,7 @@ Documents).
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
 | Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first; `x::Float64 = ...` annotates x |
-| MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name |
+| MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name; `e` is Euler's number in Octave and a variable in MATLAB |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements; `solve(A, b)` is A^{-1} b and `solve(A)` the inverse |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
 | Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four entries as free form |
@@ -546,7 +546,7 @@ host runs Electron's V8.
 | Engine `dist/engine.js` (lazy, first formula) | 99.7 KB, 33.5 KB gzipped |
 | Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.5 KB, 9.1 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 31.0 KB, 11.5 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 28 JSON files, 31.8 KB, each read on its language's first use |
+| Language syntax (lazy) | 29 JSON files, 32.9 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 559 KB gzipped |
 | Heap after activation | 77 KB |
 | Heap after one C++ hover, stub | 911 KB |
@@ -962,13 +962,19 @@ variable. Python defines no bare `inf`: it is numpy's or a variable, so a
 line that reads one it does not assign is not drawn (`math.inf` is drawn). Euler's number and the imaginary unit are always drawn
 upright, `\mathrm{e}` and `\mathrm{i}`, so a variable named e or i (italic)
 never looks like them on its own line either. Sage's `I` is the imaginary
-unit and its `euler_gamma` and `golden_ratio` are γ and φ. Octave reads a
-bare `I` or `J` as the imaginary unit where MATLAB reads a variable, and
-the two share one table, so a line that reads one it does not assign is not
-drawn. The same holds for names a language predefines as e or i but
-programs often reuse as variables: `i`, `j` and `e` in MATLAB and Octave,
-`i` and `e` in Sage and HP PPL. In an index (`x(i)`) such a name is a
-variable all the same. If spelling out still leaves two alike, nothing is drawn. The
+unit and its `euler_gamma` and `golden_ratio` are γ and φ. Names a
+language predefines as e or i are read by what the code shows. In Sage
+and HP PPL, `e` and `i` are Euler's number and the imaginary unit, and in
+Octave `e` is Euler's number. MATLAB defines no `e`, `I` or `J`: they are
+variables. MATLAB's and Octave's `i` and `j`, and Octave's `I` and `J`,
+are the imaginary unit by default but are so often loop variables that a
+line reading one is drawn only when the code shows a variable. Any of
+these names is a variable on a line that assigns it or indexes with it
+(`x(i)`, `A(i,j) = ...`, `br.Alpha(i)`), and below a line in view (up to
+200 lines above) that assigns it (`e = 0.1;`) or loops over it
+(`for i = 1:n`, `for i in range(n):`). Where `i` and `j` are both
+unclear, either one shown a variable makes the other one a variable too.
+`y = exp(i*w*t);` in MATLAB, with no such line, is not drawn. If spelling out still leaves two alike, nothing is drawn. The
 statements of one line are drawn side by side, so the same holds across
 them: `const n = a * 2; const w: u8 = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that

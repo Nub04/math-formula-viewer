@@ -589,7 +589,7 @@ function latexAt(
   // the line's own formulas. The call under the cursor is the fallback for
   // a line that holds none. A zero-argument call is never a formula.
   const code = engine().codeOf(lineText, dialect);
-  const line = code ? latexFor(code, dialect, limits) : undefined;
+  const line = code ? latexFor(code, dialect, limits, viewAbove(document, position.line, dialect, limits)) : undefined;
   if (line && !joinedToNeighbour(document, position.line, dialect, limits, stateBefore(document, Math.max(0, position.line - NEIGHBOUR_LINES), dialect))) return line;
   if (call?.isCall && !hasEmptyArgs(call.text)) return engine().expressionLatex(call.text, dialect, limits, code);
   return undefined;
@@ -604,8 +604,8 @@ function latexAt(
  * remembering, because the viewport scanner asks about the same unchanged
  * lines on every scroll tick.
  */
-function latexFor(code: string, dialect: Dialect, limits: Limits): string | undefined {
-  const key = `${dialect.id}\0${limits.maxChars}\0${code}`;
+function latexFor(code: string, dialect: Dialect, limits: Limits, view?: ReadonlySet<string>): string | undefined {
+  const key = `${dialect.id}\0${limits.maxChars}\0${view ? [...view].sort().join(',') : ''}\0${code}`;
   const hit = latexCache.get(key);
   if (hit !== undefined) return hit || undefined;
 
@@ -613,7 +613,7 @@ function latexFor(code: string, dialect: Dialect, limits: Limits): string | unde
   // `HashSet::new()` and `theirs.insert(c)` parse perfectly well; drawing
   // them buries the one line on screen that is actually a formula. The
   // gate in `line.ts` decides.
-  const latex = engine().formulasInCode(code, dialect, limits).join(' \\quad ');
+  const latex = engine().formulasInCode(code, dialect, limits, view).join(' \\quad ');
   latexCache.set(key, latex, key.length + latex.length);
   return latex || undefined;
 }
@@ -643,12 +643,13 @@ function formulaOnLine(
   dialect: Dialect,
   config: ViewerConfig,
   limits: Limits,
-  joined: () => boolean
+  joined: () => boolean,
+  view?: ReadonlySet<string>
 ): string | undefined {
   // Fortran fixed form reads columns, which the plain split does not know.
   const code = dialect.fixedForm ? (parts.endsInBlock ? undefined : engine().codeOf(text, dialect)) : parts.code;
   if (code && code.trim().length > 0) {
-    const latex = latexFor(code, dialect, limits);
+    const latex = latexFor(code, dialect, limits, view);
     if (latex && !joined()) return latex;
   }
   if (config.inComments && parts.comment) {
@@ -660,6 +661,28 @@ function formulaOnLine(
 
 /** Lines looked at on each side of a formula for a statement it is part of. */
 const NEIGHBOUR_LINES = 3;
+
+/** Lines above a formula read for the names they make variables. */
+const VIEW_LINES = 200;
+
+/**
+ * The names the {@link VIEW_LINES} lines above line `n` make variables
+ * (`for i = 1:n`, `e = 0.1;`), where the language has such names.
+ */
+function viewAbove(document: vscode.TextDocument, n: number, dialect: Dialect, limits: Limits): Set<string> | undefined {
+  const e = engine();
+  if (!e.readsView(dialect)) return undefined;
+  const from = Math.max(0, n - VIEW_LINES);
+  const start = stateBefore(document, from, dialect);
+  let state = start.state;
+  const view = new Set<string>();
+  for (let i = from; i < n; i++) {
+    const parts = e.splitLineComment(document.lineAt(i).text, dialect, state, start.strings);
+    if (!state && parts.code.trim()) for (const name of e.viewNames(parts.code, dialect, limits)) view.add(name);
+    state = parts.endsInBlock;
+  }
+  return view;
+}
 
 /** Block-comment state at the start of a line, and whether strings were followed to get it. */
 interface LineStart {
@@ -803,6 +826,8 @@ function scanVisibleFormulas(
     }
 
     const last = Math.min(range.end.line, document.lineCount - 1, dialect.replayFromTop ? TOP_REPLAY_LINES : Infinity);
+    // The names the lines above make variables, read once and then carried down.
+    const view = viewAbove(document, range.start.line, dialect, limits);
     for (let line = range.start.line; line <= last; line++) {
       if (found.length >= config.maxInline) return found;
       const text = document.lineAt(line).text;
@@ -814,11 +839,13 @@ function scanVisibleFormulas(
       starts.set(line, inBlock);
       const parts = engine().splitLineComment(text, dialect, inBlock, strings);
       inBlock = parts.endsInBlock;
+      // A line's own names are its own as well: what it assigns is a variable on it.
+      if (view && !starts.get(line) && parts.code.trim()) for (const name of engine().viewNames(parts.code, dialect, limits)) view.add(name);
       if (seen.has(line)) continue;
       const first = Math.max(0, line - NEIGHBOUR_LINES);
       const known = starts.get(first);
       const start = known === undefined ? stateBefore(document, first, dialect) : { state: known, strings };
-      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits, start));
+      const latex = formulaOnLine(text, parts, dialect, config, limits, () => joinedToNeighbour(document, line, dialect, limits, start), view?.size ? view : undefined);
       if (latex) {
         seen.add(line);
         found.push({ line, latex });
