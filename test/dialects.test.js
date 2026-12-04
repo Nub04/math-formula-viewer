@@ -1632,6 +1632,11 @@ silent('matlab uint8 saturates', 'matlab', 'y = uint8(250) + 10;');
 silent('rust a u8 sum', 'rust', 'let y: u8 = a + b;');
 line('c an int sum', 'c', 'int y = a + b;', R`y = a + b`);
 
+console.log('lean division by zero');
+// Lean's x / 0 = 0 is a convention of its division, not of the reals.
+silent('lean a real divided by zero', 'lean4', 'theorem t (x : ℝ) : x / 0 = 0 := by simp');
+line('lean a real divided by two', 'lean4', 'theorem t (x : ℝ) : x / 2 = x * 0.5 := by sorry', R`\frac{x}{2} = x \cdot 0.5`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

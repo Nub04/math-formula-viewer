@@ -184,6 +184,8 @@ export class Drawer {
       return { tex: `${base}^{${r.tex}}`, p: 80, marked: true };
     }
     if (t.op === 'div') {
+      // Lean defines `x / 0 = 0`, which the fraction would not say.
+      if (t.r.t === 'num' && Number(t.r.v) === 0) throw new TermError('a division by zero');
       const frac = `\\frac{${l.tex}}{${r.tex}}`;
       if (t.cls === 'F') return { tex: frac, p: MAX, whole: true };
       if (t.cls === 'N') return { tex: `\\left\\lfloor ${frac}\\right\\rfloor`, p: MAX, whole: true };

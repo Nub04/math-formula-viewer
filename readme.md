@@ -371,8 +371,10 @@ lines above it is drawn (see the comment lookback under Correctness notes);
 a tree with a real leaf is read as a field even when
 another leaf, of a type the reader does not know, is larger still (`EReal`,
 whose subtraction is not the field's). `Real.log x`, `Real.sqrt x` and
-`x / 0` follow Mathlib's total definitions (the log of |x|, 0 below zero,
-0), and are drawn as `\ln x`, `\sqrt{x}` and a fraction all the same.
+`x / y` follow Mathlib's total definitions (the log of |x|, 0 below zero,
+0 for y = 0), and are drawn as `\ln x`, `\sqrt{x}` and a fraction all the
+same. A division by a written 0 (`x / 0 = 0`) is the convention itself and
+is not drawn.
 
 ## Documents
 
