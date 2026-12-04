@@ -404,13 +404,15 @@ function constantGrammar(body: string, bare: boolean): string | undefined {
 /**
  * A limit of a floating type's format, named by a static member of the
  * type: `f64::MAX`, `Double.MAX_VALUE` and `float.MaxValue` are the largest
- * finite value. Not `MIN`, which is the most negative value in Rust and
- * the smallest subnormal in Java.
+ * finite value. A member the language's overrides call `subnormal` (C#'s
+ * `double.Epsilon`) is the smallest positive value. Not `MIN`, which is the
+ * most negative value in Rust and the smallest subnormal in Java.
  */
-function formatLimit(path: string[], last: string): string | undefined {
+function formatLimit(path: string[], last: string, dialect: Dialect | undefined): string | undefined {
   if (path.length !== 1 || !Object.prototype.hasOwnProperty.call(FLOAT_FORMATS, path[0])) return undefined;
   const format = FLOAT_FORMATS[path[0]];
   if (FORMAT_MAX.has(squash(last))) return format.max;
+  if (dialect?.conventions && Object.prototype.hasOwnProperty.call(dialect.conventions, last) && dialect.conventions[last] === 'subnormal') return format.subnormal;
   return undefined;
 }
 
@@ -447,7 +449,7 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   if (!last || !/^[A-Za-z0-9_]+$/.test(last)) return undefined;
   if (isValueQualifier(path)) return undefined; // `p.phi` is a field, not the golden ratio
   const qualified = path.length > 0 || name.startsWith('.');
-  const limit = formatLimit(path, last);
+  const limit = formatLimit(path, last, dialect);
   if (limit) return limit;
 
   let body = last;

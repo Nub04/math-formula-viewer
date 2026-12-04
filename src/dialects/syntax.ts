@@ -141,7 +141,9 @@ const csharp: SyntaxSpec = {
   intTypes: ['int', 'long', 'short', 'byte', 'uint', 'ulong'],
   declWords: ['const', 'static', 'var', 'readonly', 'public', 'private', 'protected', 'internal'],
   ternary: 'c',
-  directiveLeads: ['[', '#']
+  directiveLeads: ['[', '#'],
+  // `double.Epsilon` is the smallest subnormal, not the machine epsilon.
+  conventions: { Epsilon: 'subnormal' }
 };
 
 const javascript: SyntaxSpec = {

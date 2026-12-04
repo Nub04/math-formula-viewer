@@ -584,6 +584,11 @@ line('rust f32::MAX squared is grouped', 'rust', 'let m = f32::MAX.powi(2);', 'm
 // smallest subnormal in Java), are not this.
 silent('rust i32::MAX stays undrawn', 'rust', 'let m = i32::MAX;');
 silent('rust f64::MIN stays undrawn', 'rust', 'let m = f64::MIN;');
+// .NET's Epsilon is the smallest subnormal, not the machine epsilon.
+line('csharp float.Epsilon', 'csharp', 'float fe = float.Epsilon;', '\\mathit{fe} = 2^{-149}');
+line('csharp double.Epsilon times x', 'csharp', 'double eps = double.Epsilon * x;', '\\mathit{eps} = 2^{-1074} \\cdot x');
+line('csharp Double.Epsilon', 'csharp', 'double eps = Double.Epsilon;', '\\mathit{eps} = 2^{-1074}');
+line('rust f64::EPSILON is still the machine epsilon', 'rust', 'let e = f64::EPSILON;', 'e = \\varepsilon');
 
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');

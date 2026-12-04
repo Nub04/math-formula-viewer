@@ -12,7 +12,7 @@ and per language nothing but its syntax.
 | Python | `python` | |
 | Rust | `rust` | |
 | Java | `java` | |
-| C# | `csharp` | |
+| C# | `csharp` | `double.Epsilon` is the smallest subnormal |
 | JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | `Infinity` is the constant |
 | HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10 |
 | Go | `go` | `math.Mod` truncates |
@@ -46,8 +46,8 @@ shared reading would draw something wrong. The shared `log(a, b)` is the
 logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
 out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
 `MOD(-7, 2)` would get the wrong sign. The overrides live in a separate
-`conventions` map on the spec, so they can be counted and kept small: 21
-entries in 10 of the 23 specs, of which Fortran's four appear twice, once per
+`conventions` map on the spec, so they can be counted and kept small: 22
+entries in 11 of the 23 specs, of which Fortran's four appear twice, once per
 source form. They are not only about
 log base, argument order and modulo sign. `length` counting elements, R's
 `t` and `Mod`, Fortran's `SIGN` and `REAL`, and C's `saturate` are overrides
@@ -57,7 +57,9 @@ or says that a bare name is the language's own constant (JavaScript's
 `Infinity`, C's `INFINITY`). One ties a name to a type: C's `I` is the
 imaginary unit only in a statement declared `double complex` or
 `float complex`, because that type needs `complex.h`, which defines `I`.
-Elsewhere `I` may be a current. An override reads the language's own
+Elsewhere `I` may be a current. Another names a type's limit: C#'s
+`double.Epsilon` is the smallest subnormal, where every other language's
+`EPSILON` is the machine epsilon. An override reads the language's own
 spelling, never a vendor intrinsic: CUDA's `__saturatef` still clamps.
 
 Everything else is shared. No language has a function table, and the engine
