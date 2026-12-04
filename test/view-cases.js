@@ -45,7 +45,11 @@ const FORMS = {
     { id: 'with', body: (n) => `with open(p) as ${n}:`, evidence: true, opens: true },
     { id: 'except', body: (n) => `except ValueError as ${n}:`, evidence: true, opens: true },
     { id: 'import', body: (n) => `from math import ${n}`, evidence: true },
-    { id: 'call-arg', body: (n) => `c = power_mod(m, ${n}, n)`, unknown: true }
+    { id: 'generators', body: (n) => `R.<x,${n}> = PolynomialRing(QQ)`, evidence: true },
+    { id: 'call-arg', body: (n) => `c = power_mod(m, ${n}, n)`, unknown: true },
+    // Controls: the name only as a value inside a call, bound nowhere.
+    { id: 'in-plot', body: (n) => `p = plot(${n}^x, (x, 0, 2))`, control: true },
+    { id: 'in-call', body: (n) => `q = foo(2*${n})`, control: true }
   ],
   matlab: [
     { id: 'param', header: (n) => `function r = f(x, ${n})`, evidence: true },
@@ -68,7 +72,11 @@ const FORMS = {
     { id: 'lambda', body: (n) => `g = @(${n}) ${n} + 1;`, evidence: false },
     { id: 'int', body: (n) => `F = int(${n}^2, ${n});`, evidence: false },
     { id: 'command', body: (n) => `clear ${n}`, unknown: true },
-    { id: 'load', body: (n) => `load data.mat ${n}`, unknown: true }
+    { id: 'load', body: (n) => `load data.mat ${n}`, unknown: true },
+    { id: 'in-fft', body: (n) => `y = fft(exp(${n}*w));`, control: true },
+    { id: 'in-plot', body: (n) => `plot(t, real(exp(${n}*w*t)));`, control: true },
+    { id: 'in-call', body: (n) => `s = foo(${n}^x);`, control: true },
+    { id: 'in-power', body: (n) => `q = myfun(2*${n});`, control: true }
   ],
   hpppl: [
     { id: 'param', header: (n) => `EXPORT F(X,${n})`, evidence: true },
@@ -83,7 +91,9 @@ const FORMS = {
     { id: 'index-of', body: (n) => `L1(${n}):=2;`, evidence: true },
     { id: 'read-index', body: (n) => `V:=L1(${n});`, evidence: true },
     { id: 'sigma', body: (n) => `S:=Σ(X*${n},${n},1,5);`, evidence: false },
-    { id: 'sum', body: (n) => `S:=SUM(X^${n},${n},0,5);`, evidence: false }
+    { id: 'sum', body: (n) => `S:=SUM(X^${n},${n},0,5);`, evidence: false },
+    { id: 'in-call', body: (n) => `Q:=F(2*${n});`, control: true },
+    { id: 'in-abs', body: (n) => `Q:=ABS(${n}^X);`, control: true }
   ]
 };
 FORMS.octave = FORMS.matlab;
@@ -152,6 +162,13 @@ function viewCases() {
             continue;
           }
           const bind = form.body(name);
+          if (form.control) {
+            // Bound nowhere: never a variable, on its own line or below, in a function or not.
+            if (d === 1) add('self', [bind], false, false);
+            add('top', [bind, ...fill(d - 1, ''), use], false, false);
+            add('inside', [...s.open(), s.indent + bind, ...fill(d - 1, s.indent), s.indent + use], false, false);
+            continue;
+          }
           const pre = form.catch ? ['try', '  z = 1;'] : [];
           const after = form.opens && lang !== 'sage' ? [lang === 'hpppl' ? 'END;' : 'end'] : [];
           // At the top of a file with no function in view (after a `catch`, past its `end`).

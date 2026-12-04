@@ -899,6 +899,15 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
       rethrowFault(e);
     }
   }
+  // The first assignment outside brackets: what is left of it is a target
+  // or part of one (`x(i) = ...`, Sage's `R.<e> = QQ[]`).
+  let assignAt = -1;
+  for (let k = 0, lv = 0; k < tokens.length && assignAt < 0; k++) {
+    const t = tokens[k];
+    if (t.kind === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) lv++;
+    else if (t.kind === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) lv--;
+    else if (lv === 0 && t.kind === 'op' && (t.text === '=' || t.text === ':=')) assignAt = k;
+  }
   // Two names side by side outside brackets, neither an operator word.
   let commandShaped = false;
   for (let k = 0, lv = 0; k + 1 < tokens.length; k++) {
@@ -921,9 +930,13 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
         const callee = prev.text;
         if (BINDING_CALLS.has(callee.toLowerCase())) stack.push('binder');
         else if (canonical(callee) !== undefined) stack.push('known');
-        // Where parentheses also index, an unknown name's argument is an
-        // index (`vals(i)`); in HP PPL, a list's (`L1(i)`) or a field's.
-        else if (dialect.indexParens || (dialect.functionScope === 'begin' && (isArrayLike(callee) || tokens[k - 2]?.text === '.'))) stack.push('index');
+        // Where parentheses also index, an array's argument (`x(...)`,
+        // `g1(...)`, `br.Alpha(...)`) is an index, as is a whole argument of
+        // any other unknown name (`vals(i)`, see below); in HP PPL, a list's
+        // or a matrix's (`L1(i)`, `M2(i,j)`) or a field's.
+        else if (tokens[k - 2]?.text === '.' && (dialect.indexParens || dialect.functionScope === 'begin')) stack.push('index');
+        else if (dialect.indexParens && isArrayLike(callee)) stack.push('index');
+        else if (dialect.functionScope === 'begin' && isHpList(callee)) stack.push('index');
         else stack.push('unknown');
       } else stack.push('group');
       continue;
@@ -947,11 +960,19 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
     if (BINDING_LEADS.has(first)) add(name, 'bind');
     else if (loopHead) add(name, 'bind');
     else if (lambda || innerFor) add(name, 'local');
-    else if (targets.has(name)) add(name, 'bind');
+    else if (targets.has(name) || (k < assignAt && !EXPRESSION_LEADS.has(first))) add(name, 'bind');
     else if (next?.text === '.' || next?.text === '[' || (next?.text === '(' && dialect.indexParens)) add(name, 'index');
     else if (stack.includes('binder') && (prev?.text === '(' || prev?.text === ',') && (next?.text === ',' || next?.text === ')')) add(name, 'local');
-    else if (stack.includes('index')) add(name, 'index');
-    else if (stack.includes('unknown')) add(name, 'unknown');
+    else if (stack.length && innermostCall(stack) === 'index') add(name, 'index');
+    // A whole argument of an unknown name where parentheses index: `vals(i)`.
+    else if (stack.length && innermostCall(stack) === 'unknown' && stack[stack.length - 1] === 'unknown' && dialect.indexParens && (prev?.text === '(' || prev?.text === ',') && (next?.text === ')' || next?.text === ',')) add(name, 'index');
+    // Inside an unknown call otherwise: where parentheses also index, it may
+    // be an index (`fft(exp(j*w))`, `foo(e^x)`), and is unknown. Elsewhere a
+    // whole argument is unknown (the call may bind it) and a part of one a value.
+    else if (stack.length && innermostCall(stack) === 'unknown') {
+      const whole = stack[stack.length - 1] === 'unknown' && (prev?.text === '(' || prev?.text === ',') && (next?.text === ')' || next?.text === ',');
+      if (dialect.indexParens || whole) add(name, 'unknown');
+    }
     else if (next?.text === '(') add(name, 'unknown');
     else if (first && !EXPRESSION_LEADS.has(first) && words.length && END_OPENERS.has(first) && first !== 'if' && first !== 'while') add(name, 'unknown');
     // Two names side by side: a command (`clear i`, `load f.mat i`), an
@@ -959,6 +980,17 @@ function readLineUse(code: string, dialect: Dialect, limits: Limits): LineUse | 
     else if (commandShaped) add(name, 'unknown');
   }
   return { roles, first, indent, depth, header };
+}
+
+/** The innermost bracket that is an index or an unknown call, past calls known and groups. */
+function innermostCall(stack: ReadonlyArray<string>): 'index' | 'unknown' | undefined {
+  for (let k = stack.length - 1; k >= 0; k--) if (stack[k] === 'index' || stack[k] === 'unknown') return stack[k] as 'index' | 'unknown';
+  return undefined;
+}
+
+/** HP PPL's lists and matrices: `L0` to `L9`, `M0` to `M9`. */
+function isHpList(name: string): boolean {
+  return name.length === 2 && (name[0] === 'L' || name[0] === 'M') && name[1] >= '0' && name[1] <= '9';
 }
 
 /** A name an array may have: one letter, perhaps with digits (`x`, `L1`, `g1`). */
@@ -1079,9 +1111,11 @@ function viewNamesOf(code: string, dialect: Dialect, limits: Limits, view: ViewC
   for (const n of dialect.viewConstants ?? []) {
     const name = foldCase(n, dialect);
     const roles = use?.roles.get(name);
-    if (use === null || roles?.has('local') || roles?.has('unknown')) refused.push(name);
+    if (use === null || roles?.has('local')) refused.push(name);
     else if (roles?.has('bind') || roles?.has('index')) variables.push(name);
+    // Bound in the current function: a variable wherever the line uses it.
     else if (view?.variables.has(name)) variables.push(name);
+    else if (roles?.has('unknown')) refused.push(name);
     else if (!view || view.used.has(name)) refused.push(name);
     else unknown.push(name);
   }

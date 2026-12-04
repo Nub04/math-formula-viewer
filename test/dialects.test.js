@@ -1828,7 +1828,10 @@ line('sage i.real', 'sage', 'y = i.real + 1', R`y = i_{\mathit{real}} + 1`);
 console.log('e and i: constant only where unbound, variable only in scope');
 // A: the constant only where nothing in view binds the name.
 line('sage e a parameter: the variable, never the constant', 'sage', 'def encrypt(m, e, n):\n    c = m^e % n', R`c = m^{e} \bmod n`);
-silent('sage power_mod under a parameter e', 'sage', 'def encrypt(m, e, n):\n    c = power_mod(m, e, n)');
+line('sage power_mod under a parameter e: bound in its function', 'sage', 'def encrypt(m, e, n):\n    c = power_mod(m, e, n)', R`c = m^{e} \bmod n`);
+silent('matlab j inside an unknown call', 'matlab', 'y = fft(exp(j*2*pi*f*t));');
+silent('octave e inside an unknown call', 'octave', 's = foo(e^x);');
+line('matlab j inside an unknown call, bound by a loop in its function', 'matlab', 'function r = g(n)\n  for j = 1:n\n    y = fft(exp(j*w));', R`y = \operatorname{fft}\left(\mathrm{e}^{j \cdot w}\right)`);
 line('sage e a parameter, in its function', 'sage', 'def f(e):\n    y = e^2 + 1', R`y = e^{2} + 1`);
 line('sage e a defaulted parameter', 'sage', 'def f(x, e=2):\n    y = x*e', R`y = x \cdot e`);
 line('sage a parenthesised loop target, top of the file', 'sage', 'for (k, e) in enumerate(L):\n    y = x*e', R`y = x \cdot e`);
@@ -1927,6 +1930,12 @@ line('matlab %{ after code is a line comment', 'matlab', 'y = a*b; %{ note\nz = 
 line('matlab %{ with text is a line comment', 'matlab', '%{ text }\nz = c*d;', R`z = c \cdot d`);
 silent('matlab inside a block', 'matlab', '%{\nz = c*d;');
 line('octave after a block', 'octave', '%{\nfor e = 1:n\n%}\nz = c*d;', R`z = c \cdot d`);
+
+console.log('sage targets and call arguments');
+// Sage: a name left of = is bound (R.<e> = ...); a part of an unknown call's argument is a value.
+line('sage polynomial generators bind e', 'sage', 'R.<x,e> = PolynomialRing(QQ)\ny = x*e', R`y = x \cdot e`);
+line('sage e inside an unknown call above is a value', 'sage', 'q = foo(e^x)\ny = x*e', R`y = x \cdot \mathrm{e}`);
+silent('sage e a whole argument of an unknown call above', 'sage', 'show(f(e))\ny = x*e');
 
 console.log('');
 if (failures.length) {
