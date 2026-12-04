@@ -1157,6 +1157,13 @@ line('c line below a whole statement', 'c', 'double F = m * a;\ndouble E = m * g
 line('javascript without a semicolon', 'javascript', 'const y = a * b', 'y = a \\cdot b');
 line('python line below a comment that ends in an operator', 'python', '# total =\ny = a * b', 'y = a \\cdot b');
 
+console.log('qualified constants');
+// A library fraction such as M_PI_2 is spelled in upper case; a lower-case
+// qualified name with a digit is a name (`constants.epsilon_0` is ε₀).
+line('modelica qualified epsilon_0 is the name epsilon_0', 'modelica', 'C = Modelica.Constants.epsilon_0*A/d;', 'C = \\frac{\\epsilon_{0} \\cdot A}{d}');
+line('python scipy epsilon_0 is no fraction', 'python', 'C = constants.epsilon_0 * A / d', 'C = \\frac{\\mathit{constants}_{\\epsilon_{0}} \\cdot A}{d}');
+line('c M_PI_2 is still pi over 2', 'c', 'x = M_PI_2 * r;', 'x = \\frac{\\pi}{2} \\cdot r');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
