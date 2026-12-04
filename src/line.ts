@@ -9,7 +9,7 @@
  */
 
 import { dialectFor } from './dialects/index';
-import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, noteDrawn, paren, wrapDisplay } from './emit';
+import { TRUNCDIV_OP, calleeTex, emitNode, namedCallTex, foldCase, identTex, isIntegerValue, truncatesIntegers, isDrawableName, isMathematical, latexIdent, literalIdent, noteDrawn, paren, wrapDisplay } from './emit';
 import { resolveName } from './names';
 import { splitLineComment } from './extract';
 import { splitPath } from './names';
@@ -451,6 +451,25 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   }
   const lineVariables = assigned.length ? new Set(assigned.map((n) => foldCase(n, dialect))) : undefined;
   const drawAll = (seed?: ReadonlySet<string>): Array<Drawing | undefined> => statements.map((s) => statementDrawing(s, dialect, limits, seed, lineVariables));
+  // What the line shows: every drawn source, each wrapping width as its own
+  // statement's (two widths may differ), and the names of statements that
+  // are not drawn, which the reader sees in the code beside the formula.
+  const shown = (drawings: Array<Drawing | undefined>, seed?: ReadonlySet<string>): Array<[string, string]> => {
+    const out: Array<[string, string]> = [];
+    drawings.forEach((d, i) => {
+      if (d) {
+        for (const [key, tex] of d.drawn) out.push([key === 'k:n' ? `k:n#${i}` : key, tex]);
+        return;
+      }
+      for (const target of statements[i].targets ?? []) {
+        const name = targetName(target, dialect, limits);
+        if (!name || !isDrawableName(name)) continue;
+        const key = `v:${foldCase(name, dialect)}`;
+        out.push([key, seed?.has(key) ? literalIdent(name) : latexIdent(name)]);
+      }
+    });
+    return out;
+  };
   let drawings = drawAll();
   // The formulas of one line are shown side by side, so two different
   // sources must not look alike across statements either (`n = a \cdot 2`
@@ -458,12 +477,12 @@ export function formulasInCode(code: string, dialect: Dialect, limits: Limits = 
   // (a name one statement had to spell out is spelled out in all). Every
   // statement is drawn again with those sources spelled out; if that does
   // not tell them apart, nothing is drawn.
-  const across = clashes(drawings.flatMap((d) => d?.drawn ?? []), dialect);
+  const across = clashes(shown(drawings), dialect);
   if (across || (statements.length > 1 && drawings.some((d) => d?.literal?.size))) {
     const seed = new Set<string>(across);
     for (const d of drawings) for (const key of d?.literal ?? []) seed.add(key);
     drawings = drawAll(seed);
-    if (clashes(drawings.flatMap((d) => d?.drawn ?? []), dialect)) return [];
+    if (clashes(shown(drawings, seed), dialect)) return [];
   }
   const out: string[] = [];
   for (const d of drawings) if (d && d.tex) out.push(d.tex);
