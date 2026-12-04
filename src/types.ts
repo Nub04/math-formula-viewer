@@ -404,6 +404,53 @@ export interface SyntaxSpec {
    * Not syntax, so kept and counted apart from it.
    */
   conventions?: Record<string, string>;
+  /**
+   * The term grammar of a proof language (Lean 4), where a formula is a
+   * declaration's statement rather than an assignment. A language with this
+   * field is read by the term chunk (`src/terms/`), loaded the first time a
+   * document in such a language needs it; the statement reader, the parser
+   * and the operator tables above are not used for it.
+   */
+  terms?: TermGrammar;
+}
+
+/** A number class: natural, integer, field (ℚ, ℝ, ℂ), or not known. */
+export type NumClass = 'N' | 'Z' | 'F' | 'U';
+
+/**
+ * Spellings of a term language, by meaning. The meanings are a closed set
+ * that the term chunk knows how to draw (see `src/terms/draw.ts`); anything
+ * else in a table makes the table unreadable.
+ */
+export interface TermGrammar {
+  /** Infix spelling -> [precedence, meaning, associativity]: L, R or N (neither). */
+  infix: Record<string, [number, string, 'L' | 'R' | 'N']>;
+  /** Prefix spelling -> [result precedence, meaning, operand precedence]. */
+  prefix: Record<string, [number, string, number]>;
+  /** Postfix spelling -> [result precedence, meaning]. */
+  postfix: Record<string, [number, string]>;
+  /** Binder spelling -> meaning (forall, exists, sum, prod, int, fun). */
+  binders: Record<string, string>;
+  /** Opening delimiter -> [closing delimiter, meaning, 'tight' when no space may follow or precede]. */
+  delims: Record<string, string[]>;
+  /** Type spelling -> [number class, set it names (nat, int, rat, real, complex)]. */
+  types: Record<string, [NumClass, string]>;
+  /** Value spelling -> meaning (pi). */
+  values: Record<string, string>;
+  /**
+   * Library functions whose reading is fixed here, as `name/arity` ->
+   * [meaning, argument class, result class]. The meaning `generic` keeps the
+   * shared vocabulary away from a name it would misread.
+   */
+  functions: Record<string, [string, NumClass, NumClass]>;
+  /** Namespaces whose functions take the shared vocabulary's reading, on and into the field. */
+  fieldNamespaces: string[];
+  /** Words that open a declaration whose statement is drawn. */
+  declarations: string[];
+  /** Words that may come before a declaration word. */
+  modifiers: string[];
+  /** Words that are never a name in a formula. */
+  reserved: string[];
 }
 
 /**

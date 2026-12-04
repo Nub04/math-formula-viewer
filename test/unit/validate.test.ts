@@ -58,7 +58,13 @@ test('a field of the wrong shape is refused', () => {
     ['noPrefixLeft', '**'],
     ['noPrefixLeft', ['**', 2]],
     ['conventions', { 'log/2': 2 }],
-    ['conventions', ['log/2']]
+    ['conventions', ['log/2']],
+    ['terms', 'lean'],
+    ['terms', { infix: { '+': [65, { add: 1 }, 'L'] } }],
+    ['terms', { infix: { '+': [65, 'add', null] } }],
+    ['terms', { infix: { '+': [65, 'add', ['L', ['R']]] } }],
+    ['terms', { reserved: ['by', 3] }],
+    ['terms', { values: { __proto__: null, constructor: 'pi' } }]
   ];
   for (const [key, value] of bad) {
     assert.throws(() => parseSyntax(withField(key, value), 'c'), `${key}: ${json(value)}`);
@@ -89,3 +95,4 @@ test('a table is bounded before it is parsed', () => {
   assert.throws(() => parseSyntax(withField('numSuffix', Array(1000).fill('f')), 'c'));
   assert.throws(() => parseSyntax(withField('identExtra', 'x'.repeat(1000)), 'c'));
 });
+

@@ -40,6 +40,9 @@ const MAX_CHARS = 256;
  *   b  true or false
  *   t  'c' or 'python'
  *   a  '=>', '->' or '|'
+ *   j  a term grammar: a table of tables whose leaves are words, numbers
+ *      and lists of them, at most three levels deep (the term chunk checks
+ *      each table's meaning when it reads it)
  */
 const RULES: Record<keyof SyntaxSpec, string> = {
   id: 'W',
@@ -91,7 +94,8 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   contextQuotient: 'b',
   unstatedQuotient: 'b',
   strictArithmetic: 'b',
-  conventions: 'c'
+  conventions: 'c',
+  terms: 'j'
 };
 
 const own = (o: object, key: string): boolean => Object.prototype.hasOwnProperty.call(o, key);
@@ -125,6 +129,18 @@ function isOpEntry(v: unknown): boolean {
   );
 }
 
+/** True for a word, a finite number, or a bounded list of them. */
+function isLeaf(v: unknown): boolean {
+  if (isWord(v) || (typeof v === 'number' && Number.isFinite(v))) return true;
+  return isList(v) && v.every((x) => isWord(x) || (typeof x === 'number' && Number.isFinite(x)));
+}
+
+/** A term grammar: tables of leaves or lists of words, as `TermGrammar` lays out. */
+function isTerms(v: unknown): boolean {
+  if (!isTable(v)) return false;
+  return Object.values(v).every((t) => (isList(t) ? t.every(isWord) : isTable(t) && Object.values(t).every(isLeaf)));
+}
+
 /** True when `v` follows rule letter `rule` (case ignored). */
 function follows(rule: string, v: unknown): boolean {
   switch (rule.toLowerCase()) {
@@ -138,6 +154,7 @@ function follows(rule: string, v: unknown): boolean {
     case 'b': return typeof v === 'boolean';
     case 't': return v === 'c' || v === 'python';
     case 'a': return v === '=>' || v === '->' || v === '|';
+    case 'j': return isTerms(v);
     default: return false;
   }
 }
