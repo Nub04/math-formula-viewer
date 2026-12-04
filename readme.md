@@ -161,7 +161,9 @@ the squared magnitude). A few syntax flags also drive a reading:
   their notation.
 - `blockCommentLines` (MATLAB, Octave). Block comment delimiters count
   only alone on their line (`%{` and `%}`); elsewhere `%` starts a line
-  comment.
+  comment. MATLAB's block comments are read as nesting, which the
+  MathWorks documentation does not settle; read so, a line between an
+  inner and an outer `%}` is left undrawn.
 - `arrayTransposes` (Python). NumPy's and torch's `A.T` and `A.mT` are the
   transpose and `A.mH` the adjoint, spelled so. `A.H`, the adjoint of a
   torch tensor and anyone's field `H`, is not drawn. Elsewhere, and for a
@@ -552,28 +554,28 @@ with 7 runs (heap after forced GC, median), measured after the fifth
 round of release fixes listed in the changelog. Rows marked "stub" replace MathJax with a two-line stand-in, so they
 measure the engine alone; rows marked "MathJax" use the real
 `dist/render.js`. The activation row is from the stub processes (the
-MathJax processes measure 70 KB). All figures are Node's; the extension
+MathJax processes measure 71 KB). All figures are Node's; the extension
 host runs Electron's V8.
 
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 12.9 KB, 5.2 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 103.8 KB, 34.8 KB gzipped |
+| Engine `dist/engine.js` (lazy, first formula) | 104.1 KB, 34.9 KB gzipped |
 | Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.5 KB, 9.1 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 31.0 KB, 11.5 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
 | Language syntax (lazy) | 29 JSON files, 33.4 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
 | Heap after activation | 77 KB |
-| Heap after one C++ hover, stub | 933 KB |
-| Heap after the first Lean hover as well, stub | +188 KB (the term chunk and the Lean table) |
-| Heap after a hover in every language (59 hovers), stub | ~2410 KB |
+| Heap after one C++ hover, stub | 935 KB |
+| Heap after the first Lean hover as well, stub | +189 KB (the term chunk and the Lean table) |
+| Heap after a hover in all 53 language ids, stub | ~2420 KB |
 | Heap after the first render, MathJax | 6.48 MB |
-| Heap after idle release, MathJax | 3.96 MB; 3.97 to 4.04 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~74 ms |
-| First new hover after an idle release | ~17 ms, or ~71 ms once V8 has emptied its compilation cache |
+| Heap after idle release, MathJax | 3.97 MB; 3.97 to 4.04 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~71 ms |
+| First new hover after an idle release | ~18 ms, or ~69 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.6 µs (31 µs before the hover cache) |
 | Markdown only: heap after the first formula, MathJax | 5.60 MB; 3.33 MB after idle release |
-| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~67 ms |
+| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~66 ms |
 
 The release fixes (the refusals, the self-update arrow, upright constants,
 the notebook and input rules, the Lean bounds) took the engine from 81.7 KB
@@ -744,7 +746,7 @@ that reading the lines above for e and i drew wrong formulas, one new way
 each time (Sage's parameter `e` as Euler's number, HP PPL's summation index
 `i` as the imaginary unit, a signature wrapped over lines, a walrus, a
 `case` pattern, `eval`). These names are now decided by the line alone
-(see Correctness notes), and a generated set of 8,565 binding cases
+(see Correctness notes), and a generated set of 44,610 binding cases
 (`test/view-cases.js`) checks, through the engine and the hover, that the
 line draws the same with the code above it as without. The 36 more
 missed lines are the cost: the e and i lines of the corpus that no line
@@ -990,8 +992,8 @@ constant e beside a variable named e is drawn `\exp(1)` (an exponential
 variable. Python defines no bare `inf`: it is numpy's or a variable, so a
 line that reads one it does not assign is not drawn (`math.inf` is drawn). Euler's number and the imaginary unit are always drawn
 upright, `\mathrm{e}` and `\mathrm{i}`, so a variable named e or i (italic)
-never looks like them on its own line either. Sage's `I` is the imaginary
-unit and its `euler_gamma` and `golden_ratio` are γ and φ. Names a
+never looks like them on its own line either. Sage's `euler_gamma` and
+`golden_ratio` are γ and φ. Names a
 language predefines as e or i, and that programs often reuse, are decided
 by the line alone: Sage's `e`, `i` and `I`, Octave's `e`, `i`, `j`, `I`
 and `J`, HP PPL's `e` and `i`, and MATLAB's `i` and `j`. (MATLAB defines
@@ -1000,7 +1002,9 @@ no `e`, `I` or `J`, so there they are plain variables; Euler's number is
 line shows one: an assignment target, a name in the index of one
 (`g1(i) = ...`, `A(i,j) = ...`), a loop target on the line
 (`for i = 1:n; z(i) = i^2; end`), or an object with a field (`e.Value`).
-A right-hand `x(i)` is no proof, as `x` may be a function. Any other line
+A right-hand `x(i)` is no proof, as `x` may be a function. Called,
+indexed or as a keyword's label (Octave's `e(2)`, Sage's `e[0]`,
+`g(x, i=3)`), such a name is not drawn either. Any other line
 holding one of these names is not drawn, and the lines above are not
 read for them: whether a parameter, a declaration, a loop or `eval` binds
 the name, or nothing does, takes more than one line to tell. So Sage's
