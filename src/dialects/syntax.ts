@@ -673,9 +673,13 @@ const julia: SyntaxSpec = {
     '<<': [37, 'shl'],
     '>>': [37, 'shr'],
     '^': [60, 'pow', 'R'],
-    '.^': [60, 'pow', 'R']
+    '.^': [60, 'pow', 'R'],
+    // `++` is one operator at the level of `+` (a call to `++`), and `--`
+    // is no operator at all (julia-parser.scm): neither is two signs.
+    '++': [25, 'refuse'],
+    '--': [25, 'refuse']
   },
-  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '!': [50, 'not'], '~': [50, 'bnot'], '√': [50, 'sqrt'], '∛': [50, 'cbrt'] },
+  prefix: { '-': [50, 'neg'], '+': [50, 'pos'], '!': [50, 'not'], '~': [50, 'bnot'], '√': [50, 'sqrt'], '∛': [50, 'cbrt'], ...INC_DEC },
   postfix: { "'": [90, 'adjoint'] },
   assign: ['=', '.='],
   compound: ['+=', '-=', '*=', '/=', '^=', '÷=', '%=', '.+=', '.-=', '.*=', './=', '.^='],

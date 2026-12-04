@@ -583,6 +583,16 @@ line('javascript Infinity', 'javascript', 'const res = x / Infinity;', '\\mathit
 // A name the line assigns to or indexes is a variable, whatever it spells.
 line('julia indexed pi is a variable', 'julia', 'res = pi[k] + 1', '\\mathit{res} = \\mathit{pi}_{k} + 1');
 line('julia assigned pi is a variable', 'julia', 'pi = pi + 1', '\\mathit{pi} = \\mathit{pi} + 1');
+// `++` is one operator in Julia's parser (a call to ++, at the level of +),
+// and `--` is not an operator at all: neither is two signs.
+silent('julia a ++ b is not a + +b', 'julia', 'y = a ++ b');
+silent('julia a++b is not a + +b', 'julia', 'y = a++b');
+silent('julia --x is a parse error', 'julia', 'y = --x');
+silent('julia a -- b is a parse error', 'julia', 'y = a -- b');
+silent('julia a--b is a parse error', 'julia', 'y = a--b');
+line('julia a - -b still has two signs', 'julia', 'y = a - -b', 'y = a - -b');
+line('julia - -x still has two signs', 'julia', 'y = - -x', 'y = -\\left(-x\\right)');
+line('julia a + +b still has two signs', 'julia', 'y = a + +b', 'y = a + +b');
 // Fortran names ignore case: `PI` and `pi` are one variable.
 line('fortran assigned PI is the variable pi', 'FortranFreeForm', 'PI = pi + 1', '\\mathit{PI} = \\mathit{pi} + 1');
 line('fortran assigned pi is the variable PI', 'FortranFreeForm', 'pi = PI * 2', '\\mathit{pi} = \\mathit{PI} \\cdot 2');
