@@ -209,12 +209,13 @@ function main() {
     };
 
     const kb = (s) => `${(s.median / 1024).toFixed(1)} KB [${(s.min / 1024).toFixed(1)}..${(s.max / 1024).toFixed(1)}]`;
-    console.log(`node ${result.node}, ${runs} runs, heap after forced GC, median [min..max], stub renderer`);
+    console.log(`node ${result.node}, ${runs} runs, heap after forced GC, median [min..max]`);
     console.log(`  bundle dist/extension.js   ${result.bundleBytes} B (gzip ${result.bundleGzipBytes} B)`);
     if (result.engineBytes) console.log(`  dist/engine.js (first use) ${result.engineBytes} B (gzip ${result.engineGzipBytes} B)`);
     console.log(
       `  dist/dialects/             ${result.dialectFiles ? `${result.dialectFiles} files, ${result.dialectBytes} B, read on first use` : 'none'}`
     );
+    console.log(`stub renderer, ${runs} runs:`);
     console.log(`  hover registrations        ${result.registrations}`);
     console.log(`  heap after activate()      ${kb(result.heap.act)}`);
     console.log(`  heap after activate(), settled ${kb(result.heap.actSettled)}`);
