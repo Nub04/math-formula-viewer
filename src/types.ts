@@ -250,6 +250,8 @@ export interface FuncSpec {
    * in any other position of a notation is not drawn.
    */
   textArg?: number;
+  /** Drawn only where the value is of an unsigned type: wrapping arithmetic. */
+  unsignedOnly?: boolean;
   /**
    * The argument at this position (counted from 1) must be written as a
    * positive number, or the call is not drawn: Rust's `rem_euclid` and
@@ -359,6 +361,12 @@ export interface SyntaxSpec {
    * names and integer literals may be integer arithmetic, and is not drawn.
    */
   implicitIntegers?: boolean;
+  /**
+   * The unsigned integer types (`u32`, `UInt8`). Wrapping arithmetic
+   * (`&+`, `+%`, `wrapping_add`) is drawn as the operation mod 2^n only on
+   * one of them: on a signed type the result wraps to a negative value.
+   */
+  unsignedTypes?: string[];
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */
@@ -590,6 +598,8 @@ export interface Dialect extends Omit<SyntaxSpec, 'infix' | 'prefix' | 'postfix'
   allBigInt?: boolean;
   /** For one statement only: it declares a number type (`float y = ...`), so its value is a number, not a vector. */
   scalarResult?: boolean;
+  /** For one statement only: it declares an unsigned integer type, so wrapping arithmetic in it is mod 2^n. */
+  unsignedResult?: boolean;
   /**
    * For one statement only: every name, element and constant drawn, as
    * `[source key, LaTeX]`, so that two different sources drawn alike can be

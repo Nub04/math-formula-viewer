@@ -637,6 +637,7 @@ function notationArgs(spec: FuncSpec, args: Node[], offset: number, dialect: Dia
     if (spec.textArg === i + 1 + offset && !isLabel(a)) throw syntaxError('a label that is not written as one');
     if (spec.positiveArg === i + 1 + offset && !isPositive(a, dialect)) throw syntaxError('a divisor not written as a positive number');
   });
+  if (spec.unsignedOnly && !dialect.unsignedResult) throw syntaxError('wrapping arithmetic on a type not shown to be unsigned');
 }
 
 /** Shading functions whose value is always a number: `dot`, `length`, `distance`, `determinant`. */
@@ -797,7 +798,9 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     if (!surelyValue) {
       const free = resolveName(name, vargs.length, 'free', dialect);
       if (free) {
-        notationArgs(free.spec, vargs, 0, dialect);
+        // `u32::wrapping_add(a, b)`: the namespace is the type.
+        const ofType = path.length === 1 && (dialect.unsignedTypes ?? []).includes(path[0]) ? { ...dialect, unsignedResult: true } : dialect;
+        notationArgs(free.spec, vargs, 0, ofType);
         return emitCall(free, vargs.map((a) => emitNode(a, dialect)), dialect);
       }
     }
@@ -1305,6 +1308,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'bor' && isZeroLiteral(node.l)) return emitCast('int', right);
 
       // The width n of a wrapping operation is not a variable n beside it.
+      if (WRAPPING.has(spec.sem) && !dialect.unsignedResult) throw syntaxError('wrapping arithmetic on a type not shown to be unsigned');
       if (WRAPPING.has(spec.sem)) noteDrawn(dialect, 'k:n', 'n');
       // `\exp(1)` raised to a power is the exponential of that power.
       if (spec.sem === 'pow' && left.euler) return { tex: `\\exp\\left(${right.tex}\\right)`, prec: 100 };

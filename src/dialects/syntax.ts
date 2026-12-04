@@ -245,6 +245,7 @@ const rust: SyntaxSpec = {
   numSuffix: ['isize', 'usize', 'i128', 'u128', 'f32', 'f64', 'i16', 'i32', 'i64', 'u16', 'u32', 'u64', 'i8', 'u8'],
   floatTypes: ['f32', 'f64'],
   intTypes: ['i8', 'i16', 'i32', 'i64', 'i128', 'isize', 'u8', 'u16', 'u32', 'u64', 'u128', 'usize'],
+  unsignedTypes: ['u8', 'u16', 'u32', 'u64', 'u128', 'usize'],
   declWords: ['let', 'mut', 'const', 'static', 'pub'],
   directiveLeads: ['#']
 };
@@ -496,6 +497,7 @@ const swift: SyntaxSpec = {
   numSuffix: [],
   floatTypes: ['Double', 'Float', 'CGFloat', 'Float32', 'Float64'],
   intTypes: ['Int', 'Int32', 'Int64'],
+  unsignedTypes: ['UInt', 'UInt8', 'UInt16', 'UInt32', 'UInt64'],
   declWords: ['let', 'var', 'lazy', 'private', 'public', 'static'],
   directiveLeads: ['@', '#']
 };
@@ -648,6 +650,7 @@ const zig: SyntaxSpec = {
   typeArgsFirst: true,
   floatTypes: ZIG_FLOAT,
   intTypes: ['@intFromFloat', 'i8', 'i16', 'i32', 'i64', 'i128', 'u8', 'u16', 'u32', 'u64', 'u128', 'usize', 'isize', 'comptime_int'],
+  unsignedTypes: ['u8', 'u16', 'u32', 'u64', 'u128', 'usize'],
   declWords: ['const', 'var', 'pub', 'comptime'],
   // std.math.log(T, base, x) puts the base before the value.
   conventions: { 'log/2': 'base-first' }

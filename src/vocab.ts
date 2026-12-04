@@ -148,9 +148,9 @@ const N: Record<string, Notation> = {
   // Wrapping arithmetic, Rust's `a.wrapping_mul(b)`: the operation modulo
   // 2^n, as Swift's `&*` and Zig's `*%` (see `ops.ts`). Not the other
   // `wrapping_` methods, which are not these operations reduced.
-  wrappingadd: { at: { 2: fn(INFIX_NOTATION.wadd.latex, P.MOD) } },
-  wrappingsub: { at: { 2: fn(INFIX_NOTATION.wsub.latex, P.MOD) } },
-  wrappingmul: { at: { 2: fn(INFIX_NOTATION.wmul.latex, P.MOD) } },
+  wrappingadd: { at: { 2: { ...fn(INFIX_NOTATION.wadd.latex, P.MOD), unsignedOnly: true } } },
+  wrappingsub: { at: { 2: { ...fn(INFIX_NOTATION.wsub.latex, P.MOD), unsignedOnly: true } } },
+  wrappingmul: { at: { 2: { ...fn(INFIX_NOTATION.wmul.latex, P.MOD), unsignedOnly: true } } },
 
   // Special functions.
   gamma: { at: { 1: op1('\\Gamma') } },

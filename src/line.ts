@@ -350,9 +350,13 @@ function dialectForStatement(statement: Statement, dialect: Dialect, limits: Lim
   // A declaration of a number type (`float y = a * b;`): no vector in sight.
   const scalarTypes = [...(dialect.floatTypes ?? []), ...(dialect.intTypes ?? [])];
   const scalar = (words ?? []).some((w) => scalarTypes.includes(w)) || (statement.annotation !== undefined && scalarTypes.includes(statement.annotation));
-  if (!imag.length && !variables.size && !intQuotient && !bigInts && !scalar) return dialect;
+  // A declaration of an unsigned type (`let y: u32 = ...`): wrapping is mod 2^n.
+  const unsignedTypes = dialect.unsignedTypes ?? [];
+  const unsigned = (words ?? []).some((w) => unsignedTypes.includes(w)) || (statement.annotation !== undefined && unsignedTypes.includes(statement.annotation));
+  if (!imag.length && !variables.size && !intQuotient && !bigInts && !scalar && !unsigned) return dialect;
   const out: Dialect = { ...dialect };
   if (scalar) out.scalarResult = true;
+  if (unsigned) out.unsignedResult = true;
   if (intQuotient) out.intQuotient = true;
   if (bigInts) out.allBigInt = true;
   if (imag.length) out.imagNames = [...(dialect.imagNames ?? []), ...imag.filter((n) => !variables.has(foldCase(n, dialect)))];

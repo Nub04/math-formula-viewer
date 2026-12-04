@@ -682,18 +682,18 @@ eq('csharp Random.Shared is never an argument', lineFormulas('csharp', 'var rn =
 
 // ------------------------------------------------- wrapping arithmetic
 console.log('wrapping arithmetic');
-// Swift's `&+` and Zig's `+%` wrap on overflow: the operation modulo 2^n,
-// n the width of the type.
-line('swift wrapping add', 'swift', 'let res = a &+ b', '\\mathit{res} = \\left(a + b\\right) \\bmod 2^{n}');
-line('zig wrapping product inside a wrapping sum', 'zig', 'const w = a +% b *% c;', 'w = \\left(a + \\left(\\left(b \\cdot c\\right) \\bmod 2^{n}\\right)\\right) \\bmod 2^{n}');
-line('swift wrapping differences group to the left', 'swift', 'let r = x &- y &- z', 'r = \\left(\\left(\\left(x - y\\right) \\bmod 2^{n}\\right) - z\\right) \\bmod 2^{n}');
-line('swift a wrapping sum inside a sum', 'swift', 'let r = x + (a &+ b)', 'r = x + \\left(\\left(a + b\\right) \\bmod 2^{n}\\right)');
+// Swift's `&+` and Zig's `+%` wrap on overflow: on an unsigned type, the
+// operation modulo 2^n, n the width of the type.
+line('swift wrapping add', 'swift', 'let res: UInt = a &+ b', '\\mathit{res} = \\left(a + b\\right) \\bmod 2^{n}');
+line('zig wrapping product inside a wrapping sum', 'zig', 'const w: u32 = a +% b *% c;', 'w = \\left(a + \\left(\\left(b \\cdot c\\right) \\bmod 2^{n}\\right)\\right) \\bmod 2^{n}');
+line('swift wrapping differences group to the left', 'swift', 'let r: UInt8 = x &- y &- z', 'r = \\left(\\left(\\left(x - y\\right) \\bmod 2^{n}\\right) - z\\right) \\bmod 2^{n}');
+line('swift a wrapping sum inside a sum', 'swift', 'let r: UInt = x + (a &+ b)', 'r = x + \\left(\\left(a + b\\right) \\bmod 2^{n}\\right)');
 // The width n is not a variable n on the same line.
-silent('swift a variable n beside the width', 'swift', 'let r = n &* 3');
+silent('swift a variable n beside the width', 'swift', 'let r: UInt = n &* 3');
 // Rust spells the same three operations as methods.
-line('rust wrapping_mul', 'rust', 'let w = a.wrapping_mul(b);', 'w = \\left(a \\cdot b\\right) \\bmod 2^{n}');
-line('rust wrapping_add of a product', 'rust', 'let s = x.wrapping_add(y * z);', 's = \\left(x + y \\cdot z\\right) \\bmod 2^{n}');
-silent('rust wrapping_sub on a variable n', 'rust', 'let m = n.wrapping_sub(k);');
+line('rust wrapping_mul', 'rust', 'let w: u64 = a.wrapping_mul(b);', 'w = \\left(a \\cdot b\\right) \\bmod 2^{n}');
+line('rust wrapping_add of a product', 'rust', 'let s: u32 = x.wrapping_add(y * z);', 's = \\left(x + y \\cdot z\\right) \\bmod 2^{n}');
+silent('rust wrapping_sub on a variable n', 'rust', 'let m: u32 = n.wrapping_sub(k);');
 // Other wrapping methods are not these operations modulo 2^n.
 silent('rust wrapping_div stays undrawn', 'rust', 'let q = a.wrapping_div(b);');
 silent('rust wrapping_neg stays undrawn', 'rust', 'let q = a.wrapping_neg();');
@@ -936,7 +936,7 @@ line('python a variable i beside complex', 'python', 'z = i + complex(a, b)', 'z
 // across them too.
 eq('python digit suffix and underscore in two statements', lineFormulas('python', 'a = x0 * 2; b = x_0 * 3', DEFAULT_LIMITS).join(' | '), 'a = \\mathit{x0} \\cdot 2 | b = \\mathit{x\\_0} \\cdot 3');
 eq('python the same name in two statements', lineFormulas('python', 'a = x0 * 2; b = x0 * 3', DEFAULT_LIMITS).join(' | '), 'a = x_{0} \\cdot 2 | b = x_{0} \\cdot 3');
-silent('zig a drawn variable n beside a wrapping width', 'zig', 'const n = a * 2; const w = a +% b;');
+silent('zig a drawn variable n beside a wrapping width', 'zig', 'const n = a * 2; const w: u8 = a +% b;');
 eq('python a variable e beside the constant in two statements', lineFormulas('python', 'e = a * 2; y = math.e ** 2 + b', DEFAULT_LIMITS).join(' | '), 'e = a \\cdot 2 | y = \\exp\\left(2\\right) + b');
 // A statement that is not drawn still names its target on the line, which
 // the reader sees beside the formula: `n = 5` is not the width n.
@@ -1318,6 +1318,17 @@ line('hlsl a number result is a product of numbers', 'hlsl', 'float y = a * b;',
 line('hlsl vectors stay component-wise', 'hlsl', 'float3 y = a * b;', R`y = a \odot b`);
 line('glsl a scaling by a literal', 'glsl', 'vec3 y = a * 2.0;', R`y = a \cdot 2.0`);
 line('wgsl a product inside a subscript is of numbers', 'wgsl', 'let v = a[row * k + j] + 1.0;', R`v = a_{\mathit{row} \cdot k + j} + 1.0`);
+
+console.log('signed wrapping');
+// Wrapping arithmetic is mod 2^n only on an unsigned type; a signed one wraps to negative values.
+silent('swift wrapping add of no stated type', 'swift', 'let y = a &+ b');
+silent('swift wrapping product on Int', 'swift', 'let y: Int = a &* b');
+silent('rust wrapping_add of no stated type', 'rust', 'let y = a.wrapping_add(b);');
+silent('rust i32::wrapping_add', 'rust', 'let y = i32::wrapping_add(a, b);');
+silent('rust wrapping_sub on i64', 'rust', 'let y: i64 = a.wrapping_sub(b);');
+silent('zig wrapping product on i8', 'zig', 'const y: i8 = a *% b;');
+line('rust u32::wrapping_add', 'rust', 'let y = u32::wrapping_add(a, b);', R`y = \left(a + b\right) \bmod 2^{n}`);
+line('zig wrapping sum on u8', 'zig', 'const y: u8 = a +% b;', R`y = \left(a + b\right) \bmod 2^{n}`);
 
 console.log('');
 if (failures.length) {

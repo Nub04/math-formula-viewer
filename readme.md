@@ -111,6 +111,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   division: `x as i32 / y` is `\operatorname{trunc}(\operatorname{trunc}(x)/y)`,
   as is Swift's `Int(x) / y`. A literal alone does not decide it (Swift's and
   Go's literals take their type from context).
+- `unsignedTypes` (Rust, Swift, Zig). Wrapping arithmetic (Swift `&+`, Zig
+  `+%`, Rust `wrapping_add`) is drawn `(a + b) \bmod 2^{n}` only where the
+  line shows an unsigned type: a declaration (`let y: u32 = ...`) or the
+  namespace (`u32::wrapping_add(a, b)`). On a signed type the result wraps
+  to a negative value, which the residue does not show, so nothing is drawn.
 - `implicitIntegers` (fixed-form Fortran). A name beginning with I to N is
   an integer unless declared otherwise, so a division or a negative power of
   such names and integer literals (`Y = N / 2`, `K ** (-1)`) may be integer
@@ -836,10 +841,10 @@ constant e beside a variable named e is drawn `\exp(1)` (an exponential
 `\exp(x)`), and the imaginary unit beside a variable named i is drawn
 `\sqrt{-1}`. If spelling out still leaves two alike, nothing is drawn. The
 statements of one line are drawn side by side, so the same holds across
-them: `const n = a * 2; const w = a +% b;` in Zig would draw the variable n
+them: `const n = a * 2; const w: u8 = a +% b;` in Zig would draw the variable n
 beside the width n of `\bmod 2^{n}`, and nothing is drawn. A statement that
 is not drawn still counts by the names it assigns, which the reader sees in
-the code beside the formula, so `const n = 5; const w = a +% b;` is not drawn
+the code beside the formula, so `const n = 5; const w: u8 = a +% b;` is not drawn
 either; nor are two wrapping operations in different statements, whose
 widths may differ. One source also keeps one look across the line: a name
 one statement has to spell out is spelled out in all of them
