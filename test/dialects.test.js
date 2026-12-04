@@ -1444,12 +1444,12 @@ line('wolfram Beta is the function', 'wolfram', 'y = Beta[a, b]', R`y = \mathrm{
 console.log('a length is an integer');
 // A length or count is an integer: divided by an integer it truncates.
 line('go len over 2', 'go', 'h := len(xs)/2', R`h = \operatorname{trunc}\left(\frac{\operatorname{len}\left(\mathit{xs}\right)}{2}\right)`);
-line('cpp size() over 2', 'cpp', 'auto h = v.size()/2;', R`h = \operatorname{trunc}\left(\frac{\operatorname{size}\left(v\right)}{2}\right)`);
-line('kotlin size over 2', 'kotlin', 'val h = xs.size/2', R`h = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{size}}}{2}\right)`);
-line('swift count over 2', 'swift', 'let h = xs.count/2', R`h = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{count}}}{2}\right)`);
-line('scala length over 2', 'scala', 'val h = xs.length/2', R`h = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{length}}}{2}\right)`);
-line('java length over 2', 'java', 'double y = arr.length / 2;', R`y = \operatorname{trunc}\left(\frac{\mathit{arr}_{\mathit{length}}}{2}\right)`);
-line('csharp Length over 2', 'csharp', 'double y = xs.Length / 2;', R`y = \operatorname{trunc}\left(\frac{\mathit{xs}_{\mathit{Length}}}{2}\right)`);
+silent('cpp size() over 2: the member may be of any type', 'cpp', 'auto h = v.size()/2;');
+silent('kotlin size over 2: the member may be of any type', 'kotlin', 'val h = xs.size/2');
+silent('swift count over 2: the member may be of any type', 'swift', 'let h = xs.count/2');
+silent('scala length over 2: the member may be of any type', 'scala', 'val h = xs.length/2');
+silent('java length over 2: the member may be of any type', 'java', 'double y = arr.length / 2;');
+silent('csharp Length over 2: the member may be of any type', 'csharp', 'double y = xs.Length / 2;');
 // `length()` is an int in Java and a float in C#'s System.Numerics.
 silent('java length() over 2', 'java', 'double h = s.length() / 2;');
 // Python and JavaScript divide exactly.
@@ -1689,6 +1689,14 @@ silent('javascript Math.max.call', 'javascript', 'const m = Math.max.call(null, 
 silent('typescript f.bind', 'typescript', 'const g = f.bind(null, a);');
 // A count over an integer in an integer declaration truncates once.
 line('c strlen over 2 into size_t', 'c', 'size_t h = strlen(s)/2;', R`h = \operatorname{trunc}\left(\frac{\operatorname{strlen}\left(s\right)}{2}\right)`);
+
+console.log('a field or size method of unknown type');
+// A field or a size()/count() method may hold any type: over an integer it is not drawn.
+silent('c a struct field length', 'c', 'double mid = rod.length / 2;');
+silent('c a struct field size', 'c', 'double h = box.size / 2;');
+silent('csharp a Length property', 'csharp', 'double h = seg.Length / 2;');
+silent('cpp a duration count()', 'cpp', 'double s = dt.count() / 1000;');
+line('rust len() is a usize', 'rust', 'let h = xs.len() / 2;', R`h = \operatorname{trunc}\left(\frac{\operatorname{len}\left(\mathit{xs}\right)}{2}\right)`);
 
 console.log('');
 if (failures.length) {
