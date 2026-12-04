@@ -32,6 +32,8 @@ export interface Statement {
   typeWords?: string[];
   /** True for a declaration that writes no type (`let r = ...`): the target takes the value's own type. */
   inferred?: boolean;
+  /** A type annotation of one word (`let y: i32 = ...`, Go's `var q int = ...`). */
+  annotation?: string;
   /** For `define`: the function name and its parameter names. */
   fn?: { name: string; params: string[] };
 }
@@ -383,10 +385,15 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   // Annotation: `x: f64`, `val r: Double`. The name comes before the colon.
   const colon = topLevel(toks, lhsFrom, lhsTo, (t) => t.text === ':');
   let typed = colon.length > 0;
-  if (colon.length) lhsTo = colon[0];
+  let annotation: string | undefined;
+  if (colon.length) {
+    if (colon[0] + 2 === lhsTo && toks[colon[0] + 1].kind === 'ident') annotation = toks[colon[0] + 1].text;
+    lhsTo = colon[0];
+  }
   // Go's `var x float64`: the name comes first.
   if (declared && dialect.typeAfterName && toks[lhsFrom].kind === 'ident') {
     if (lhsTo > lhsFrom + 1) typed = true;
+    if (lhsTo === lhsFrom + 2 && toks[lhsFrom + 1].kind === 'ident') annotation = toks[lhsFrom + 1].text;
     lhsTo = lhsFrom + 1;
   }
   if (lhsFrom >= lhsTo) return undefined;
@@ -428,6 +435,10 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
       typeWords = plainTypeWords(toks, tFrom, start, dialect);
     }
     targets.push(slice(seg, toks, start, tTo));
+    // An annotated integer type is a declared one where it decides what `/`
+    // does; Python's `x: int = n / 2` still divides exactly.
+    const typedQuotient = dialect.intQuotient || dialect.contextQuotient || dialect.unstatedQuotient;
+    if (annotation && typedQuotient && (dialect.intTypes ?? []).includes(annotation)) declaredInt = true;
   }
 
   const text = slice(seg, toks, rhsFrom, rhsTo);
@@ -454,6 +465,7 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   const statement: Statement = { kind: 'assign', text, targets };
   if (declaredInt) statement.declaredInt = true;
   if (typeWords?.length) statement.typeWords = typeWords;
+  if (annotation && targets.length === 1) statement.annotation = annotation;
   if (declared && !typed && !typeWords && targets.length === 1) statement.inferred = true;
   return [statement];
 }

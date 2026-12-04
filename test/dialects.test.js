@@ -590,6 +590,17 @@ line('swift unannotated var of literals truncates', 'swift', 'var r = (7 + 1) / 
 line('swift literals beside a name stay a fraction', 'swift', 'let r = 7 / 2 * x', 'r = \\frac{7}{2} \\cdot x');
 line('swift a float literal keeps the fraction', 'swift', 'let r = 7 / 2 + 0.5', 'r = \\frac{7}{2} + 0.5');
 line('swift assignment of literals stays a fraction', 'swift', 'r = 7 / 2', 'r = \\frac{7}{2}');
+// A type annotation is a declared type too: `let y: i32 = n / 2;` divides integers.
+line('rust an annotated integer halves by truncation', 'rust', 'let y: i32 = n / 2;', 'y = \\operatorname{trunc}\\left(\\frac{n}{2}\\right)');
+line('kotlin an annotated Int halves by truncation', 'kotlin', 'val q: Int = n / 2', 'q = \\operatorname{trunc}\\left(\\frac{n}{2}\\right)');
+line('scala an annotated Int halves by truncation', 'scala', 'val q: Int = n / 2', 'q = \\operatorname{trunc}\\left(\\frac{n}{2}\\right)');
+line('go a typed int halves by truncation', 'go', 'var q int = n / 2', 'q = \\operatorname{trunc}\\left(\\frac{n}{2}\\right)');
+line('swift an annotated Int of literals truncates', 'swift', 'let r: Int = 7 / 2', 'r = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('swift a lazy var of literals truncates', 'swift', 'lazy var r = 7 / 2', 'r = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+silent('kotlin an annotated Int of two names', 'kotlin', 'val q: Int = a / b');
+silent('wgsl an annotated i32 of literals', 'wgsl', 'var r: i32 = 7 / 2;');
+silent('wgsl an annotated i32 under a remainder', 'wgsl', 'var r: i32 = a / b % c;');
+line('python an int annotation does not change /', 'python', 'x: int = n / 2', 'x = \\frac{n}{2}');
 line('javascript 7 / 2 is a fraction', 'javascript', 'const q = 7 / 2;', 'q = \\frac{7}{2}');
 
 // A bare name shaped like a constant formula is a variable: `PI_2` and

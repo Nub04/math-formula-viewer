@@ -92,6 +92,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   declaration that writes no type and holds integers alone divides them as
   integers: `let r = 7 / 2` is `\operatorname{trunc}(7/2)`, while
   `let r: Double = 7 / 2` and `let r = 7 / 2 * x` stay fractions.
+- A one-word type annotation is a declared type, where the language's `/`
+  depends on types: `let y: i32 = n / 2;` in Rust, `val q: Int = n / 2` in
+  Kotlin and `var q int = n / 2` in Go are integer declarations, and so is
+  `let r: Int = 7 / 2` in Swift. Python's `x: int = n / 2` still divides
+  exactly.
 - `caseInsensitive` (Fortran, HP PPL). The shared vocabulary is reached in
   any case (`SQRT`, `Sqrt`), and in Fortran `PI` and `pi` are one variable.
   With `caseSensitiveNames` (HP PPL) only built-in names ignore case: `A`

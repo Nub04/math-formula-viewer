@@ -424,7 +424,7 @@ const kotlin: SyntaxSpec = {
   member: ['.', '::'],
   numSuffix: ['F', 'f', 'L', 'u', 'U', 'uL', 'UL'],
   floatTypes: ['toDouble', 'toFloat'],
-  intTypes: ['toInt', 'toLong'],
+  intTypes: ['toInt', 'toLong', 'Int', 'Long'],
   declWords: ['val', 'var', 'const', 'private', 'public', 'internal'],
   directiveLeads: ['@']
 };
@@ -478,7 +478,7 @@ const swift: SyntaxSpec = {
   numSuffix: [],
   floatTypes: ['Double', 'Float', 'CGFloat', 'Float32', 'Float64'],
   intTypes: ['Int', 'Int32', 'Int64'],
-  declWords: ['let', 'var', 'private', 'public', 'static'],
+  declWords: ['let', 'var', 'lazy', 'private', 'public', 'static'],
   directiveLeads: ['@', '#']
 };
 
@@ -522,7 +522,7 @@ const scala: SyntaxSpec = {
   member: ['.'],
   numSuffix: ['F', 'f', 'D', 'd', 'L', 'l'],
   floatTypes: ['toDouble', 'toFloat'],
-  intTypes: ['toInt', 'toLong'],
+  intTypes: ['toInt', 'toLong', 'Int', 'Long'],
   declWords: ['val', 'var', 'lazy', 'private', 'final'],
   infixWords: true,
   directiveLeads: ['@']
