@@ -763,7 +763,27 @@ async function main() {
   // neither again. Something new reloads both.
   const renderFile = path.join(DIST, 'render.js');
   const engineFile = path.join(DIST, 'engine.js');
-  const idleDoc = makeDoc('cpp', ['    double y = id_a * id_b + sin(id_x);', '    double z = id_c / (id_d + 1);']);
+  const idleDoc = makeDoc('cpp', [
+    '    double y = id_a * id_b + sin(id_x);',
+    '    double w = id_e - id_f;',
+    '    double z = id_c / (id_d + 1);',
+  ]);
+  const idleBatches = [];
+  const idleEditor = {
+    document: idleDoc,
+    selection: { active: new Position(0, 0) },
+    visibleRanges: [new Range(new Position(0, 0), new Position(1, 0))],
+    setDecorations(_type, ranges) {
+      idleBatches.push(ranges);
+    },
+  };
+  const idleRedraw = async () => {
+    setConfig({ inlinePreview: true, debounceMs: 0, inlineScope: 'visibleRange' });
+    await new Promise((r) => setTimeout(r, 300));
+    return idleBatches.length ? idleBatches[idleBatches.length - 1].length : -1;
+  };
+  vscodeStub.window.activeTextEditor = idleEditor;
+  const idleDrawn = await idleRedraw();
   const idleFirst = await provider.provideHover(idleDoc, new Position(0, 22), liveToken);
   check('the renderer and the engine are loaded after a render', !!require.cache[renderFile] && !!require.cache[engineFile]);
   check('the idle-release timer is armed and does not hold the process open', idleTimers.length === 1 && idleTimers[0].unrefd);
@@ -778,7 +798,21 @@ async function main() {
       !require.cache[renderFile] && !require.cache[engineFile] && dialectReads.length === readsBeforeRepeat,
     `reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
   );
-  const idleNew = await provider.provideHover(idleDoc, new Position(1, 18), liveToken);
+  // Turning the preview off clears it, so the redraw below has to send the
+  // decorations again rather than skip an identical screen.
+  setConfig({ inlinePreview: false, debounceMs: 0, inlineScope: 'visibleRange' });
+  await new Promise((r) => setTimeout(r, 50));
+  idleBatches.length = 0;
+  const idleRedrawn = await idleRedraw();
+  check(
+    'a redraw of the same screen after an idle release loads neither again',
+    idleDrawn === 2 && idleRedrawn === 2 && !require.cache[renderFile] && !require.cache[engineFile] &&
+      dialectReads.length === readsBeforeRepeat,
+    `drawn ${idleDrawn} then ${idleRedrawn}; reads ${dialectReads.slice(readsBeforeRepeat).join(', ')}`
+  );
+  setConfig({});
+  vscodeStub.window.activeTextEditor = undefined;
+  const idleNew = await provider.provideHover(idleDoc, new Position(2, 18), liveToken);
   check(
     'a new formula after an idle release reloads both and renders',
     !!imageUri(idleNew) && !!require.cache[renderFile] && !!require.cache[engineFile] &&
