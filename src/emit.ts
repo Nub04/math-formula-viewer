@@ -339,7 +339,7 @@ function lastSeparator(name: string, dialect: Dialect): string {
 
 /** The key a name is recorded under: the name as the language identifies it. */
 /** A name as the language compares names: folded to lower case where case is ignored (`PI` is `pi` in Fortran). */
-export const foldCase = (name: string, dialect: Dialect): string => (dialect.caseInsensitive ? name.toLowerCase() : name);
+export const foldCase = (name: string, dialect: Dialect): string => (dialect.caseInsensitive && !dialect.caseSensitiveNames ? name.toLowerCase() : name);
 
 const nameKey = (name: string, dialect: Dialect): string => `v:${foldCase(name, dialect)}`;
 

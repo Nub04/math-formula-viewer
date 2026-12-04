@@ -89,6 +89,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   declaration that writes no type and holds integers alone divides them as
   integers: `let r = 7 / 2` is `\operatorname{trunc}(7/2)`, while
   `let r: Double = 7 / 2` and `let r = 7 / 2 * x` stay fractions.
+- `caseInsensitive` (Fortran, HP PPL). The shared vocabulary is reached in
+  any case (`SQRT`, `Sqrt`), and in Fortran `PI` and `pi` are one variable.
+  With `caseSensitiveNames` (HP PPL) only built-in names ignore case: `A`
+  and `a` are two variables, so `PI := pi*2` keeps `pi` the constant.
 - `braceLists` (C, C++, CUDA). A braced list that is a call's only argument
   is an initializer list of its arguments, drawn only into a notation of any
   arity: `std::max({a, b, c})` is `\max(a, b, c)`. Elsewhere a brace is a

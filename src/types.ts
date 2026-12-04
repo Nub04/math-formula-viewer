@@ -364,6 +364,11 @@ export interface SyntaxSpec {
   /** Identifiers ignore case, so the shared vocabulary may be reached in any case. */
   caseInsensitive?: boolean;
   /**
+   * With `caseInsensitive`: only built-in names ignore case, and a
+   * variable's name keeps it (HP PPL's `A` and `a` are two variables).
+   */
+  caseSensitiveNames?: boolean;
+  /**
    * `/` between two integers is an integer division that truncates (`7 / 2`
    * is 3 in C, Java, Rust, Fortran). Not where a literal takes its type from
    * context (Swift's `let r: Double = 7 / 2` is 3.5), nor where the rounding

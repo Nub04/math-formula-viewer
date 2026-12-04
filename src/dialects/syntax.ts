@@ -327,7 +327,9 @@ const hpppl: SyntaxSpec = {
   numSuffix: [],
   identExtra: 'π∞θαβγΔσμ',
   chainsComparisons: true,
+  // SIN and sin are one function, but A and a are two variables.
   caseInsensitive: true,
+  caseSensitiveNames: true,
   declWords: ['LOCAL', 'local'],
   // HP PPL's LOG is the common logarithm; LN is the natural one.
   conventions: { 'log/1': 'log10' }

@@ -228,6 +228,10 @@ eq('hpppl πr', render('hpppl', '2*πr'), '2 \\cdot \\pi r');
 eq('hpppl xμ', render('hpppl', 'xμ'), 'x \\mu');
 eq('hpppl √x is the square root of x', render('hpppl', '√x'), '\\sqrt{x}');
 line('hpppl assigned Greek name', 'hpppl', '  Δv:=a*Δt;', '\\Delta v = a \\cdot \\Delta t');
+// Built-in names are reached in any case (SIN, sin), but variables keep
+// their case: PI and pi, A and a are different names on the Prime.
+line('hpppl a variable PI leaves pi the constant', 'hpppl', 'PI := pi*2;', '\\mathit{PI} = \\pi \\cdot 2');
+line('hpppl A and a are two variables', 'hpppl', 'A := a*2;', 'A = a \\cdot 2');
 line('python Greek name is drawn as its letter', 'python', 'λ = c / f', '\\lambda = \\frac{c}{f}');
 line('python name cut by a letter outside ASCII is left off', 'python', 'café = a * b', 'a \\cdot b');
 // A Roman numeral or a circled letter has case but is not a letter, and a

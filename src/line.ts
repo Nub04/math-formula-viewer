@@ -67,7 +67,7 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
         if (!base) return undefined;
         const sub = node.args.map((a) => emitNode(a, dialect).tex).join(',');
         const tex = `${/[_^]/.test(base.tex) ? `{${base.tex}}` : base.tex}_{${sub}}`;
-        noteDrawn(dialect, `x:v:${dialect.caseInsensitive ? node.name.toLowerCase() : node.name}[${sub}]`, tex);
+        noteDrawn(dialect, `x:v:${foldCase(node.name, dialect)}[${sub}]`, tex);
         return { tex };
       }
       if (dialect.juxtapose && node.args.every((a) => a.t === 'name')) {
