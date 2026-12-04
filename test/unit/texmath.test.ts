@@ -96,6 +96,45 @@ test('latex: a definition inside math is local to that formula', () => {
   assert.deepEqual(all('latex', '$\\renewcommand{\\cdot}{+} a \\cdot b$ $a \\cdot b$'), ['a + b', 'a \\cdot b']);
 });
 
+test('latex: a definition in a group ends with the group', () => {
+  assert.deepEqual(all('latex', '{\\renewcommand{\\vec}[1]{\\mathbf{#1}} $\\vec v$}\n\n$\\vec v$'), ['\\mathbf{v}', '\\vec v']);
+  assert.deepEqual(all('latex', '\\begin{proof}\\renewcommand\\vec{\\mathbf} $\\vec v$\\end{proof}\n$\\vec v$'), ['\\mathbf v', '\\vec v']);
+  assert.deepEqual(all('latex', '\\begingroup\\renewcommand\\vec{\\mathbf}\\endgroup $\\vec v$'), ['\\vec v']);
+  assert.deepEqual(all('latex', 'a {b {\\def\\q{1}} $\\q$} $\\q$'), ['\\q', '\\q']);
+  // \begin{document} opens no group: its definitions hold to the end.
+  assert.deepEqual(all('latex', '\\begin{document}\n\\renewcommand\\vec{\\mathbf}\n\\begin{itemize}\\end{itemize}\n$\\vec v$'), ['\\mathbf v']);
+});
+
+test('latex: \\gdef, \\xdef and \\global reach past every group, in math too', () => {
+  assert.deepEqual(all('latex', '\\[\\gdef\\vec{\\mathbf}\\]\n\n$\\vec v$'), ['\\mathbf v']);
+  assert.deepEqual(all('latex', '{\\gdef\\vec{\\mathbf}} $\\vec v$'), ['\\mathbf v']);
+  assert.deepEqual(all('latex', '{\\global\\def\\vec{\\mathbf}} $\\vec v$'), ['\\mathbf v']);
+  // The formula that holds \global renders nothing; the definition still holds after it.
+  assert.deepEqual(all('latex', '$\\global\\def\\vec{\\mathbf}$ $\\vec v$'), ['\\mathbf v']);
+  assert.deepEqual(all('latex', '$\\xdef\\vec{\\mathbf}$ $\\vec v$ $w$'), ['w']);
+  // A global definition wins over a local one of the same name in an open group.
+  assert.deepEqual(all('latex', '{\\def\\q{1}{\\gdef\\q{2}}$\\q$}'), ['2']);
+});
+
+test('latex: a definition in braces that may be an argument renders nothing after them', () => {
+  // \AtBeginDocument{...} runs at the top level, \textbf{...} in a group:
+  // which one is not known here.
+  assert.deepEqual(all('latex', '\\AtBeginDocument{\\renewcommand\\vec{\\mathbf}}\n$\\vec v$ $w$'), ['w']);
+  assert.deepEqual(all('latex', '\\foo\n  {\\gdef\\vec{\\mathbf}}\n$\\vec v$ $w$'), ['w']);
+  assert.deepEqual(all('latex', '\\foo{a}{\\def\\vec{\\mathbf}}\n$\\vec v$ $w$'), ['w']);
+});
+
+test('latex: groups nest at most 100 deep; deeper, nothing renders', () => {
+  assert.deepEqual(all('latex', `${'{'.repeat(99)}$x$`), ['x']);
+  assert.deepEqual(all('latex', `${'{'.repeat(101)}$x$`), []);
+});
+
+test('a definition inside braces in math is local to them', () => {
+  assert.deepEqual(all('latex', '$a {\\renewcommand\\cdot{+}} \\cdot b$'), []);
+  assert.deepEqual(all('markdown', '${\\renewcommand\\vec{\\mathbf}}$ then $\\vec v$ $w$'), ['{}', 'w']);
+  assert.deepEqual(all('markdown', '${\\gdef\\vec{\\mathbf}}$ then $\\vec v$').slice(-1), ['\\mathbf v']);
+});
+
 test('latex: \\let, \\edef and unknown definers make their name unrenderable', () => {
   assert.deepEqual(all('latex', '\\let\\vect\\mathbf\n$\\vect{v}$ $w$'), ['w']);
   assert.deepEqual(all('latex', '$\\let\\foo\\bar x$ $\\edef\\foo{abc} x$ $y$'), ['y']);

@@ -120,7 +120,7 @@ class MacroTable {
   /** Set when the table overflowed: from then on nothing renders. */
   private broken = false;
 
-  constructor(private readonly parent?: MacroTable) {}
+  constructor(readonly parent?: MacroTable) {}
 
   get(name: string): Macro | null | undefined {
     const own = this.map.get(name);
@@ -137,6 +137,11 @@ class MacroTable {
     this.map.set(name, macro);
   }
 
+  /** Drop this table's own entry for `name`, so an outer one shows through. */
+  forget(name: string): void {
+    this.map.delete(name);
+  }
+
   breakTable(): void {
     this.broken = true;
   }
@@ -149,6 +154,90 @@ class MacroTable {
 /** What one call may still spend on expansion, across all its formulas. */
 interface Budget {
   expansions: number;
+}
+
+/** Where a definition reader reads and records names. */
+interface Defs {
+  get(name: string): Macro | null | undefined;
+  /** Record `name`; `global` for `\gdef`, `\xdef` and a `\global` prefix. */
+  set(name: string, macro: Macro | null, global: boolean): void;
+}
+
+/** Kinds of open group. */
+const PLAIN = 0; // `{...}` that is a group, and math
+const ARG = 1; // `{...}` after a command: an argument, run where that command puts it
+const ENV = 2; // `\begin...\end`
+const SEMI = 3; // `\begingroup...\endgroup`
+/** Deepest group nesting followed; past it nothing renders. */
+const MAX_DEPTH = 100;
+
+/**
+ * The definitions in force at a point of the document, group by group. A
+ * group allocates a table only when something is defined in it, and drops it
+ * when it closes, as TeX does.
+ *
+ * Braces right after a command may be an argument, and where an argument
+ * runs is up to the command: `\textbf{...}` in a group, `\AtBeginDocument{...}`
+ * at the top level, `\@ifundefined{...}{...}` maybe never. A definition there
+ * holds inside the braces, and after them its name renders nothing. A global
+ * definition anywhere inside such braces renders nothing either.
+ *
+ * In Markdown (`globalGroup`, as VS Code runs KaTeX) every definition is global.
+ */
+class Scopes implements Defs {
+  cur: MacroTable;
+  private readonly kinds: number[] = [];
+  private readonly owns: boolean[] = [];
+  private args = 0;
+
+  constructor(readonly root: MacroTable, private readonly globalGroup: boolean) {
+    this.cur = root;
+  }
+
+  get(name: string): Macro | null | undefined {
+    return this.cur.get(name);
+  }
+
+  /** Open a group. False, and the table broken, when that is too deep. */
+  push(kind: number): boolean {
+    if (this.kinds.length >= MAX_DEPTH) {
+      this.root.breakTable();
+      return false;
+    }
+    this.kinds.push(kind);
+    this.owns.push(false);
+    if (kind === ARG) this.args++;
+    return true;
+  }
+
+  /** Close the innermost group when it is of one of `kinds`; otherwise (a TeX error) nothing. */
+  pop(...kinds: number[]): void {
+    const top = this.kinds[this.kinds.length - 1];
+    if (top === undefined || !kinds.includes(top)) return;
+    this.kinds.pop();
+    if (top === ARG) this.args--;
+    if (this.owns.pop() && this.cur.parent) this.cur = this.cur.parent;
+  }
+
+  set(name: string, macro: Macro | null, global: boolean): void {
+    const depth = this.kinds.length;
+    if (global || this.globalGroup || depth === 0) {
+      this.setGlobal(name, this.args > 0 ? null : macro);
+      return;
+    }
+    if (this.kinds[depth - 1] === ARG) this.setGlobal(name, null);
+    if (!this.owns[depth - 1]) {
+      this.cur = new MacroTable(this.cur);
+      this.owns[depth - 1] = true;
+    }
+    this.cur.set(name, macro);
+  }
+
+  /** A global assignment: it replaces the name in every open group. */
+  private setGlobal(name: string, macro: Macro | null): void {
+    for (let t: MacroTable | undefined = this.cur; t && t !== this.root; t = t.parent) t.forget(name);
+    this.root.set(name, macro);
+  }
 }
 
 // ---------------------------------------------------------------- characters
@@ -249,6 +338,17 @@ function controlEnd(s: string, i: number): number {
   return isLetter(s.charCodeAt(i + 1)) ? wordEnd(s, i + 1) : i + 2;
 }
 
+/** True when the command whose backslash is at `i` is prefixed by `\global`. */
+function globalBefore(s: string, i: number): boolean {
+  let k = i - 1;
+  while (k >= 0 && (isSpace(s.charCodeAt(k)) || s.charCodeAt(k) === 10)) k--;
+  const at = k - 6;
+  if (at < 0 || s.slice(at, k + 1) !== '\\global') return false;
+  let back = at - 1;
+  while (back >= 0 && s.charCodeAt(back) === 92) back--;
+  return (at - back) % 2 === 1;
+}
+
 /** Remove `%` comments (to end of line) from LaTeX text; `\%` is kept. */
 function stripComments(s: string): string {
   if (s.indexOf('%') < 0) return s;
@@ -282,7 +382,8 @@ function isControlSequence(name: string): boolean {
  * when the text is not a definition this reader understands; the name, when
  * one could be read, is then recorded as unrenderable.
  */
-function readDefinition(s: string, word: string, at: number, table: MacroTable, latex: boolean): number {
+function readDefinition(s: string, word: string, at: number, defs: Defs, global: boolean, latex: boolean): number {
+  const g = global || word === 'gdef' || word === 'xdef';
   let i = at;
   if (word === 'newcommand' || word === 'renewcommand' || word === 'providecommand' || word === 'DeclareRobustCommand' || word === 'DeclareMathOperator') {
     let star = false;
@@ -310,16 +411,16 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
 
     if (word === 'DeclareMathOperator') {
       if (s.charCodeAt(i) !== 123) {
-        table.set(name, null);
+        defs.set(name, null, g);
         return -1;
       }
       const close = groupEnd(s, i, MAX_BODY);
       if (close < 0) {
-        table.set(name, null);
+        defs.set(name, null, g);
         return -1;
       }
       const text = s.slice(i + 1, close);
-      table.set(name, { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` });
+      defs.set(name, { nargs: 0, body: `\\operatorname${star ? '*' : ''}{${text}}` }, g);
       return close + 1;
     }
 
@@ -329,7 +430,7 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
       const close = bracketEnd(s, i, 10);
       const n = close > 0 ? Number(s.slice(i + 1, close).trim()) : NaN;
       if (!Number.isInteger(n) || n < 0 || n > 9) {
-        table.set(name, null);
+        defs.set(name, null, g);
         return -1;
       }
       nargs = n;
@@ -337,7 +438,7 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
       if (s.charCodeAt(i) === 91) {
         const end = bracketEnd(s, i, MAX_BODY);
         if (end < 0) {
-          table.set(name, null);
+          defs.set(name, null, g);
           return -1;
         }
         optional = s.slice(i + 1, end);
@@ -345,12 +446,12 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
       }
     }
     if (s.charCodeAt(i) !== 123) {
-      table.set(name, null);
+      defs.set(name, null, g);
       return -1;
     }
     const close = groupEnd(s, i, MAX_BODY);
     if (close < 0) {
-      table.set(name, null);
+      defs.set(name, null, g);
       return -1;
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
@@ -358,10 +459,10 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
       // \providecommand keeps a meaning that already exists. A built-in
       // meaning is unknowable here (MathJax is not loaded), so a name this
       // table does not hold could be either: it renders nothing.
-      if (table.get(name) === undefined) table.set(name, null);
+      if (defs.get(name) === undefined) defs.set(name, null, g);
       return close + 1;
     }
-    table.set(name, { nargs, optional, body });
+    defs.set(name, { nargs, optional, body }, g);
     return close + 1;
   }
 
@@ -379,16 +480,16 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
       i += 2;
     }
     if (s.charCodeAt(i) !== 123) {
-      table.set(name, null);
+      defs.set(name, null, g);
       return -1;
     }
     const close = groupEnd(s, i, MAX_BODY);
     if (close < 0) {
-      table.set(name, null);
+      defs.set(name, null, g);
       return -1;
     }
     const body = latex ? stripComments(s.slice(i + 1, close)) : s.slice(i + 1, close);
-    table.set(name, { nargs, body });
+    defs.set(name, { nargs, body }, g);
     return close + 1;
   }
 
@@ -398,7 +499,7 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
     i = skipTokenSpaces(s, i);
     if (s.charCodeAt(i) !== 92) return -1;
     const end = controlEnd(s, i);
-    table.set(s.slice(i, end), null);
+    defs.set(s.slice(i, end), null, g);
     // \futurelet\cs leaves the two tokens it peeks at in place.
     if (word === 'futurelet') return end;
     i = isLetter(s.charCodeAt(i + 1)) ? skipTokenSpaces(s, end) : end;
@@ -419,12 +520,12 @@ function readDefinition(s: string, word: string, at: number, table: MacroTable, 
   i = skipTokenSpaces(s, i);
   if (s.charCodeAt(i) === 92) {
     const end = controlEnd(s, i);
-    table.set(s.slice(i, end), null);
+    defs.set(s.slice(i, end), null, g);
     return end;
   }
   if (s.charCodeAt(i) === 123) {
     const close = groupEnd(s, i, 200);
-    if (close > 0) table.set(`\\${s.slice(i + 1, close).trim()}`, null);
+    if (close > 0) defs.set(`\\${s.slice(i + 1, close).trim()}`, null, g);
   }
   return -1;
 }
@@ -445,7 +546,7 @@ function definedName(s: string, at: number): string | undefined {
  * define. Used when a definition could not be read: what follows it is not
  * known to run (KaTeX stops at the error), nor known not to.
  */
-function poisonDefinitions(s: string, from: number, table: MacroTable): void {
+function poisonDefinitions(s: string, from: number, defs: Defs): void {
   for (let i = from; i < s.length; i++) {
     if (s.charCodeAt(i) !== 92) continue;
     if (!isLetter(s.charCodeAt(i + 1))) {
@@ -455,7 +556,7 @@ function poisonDefinitions(s: string, from: number, table: MacroTable): void {
     const end = wordEnd(s, i + 1);
     if (DEFINERS.has(s.slice(i + 1, end))) {
       const name = definedName(s, end);
-      if (name) table.set(name, null);
+      if (name) defs.set(name, null, true);
     }
     i = end - 1;
   }
@@ -467,25 +568,37 @@ function poisonDefinitions(s: string, from: number, table: MacroTable): void {
  * render: a definition in it is not modelled, or could not be read (then
  * every name a later definer in it would define is marked unrenderable).
  */
-function takeDefinitions(tex: string, table: MacroTable, latex: boolean): string | undefined {
+function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | undefined {
   if (tex.indexOf('\\') < 0) return tex;
   let out = '';
   let from = 0;
   // Set by a definition that is read but not modelled: the formula renders
   // nothing, but later definitions in it are still recorded.
   let dead = false;
+  // Groups open inside the formula. A definition in one is local to it,
+  // which one pass of expansion cannot follow: its name renders nothing.
+  let depth = 0;
+  const defs: Defs = {
+    get: (name) => scopes.get(name),
+    set: (name, macro, global) => scopes.set(name, depth > 0 && !global ? null : macro, global)
+  };
   for (let i = 0; i < tex.length; i++) {
-    if (tex.charCodeAt(i) !== 92) continue;
+    const c = tex.charCodeAt(i);
+    if (c === 123) depth++;
+    else if (c === 125) depth--;
+    if (c !== 92) continue;
     if (!isLetter(tex.charCodeAt(i + 1))) {
       i++;
       continue;
     }
     const end = wordEnd(tex, i + 1);
     const word = tex.slice(i + 1, end);
+    if (word === 'begin' || word === 'left' || word === 'begingroup' || word === 'bgroup') depth++;
+    else if (word === 'end' || word === 'right' || word === 'endgroup' || word === 'egroup') depth--;
     if (DEFINERS.has(word)) {
-      const after = readDefinition(tex, word, end, table, latex);
+      const after = readDefinition(tex, word, end, defs, globalBefore(tex, i), latex);
       if (after < 0) {
-        poisonDefinitions(tex, end, table);
+        poisonDefinitions(tex, end, defs);
         return undefined;
       }
       if (!MODELLED.has(word)) dead = true;
@@ -707,20 +820,40 @@ function lineEnd(s: string, i: number): number {
 
 /**
  * The LaTeX scanner. Walks the text once, in order: comments and verbatim are
- * skipped, definitions outside math go into `table`, math regions go to
- * `emit`. Stops once `stopAt` is passed.
+ * skipped, groups are followed, definitions outside math go into `scopes`,
+ * math regions go to `emit`. Stops once `stopAt` is passed.
  */
-function scanLatex(s: string, table: MacroTable, stopAt: number, emit: Emit): void {
+function scanLatex(s: string, scopes: Scopes, stopAt: number, emit: Emit): void {
   let i = 0;
   const n = s.length;
   // End of the line holding the last inline-verbatim command. Positions only
   // grow, so it is recomputed only once the scan has passed it.
   let eol = -1;
+  // True when a `{` here may open an argument: after a control sequence,
+  // `}`, `]` or `*`, with only spaces, one line end or comments between.
+  let arg = false;
   while (i < n && i <= stopAt) {
     const c = s.charCodeAt(i);
     if (c === 37) {
       // Comment to end of line.
       i = lineEnd(s, i);
+      continue;
+    }
+    if (isSpace(c) || c === 10) {
+      if (c === 10 && blankLineAt(s, i + 1)) arg = false;
+      i++;
+      continue;
+    }
+    if (c === 123) {
+      if (!scopes.push(arg ? ARG : PLAIN)) return;
+      arg = false;
+      i++;
+      continue;
+    }
+    if (c === 125) {
+      scopes.pop(PLAIN, ARG);
+      arg = true;
+      i++;
       continue;
     }
     if (c === 36) {
@@ -730,18 +863,22 @@ function scanLatex(s: string, table: MacroTable, stopAt: number, emit: Emit): vo
       // After a malformed region the pairing of later dollars is unknown, so
       // the rest of the paragraph renders nothing.
       i = r ? r.end : paragraphEnd(s, i);
+      arg = false;
       continue;
     }
     if (c !== 92) {
+      arg = c === 93 || (c === 42 && arg);
       i++;
       continue;
     }
+    arg = true;
     const d = s.charCodeAt(i + 1);
     if (!isLetter(d)) {
       if (d === 40 || d === 91) {
         const r = scanLatexMath(s, i, i + 2, d === 40 ? '\\)' : '\\]');
         if (r && !emit(r)) return;
         i = r ? r.end : paragraphEnd(s, i);
+        arg = false;
         continue;
       }
       i += 2; // \$ \% \\ \{ ...
@@ -749,7 +886,7 @@ function scanLatex(s: string, table: MacroTable, stopAt: number, emit: Emit): vo
     }
     const end = wordEnd(s, i + 1);
     const word = s.slice(i + 1, end);
-    if (word === 'begin') {
+    if (word === 'begin' || word === 'end') {
       const open = skipSpaces(s, end, false);
       if (s.charCodeAt(open) !== 123) {
         i = end;
@@ -761,18 +898,38 @@ function scanLatex(s: string, table: MacroTable, stopAt: number, emit: Emit): vo
         continue;
       }
       const env = s.slice(open + 1, close);
+      const start = i;
+      i = close + 1;
+      // `document` opens no group: LaTeX ends the one \begin opened.
+      if (word === 'end') {
+        if (env !== 'document') scopes.pop(ENV);
+        continue;
+      }
       if (VERBATIM_ENVS.has(env)) {
         const stop = s.indexOf(`\\end{${env}}`, close + 1);
         i = stop < 0 ? n : stop + env.length + 6;
+        arg = false;
         continue;
       }
       if (MATH_ENVS.has(env) || BARE_MATH_ENVS.has(env)) {
-        const r = scanLatexMath(s, i, close + 1, env);
+        const r = scanLatexMath(s, start, close + 1, env);
         if (r && !emit(r)) return;
-        i = r ? r.end : paragraphEnd(s, i);
+        i = r ? r.end : paragraphEnd(s, start);
+        arg = false;
         continue;
       }
-      i = close + 1;
+      if (env !== 'document' && !scopes.push(ENV)) return;
+      continue;
+    }
+    if (word === 'begingroup' || word === 'bgroup') {
+      if (!scopes.push(word === 'bgroup' ? PLAIN : SEMI)) return;
+      arg = false;
+      i = end;
+      continue;
+    }
+    if (word === 'endgroup' || word === 'egroup') {
+      scopes.pop(word === 'egroup' ? PLAIN : SEMI);
+      i = end;
       continue;
     }
     if (word === 'verb' || word === 'lstinline' || word === 'mintinline' || word === 'url' || word === 'path') {
@@ -802,7 +959,8 @@ function scanLatex(s: string, table: MacroTable, stopAt: number, emit: Emit): vo
       continue;
     }
     if (DEFINERS.has(word)) {
-      const after = readDefinition(s, word, end, table, true);
+      const after = readDefinition(s, word, end, scopes, globalBefore(s, i), true);
+      if (after >= 0) arg = false;
       i = after < 0 ? end : after;
       continue;
     }
@@ -1232,27 +1390,27 @@ export function formulasIn(
   const stopAt = toLine + 1 >= src.lineCount ? text.length : lines.lineStart(toLine + 1) - 1;
   const latex = kind === 'latex';
 
-  const table = latex ? new MacroTable() : settingsTable(options.settingsMacros);
+  // Markdown: VS Code runs KaTeX with globalGroup, so a definition persists.
+  const scopes = new Scopes(latex ? new MacroTable() : settingsTable(options.settingsMacros), !latex);
   const budget: Budget = { expansions: MAX_CALL_EXPANSIONS };
   const found: DocFormula[] = [];
   const emit = (r: RawRegion): boolean => {
-    // LaTeX: a definition inside math is local to it (math is a group).
-    // Markdown: VS Code runs KaTeX with globalGroup, so it persists.
-    const scope = latex ? new MacroTable(table) : table;
-    const body = takeDefinitions(r.tex, scope, latex);
-    if (r.end <= fromAt) return true;
-    if (body !== undefined) {
-      const tex = expand(body, scope, budget);
+    // LaTeX: math is a group, so a definition inside it is local to it.
+    if (latex && !scopes.push(PLAIN)) return false;
+    const body = takeDefinitions(r.tex, scopes, latex);
+    if (body !== undefined && r.end > fromAt) {
+      const tex = expand(body, scopes.cur, budget);
       if (tex !== undefined) {
         const [startLine, startCol] = lines.locate(r.start);
         const [endLine, endCol] = lines.locate(r.end);
         found.push({ startLine, startCol, endLine, endCol, display: r.display, tex });
       }
     }
+    if (latex) scopes.pop(PLAIN);
     return found.length < MAX_RESULTS;
   };
 
-  if (latex) scanLatex(text, table, stopAt, emit);
+  if (latex) scanLatex(text, scopes, stopAt, emit);
   else scanMarkdown(text, kind === 'notebook-markdown', stopAt, emit);
   return found;
 }
