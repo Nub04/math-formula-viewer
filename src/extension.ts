@@ -251,6 +251,14 @@ function logFailure(stage: string, context: string, err: unknown): void {
   channel.appendLine(`  ${context}`);
 }
 
+/**
+ * A syntax table that could not be read or was refused. The engine reports
+ * each dialect once, and its languages then render nothing.
+ */
+function logDialectFailure(dialectId: string, err: unknown): void {
+  logFailure('load', `dialect ${dialectId}`, err);
+}
+
 /** The engine, loaded the first time it is needed. */
 let engineModule: typeof EngineModule | undefined;
 
@@ -278,7 +286,7 @@ function computeLatex(
 ): string | undefined {
   const config = currentConfig();
   if (!config.enable || !hasDialect(document.languageId)) return undefined;
-  const dialect = engine().dialectFor(document.languageId);
+  const dialect = engine().dialectFor(document.languageId, logDialectFailure);
   if (!dialect) return undefined;
 
   const limits = limitsFor(config.maxLength);
@@ -539,7 +547,7 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
 
   const config = currentConfig();
   const wanted = config.enable && config.inline && hasDialect(editor.document.languageId);
-  const dialect = wanted ? engine().dialectFor(editor.document.languageId) : undefined;
+  const dialect = wanted ? engine().dialectFor(editor.document.languageId, logDialectFailure) : undefined;
   if (!dialect) {
     clearDecorations(editor);
     settled.set(editor, pass);

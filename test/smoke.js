@@ -615,6 +615,10 @@ async function main() {
   // --- a dialect table that cannot be read renders nothing -----------------
   const provider0 = registered.hovers[0].provider;
   const rustLine = ['    let y = (a * a + b * b).sqrt();'];
+  // A load failure is written to the extension's output channel, as one
+  // failure: a header line and a context line naming the dialect.
+  const injectedLines = [];
+  const linesBeforeRust = outputLines.length;
   failDialectRead = 'rust.json';
   let rustHover;
   let rustThrew = null;
@@ -626,19 +630,22 @@ async function main() {
   }
   failDialectRead = null;
   check('an unreadable dialect table gives no hover and no throw', rustHover === undefined && rustThrew === null, rustThrew || 'a hover was produced');
+  const rustLog = outputLines.slice(linesBeforeRust);
   check(
     'an unreadable dialect table is tried once and logged once',
-    dialectReads.filter((f) => f === 'rust.json').length === 1 && consoleErrors.length === 1,
-    `reads ${dialectReads.join(', ')}; errors ${consoleErrors.join(' | ')}`
+    dialectReads.filter((f) => f === 'rust.json').length === 1 && rustLog.length === 2 && rustLog.join(' ').includes('rust'),
+    `reads ${dialectReads.join(', ')}; channel ${rustLog.join(' | ')}`
   );
+  check('a dialect load failure goes to the output channel, not the console', consoleErrors.length === 0, consoleErrors.join(' | '));
   const rustAgain = await provider0.provideHover(makeDoc('rust', rustLine), new Position(0, rustLine[0].indexOf('sqrt')), liveToken);
   check('the failed dialect stays silent afterwards', rustAgain === undefined);
+  injectedLines.push(...outputLines.slice(linesBeforeRust));
 
   // --- a dialect table of the wrong shape is refused when it is read -------
   const luaLine = ['local y = math.sqrt(a * a + b * b)'];
   const luaAt = new Position(0, luaLine[0].indexOf('sqrt'));
   corruptDialectRead = 'lua.json';
-  const errorsBeforeLua = consoleErrors.length;
+  const linesBeforeLua = outputLines.length;
   const luaResults = [];
   for (let i = 0; i < 3; i++) {
     try {
@@ -655,9 +662,12 @@ async function main() {
   );
   check(
     'a malformed dialect table is read once and logged once',
-    dialectReads.filter((f) => f === 'lua.json').length === 1 && consoleErrors.length === errorsBeforeLua + 1,
-    `reads ${dialectReads.join(', ')}; errors ${consoleErrors.slice(errorsBeforeLua).join(' | ')}`
+    dialectReads.filter((f) => f === 'lua.json').length === 1 &&
+      outputLines.length === linesBeforeLua + 2 &&
+      outputLines.slice(linesBeforeLua).join(' ').includes('lineComment'),
+    `reads ${dialectReads.join(', ')}; channel ${outputLines.slice(linesBeforeLua).join(' | ')}`
   );
+  injectedLines.push(...outputLines.slice(linesBeforeLua));
 
   // --- every language loads its table, and renders from it -----------------
   const SAMPLE = {
@@ -667,7 +677,7 @@ async function main() {
     javascript: '    const y = Math.sqrt(a * a + b * b);',
     hpppl: '  Y:=SQRT(A*A+B*B);',
   };
-  const errorsBefore = consoleErrors.length;
+  const linesBefore = outputLines.length;
   for (const lang of langs) {
     const line = SAMPLE[lang] || '    double y = sqrt(a * a + b * b);';
     const col = line.toLowerCase().indexOf('sqrt');
@@ -680,7 +690,11 @@ async function main() {
     dialectFiles.length > 0 && readOnce && dialectReads.length === dialectFiles.length,
     `reads: ${dialectReads.join(', ')}`
   );
-  check('no dialect failed to load', consoleErrors.length === errorsBefore, consoleErrors.slice(errorsBefore).join(' | '));
+  check(
+    'no dialect failed to load',
+    outputLines.length === linesBefore && consoleErrors.length === 0,
+    [...outputLines.slice(linesBefore), ...consoleErrors].join(' | ')
+  );
   // Every language resolves through the JSON path: a check that wrongly
   // refused a shipped table would show up here, and nowhere in the corpus or
   // unit runs, which use the TypeScript tables. Lua and Rust were broken on
@@ -692,7 +706,7 @@ async function main() {
   fs.readFileSync = readFileSync;
 
   // --- nothing was silently swallowed --------------------------------------
-  const realErrors = outputLines.filter((l) => !/previewInComments|enable=false/.test(l));
+  const realErrors = outputLines.filter((l) => !injectedLines.includes(l) && !/previewInComments|enable=false/.test(l));
   check(
     'no errors written to the output channel',
     realErrors.length === 0,

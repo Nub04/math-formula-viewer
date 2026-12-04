@@ -49,27 +49,43 @@ if (typeof MFV_JSON_DIALECTS === 'boolean' && MFV_JSON_DIALECTS) {
 /** Dialect id -> dialect, or null when it could not be loaded. */
 const loaded = new Map<string, Dialect | null>();
 
+/** Receives a dialect that could not be loaded, once per dialect. */
+export type LoadFailureReport = (dialectId: string, err: unknown) => void;
+
+/** Where load failures go when the caller names nowhere: the host console. */
+const toConsole: LoadFailureReport = (id, err) => {
+  console.error(`math-formula-viewer: dialect ${id} could not be loaded`, err);
+};
+
 /**
  * Look up the dialect that handles a VS Code language id, loading it on
  * first use.
  *
+ * @param report where a load failure is reported; the extension passes its
+ *               output channel. Defaults to the console.
  * @returns the dialect, or `undefined` when the language is unsupported or
- *          its table could not be read. A table that cannot be read is
- *          logged once to the extension host console and not retried: the
- *          language then renders nothing rather than anything partial.
+ *          its table could not be read or was refused. Such a table is
+ *          reported once and not retried: the language then renders nothing
+ *          rather than anything partial.
  */
-export function dialectFor(languageId: string): Dialect | undefined {
+export function dialectFor(languageId: string, report: LoadFailureReport = toConsole): Dialect | undefined {
   const id = dialectIdFor(languageId);
   if (id === undefined) return undefined;
   let dialect = loaded.get(id);
   if (dialect === undefined) {
+    let failed = false;
+    let failure: unknown;
     try {
       dialect = load(id) ?? null;
     } catch (err) {
-      console.error(`math-formula-viewer: dialect ${id} could not be loaded`, err);
       dialect = null;
+      failed = true;
+      failure = err;
     }
+    // Remembered before it is reported, so a reporter that throws cannot
+    // make the load run again.
     loaded.set(id, dialect);
+    if (failed) report(id, failure);
   }
   return dialect ?? undefined;
 }
