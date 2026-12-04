@@ -35,6 +35,8 @@ const MAX_CHARS = 256;
  *   o  an operator table, `{ spelling: [precedence, meaning, 'R'?] }`
  *   c  a table of strings (`conventions`)
  *   s  a string of at most 256 characters
+ *   e  at most 8 ASCII letters (exponent letters, which the emitter puts in a
+ *      character class, so no other character may appear)
  *   b  true or false
  *   t  'c' or 'python'
  */
@@ -54,7 +56,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   member: 'L',
   numSuffix: 'L',
   imagSuffix: 'l',
-  expLetters: 's',
+  expLetters: 'e',
   radixLiterals: 'b',
   indexParens: 'b',
   identExtra: 's',
@@ -87,6 +89,10 @@ function isWord(v: unknown): boolean {
   return typeof v === 'string' && v.length > 0 && v.length <= MAX_WORD;
 }
 
+function isAsciiLetter(ch: string): boolean {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+}
+
 function isList(v: unknown): v is unknown[] {
   return Array.isArray(v) && v.length <= MAX_ITEMS;
 }
@@ -117,6 +123,7 @@ function follows(rule: string, v: unknown): boolean {
     case 'o': return isTable(v) && Object.values(v).every(isOpEntry);
     case 'c': return isTable(v) && Object.values(v).every(isWord);
     case 's': return typeof v === 'string' && v.length <= MAX_CHARS;
+    case 'e': return typeof v === 'string' && v.length <= 8 && [...v].every(isAsciiLetter);
     case 'b': return typeof v === 'boolean';
     case 't': return v === 'c' || v === 'python';
     default: return false;

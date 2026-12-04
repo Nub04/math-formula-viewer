@@ -50,6 +50,11 @@ test('a field of the wrong shape is refused', () => {
     ['radixLiterals', 'yes'],
     ['ternary', 'lisp'],
     ['expLetters', 4],
+    // Exponent letters go into a character class: only letters may.
+    ['expLetters', 'z-a'],
+    ['expLetters', '\\'],
+    ['expLetters', ']'],
+    ['expLetters', 'é'],
     ['conventions', { 'log/2': 2 }],
     ['conventions', ['log/2']]
   ];
