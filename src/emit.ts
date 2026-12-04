@@ -486,12 +486,14 @@ function dropTypeArgs(args: Node[], dialect: Dialect): Node[] {
 }
 
 /**
- * Record the constants a template draws, e (`e^{x}`) and i (`cis`,
- * `complex`), so that a variable of the same look on the statement is
- * found; where one is, spell them `\exp(x)` and `\sqrt{-1}`.
+ * Record the constants a template draws, e (`e^{x}`), i (`cis`,
+ * `complex`) and the width n of a wrapping operation, so that a variable
+ * of the same look on the statement is found; where one is, spell e and i
+ * `\exp(x)` and `\sqrt{-1}` (a variable n beside the width is not drawn).
  */
 function templateConstants(latex: string, dialect: Dialect): string {
   let out = latex;
+  if (out.includes('2^{n}')) noteDrawn(dialect, 'k:n', 'n');
   if (out.includes('{i ') || out.includes(' i\\,')) {
     if (dialect.literal?.has('k:i')) out = out.split('{i ').join('{\\sqrt{-1}\\, ').split(' i\\,').join(' \\sqrt{-1}\\,');
     else noteDrawn(dialect, 'k:i', 'i');

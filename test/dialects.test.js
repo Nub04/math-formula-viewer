@@ -554,6 +554,13 @@ line('swift wrapping differences group to the left', 'swift', 'let r = x &- y &-
 line('swift a wrapping sum inside a sum', 'swift', 'let r = x + (a &+ b)', 'r = x + \\left(\\left(a + b\\right) \\bmod 2^{n}\\right)');
 // The width n is not a variable n on the same line.
 silent('swift a variable n beside the width', 'swift', 'let r = n &* 3');
+// Rust spells the same three operations as methods.
+line('rust wrapping_mul', 'rust', 'let w = a.wrapping_mul(b);', 'w = \\left(a \\cdot b\\right) \\bmod 2^{n}');
+line('rust wrapping_add of a product', 'rust', 'let s = x.wrapping_add(y * z);', 's = \\left(x + y \\cdot z\\right) \\bmod 2^{n}');
+silent('rust wrapping_sub on a variable n', 'rust', 'let m = n.wrapping_sub(k);');
+// Other wrapping methods are not these operations modulo 2^n.
+silent('rust wrapping_div stays undrawn', 'rust', 'let q = a.wrapping_div(b);');
+silent('rust wrapping_neg stays undrawn', 'rust', 'let q = a.wrapping_neg();');
 
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');

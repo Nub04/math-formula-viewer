@@ -17,6 +17,7 @@
  * Template placeholders are those of `ops.ts`; `#n` is the n-th argument.
  */
 
+import { INFIX_NOTATION, P } from './ops';
 import type { FuncSpec } from './types';
 
 /** Where in the source a notation may be reached from. */
@@ -131,6 +132,13 @@ const N: Record<string, Notation> = {
   mul: { at: { 2: fn('#(1) \\cdot #(2)', 30) }, method: false },
   div: { at: { 2: fn('\\frac{#1}{#2}') }, method: false },
   negate: { at: { 1: fn('-#(1)', 50) }, method: false },
+
+  // Wrapping arithmetic, Rust's `a.wrapping_mul(b)`: the operation modulo
+  // 2^n, as Swift's `&*` and Zig's `*%` (see `ops.ts`). Not the other
+  // `wrapping_` methods, which are not these operations reduced.
+  wrappingadd: { at: { 2: fn(INFIX_NOTATION.wadd.latex, P.MOD) } },
+  wrappingsub: { at: { 2: fn(INFIX_NOTATION.wsub.latex, P.MOD) } },
+  wrappingmul: { at: { 2: fn(INFIX_NOTATION.wmul.latex, P.MOD) } },
 
   // Special functions.
   gamma: { at: { 1: op1('\\Gamma') } },
