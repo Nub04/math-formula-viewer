@@ -142,7 +142,9 @@ shown in the VS Code status bar: if it is something else, add that id to
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
 with 11 runs (heap after forced GC, median). Rows marked "stub" replace
 MathJax with a two-line stand-in, so they measure the engine alone; rows
-marked "MathJax" use the real `dist/render.js`.
+marked "MathJax" use the real `dist/render.js`. The activation row is from
+the stub processes (the MathJax processes measure 59 KB). All figures are
+Node's; the extension host runs Electron's V8.
 
 | | |
 |---|---|
@@ -154,9 +156,9 @@ marked "MathJax" use the real `dist/render.js`.
 | Heap after one C++ hover, stub | 723 KB |
 | Heap after a hover in all 43 language ids, stub | ~1484 KB, 1463 to 1484 KB from run to run |
 | Heap after the first render, MathJax | 6.29 MB |
-| Heap after idle release, MathJax | 3.81 MB, and the same after each of three more reload-and-release cycles (3.81 to 3.87 MB) |
-| First hover, cold (engine, C table, MathJax, render) | ~71 ms |
-| First new hover after an idle release | ~16 ms |
+| Heap after idle release, MathJax | 3.81 MB; 3.81 to 3.87 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~74 ms |
+| First new hover after an idle release | ~18 ms, or ~69 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
 
 Memory. Every result is kept in a bounded LRU cache, and what the extension
@@ -179,11 +181,12 @@ loads on demand is released when it is idle.
   The renderer is loaded with `require` for this reason (see How it works).
 - The release was kept because it passed the bar set before measuring it:
   at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
-  off, from 6.29 MB to 3.81 MB. Most of what remains is compiled code that
-  V8 keeps in its compilation cache, which is also why a reload costs 16 ms
-  against 71 ms cold. V8 drops it under memory pressure: after a
-  `last-resort` GC the heap is back at its level before the first render.
-  Three release cycles in a row leave the heap within 60 KB of the first.
+  off, from 6.29 MB to 3.81 MB. The rest goes too under the GC that V8 runs
+  under memory pressure (`last-resort`, which also empties its compilation
+  cache): after one, the heap is below its level at activation. A reload costs ~18 ms while V8 still holds
+  the compiled code, and ~69 ms, about the cold cost, once it has dropped
+  it. Three release cycles in a row moved the figure after release from
+  3.81 to 3.87 MB.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once: its language renders nothing
@@ -210,10 +213,11 @@ adds, within the bench's 10 KB noise. The fixes from the review of those
 rules added 1.0 KB to the engine and no cache. Benched in one session with
 5 runs against the build before them, they moved the heap after one C++
 hover by 1 KB and after a hover in every language by 3 KB, within the
-noise. Loading the renderer with `require` instead of `import()` took the
-heap after one C++ hover from 785 KB to 723 KB on the same bench, because
-Node's ESM loader is no longer started; the two new caches and the release
-timer added 4 KB to the heap after activation.
+noise. Loading the renderer with `require` instead of `import()`, benched
+against the commit before it, took the heap after one C++ hover from
+788 KB to 713 KB; the hover and redraw caches and the release timer, the
+rest of the change from 785 KB to 723 KB, added 13 KB to it and 4 KB to
+the heap after activation.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`), measured while the
