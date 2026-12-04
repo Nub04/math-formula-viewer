@@ -506,7 +506,9 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   const upper = isUpper(body);
   const lower = isLower(body);
   const pascal = !upper && !lower && /^[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)*$/.test(body);
-  const plain = ['pi', 'inf', 'nan'].includes(squash(body));
+  // A bare `pi` is π everywhere; a bare `inf` or `nan` only where the
+  // language defines it (`declared` below): in C it is a variable.
+  const plain = squash(body) === 'pi';
   // A bare name the language itself defines as a constant (JavaScript's
   // `Infinity`, C's `INFINITY`): one of its overrides.
   const declared = !qualified && !decorated && dialect?.conventions?.[last] === 'constant';

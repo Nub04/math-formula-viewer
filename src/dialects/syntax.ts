@@ -300,7 +300,8 @@ const python: SyntaxSpec = {
   // the largest element, and the second argument of `np.min(x, 1)`,
   // `torch.max(x, 1)` or `a.max(0)` is an axis, never an operand.
   // `cmath.polar(z)` returns the pair (|z|, arg z); it builds no number.
-  conventions: { '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse' }
+  // `inf` and `nan` are as good as built in (`from math import inf`).
+  conventions: { inf: 'constant', INF: 'constant', nan: 'constant', NAN: 'constant', '.max/1': 'refuse', '.max/2': 'refuse', '.min/1': 'refuse', '.min/2': 'refuse', '.polar/1': 'refuse' }
 };
 
 const hpppl: SyntaxSpec = {
@@ -730,7 +731,7 @@ const julia: SyntaxSpec = {
   // Julia's log(b, x) takes the base first; length(x) counts elements.
   // `maximum(f, xs)` is the largest f(x), not the max of f and xs.
   // `div(a, b)` truncates toward zero, as `÷` does.
-  conventions: { 'log/2': 'base-first', 'length/1': 'generic', 'maximum/2': 'refuse', 'minimum/2': 'refuse', 'div/2': 'truncdiv' }
+  conventions: { Inf: 'constant', NaN: 'constant', 'log/2': 'base-first', 'length/1': 'generic', 'maximum/2': 'refuse', 'minimum/2': 'refuse', 'div/2': 'truncdiv' }
 };
 
 /** MATLAB and Octave share a table: Octave's extras are spellings MATLAB never uses. */
@@ -785,7 +786,7 @@ const matlab: SyntaxSpec = {
   conditionWords: ['if', 'elseif', 'while', 'until'],
   directiveLeads: ['@'],
   // length(x) counts elements.
-  conventions: { 'length/1': 'generic' }
+  conventions: { inf: 'constant', Inf: 'constant', nan: 'constant', NaN: 'constant', 'length/1': 'generic' }
 };
 
 const r: SyntaxSpec = {
@@ -831,7 +832,7 @@ const r: SyntaxSpec = {
   imagSuffix: ['i'],
   directiveLeads: [],
   // R's t(X) is the transpose and Mod(z) the complex modulus.
-  conventions: { 't/1': 'transpose', 'mod/1': 'abs', 'length/1': 'generic' }
+  conventions: { Inf: 'constant', NaN: 'constant', 't/1': 'transpose', 'mod/1': 'abs', 'length/1': 'generic' }
 };
 
 const FORTRAN_OPS: Ops = {

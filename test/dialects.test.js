@@ -1349,6 +1349,15 @@ line('sage golden_ratio is phi', 'sage', 'y = golden_ratio * x', R`y = \varphi \
 silent('octave I may be the imaginary unit', 'octave', 'y = I * x;');
 line('matlab an assigned I is a variable', 'matlab', 'I = eye(3) * 2;', R`I = \operatorname{eye}\left(3\right) \cdot 2`);
 
+console.log('bare infinity');
+// A bare inf or nan is a constant only where the language defines one.
+line('c a bare inf is a variable', 'c', 'double y = inf - x;', R`y = \mathit{inf} - x`);
+line('java a bare inf is a variable', 'java', 'double y = inf - x;', R`y = \mathit{inf} - x`);
+line('c INFINITY is the constant', 'c', 'double y = INFINITY - x;', R`y = \infty - x`);
+line('julia Inf is the constant', 'julia', 'y = Inf - x', R`y = \infty - x`);
+line('matlab inf is the constant', 'matlab', 'y = inf - x;', R`y = \infty - x`);
+line('r Inf is the constant', 'r', 'y <- Inf - x', R`y = \infty - x`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
