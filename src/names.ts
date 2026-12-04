@@ -455,8 +455,11 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   const upper = isUpper(body);
   const lower = isLower(body);
   const pascal = !upper && !lower && /^[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)*$/.test(body);
-  const plain = ['pi', 'inf', 'nan', 'infinity'].includes(squash(body));
-  if (!upper && !lower && !(pascal && (qualified || plain))) return undefined;
+  const plain = ['pi', 'inf', 'nan'].includes(squash(body));
+  // A bare name the language itself defines as a constant (JavaScript's
+  // `Infinity`, C's `INFINITY`): one of its overrides.
+  const declared = !qualified && !decorated && dialect?.conventions?.[last] === 'constant';
+  if (!upper && !lower && !(pascal && (qualified || plain || declared))) return undefined;
   if (!upper && squash(body) === 'epsilon') return undefined;
 
   const tex = constantGrammar(body, !qualified && !decorated);
@@ -465,7 +468,7 @@ export function constantLatex(name: string, dialect?: Dialect): string | undefin
   // Bare: only the unmistakable ones, and decorated grammar forms such as
   // Rust's imported `FRAC_PI_2` or `LN_2`.
   const key = squash(body);
-  if (plain || key === 'infinity') return tex;
+  if (plain || declared) return tex;
   if (upper && (body.includes('_') || key === 'tau') && key !== 'e') return tex;
   return undefined;
 }

@@ -98,7 +98,8 @@ const c: SyntaxSpec = {
   // `saturate` is HLSL's and Metal's; here it is a user function. CUDA's
   // intrinsic `__saturatef` still clamps. `I` is `complex.h`'s imaginary
   // unit in a statement declared `double complex`, which needs that header.
-  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag' }
+  // `INFINITY` is `math.h`'s.
+  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag', INFINITY: 'constant' }
 };
 
 const java: SyntaxSpec = {
@@ -169,7 +170,9 @@ const javascript: SyntaxSpec = {
   numSuffix: ['n'],
   declWords: ['const', 'let', 'var', 'export', 'static', 'readonly', 'public', 'private', 'protected'],
   ternary: 'c',
-  directiveLeads: ['@']
+  directiveLeads: ['@'],
+  // The global `Infinity` is the constant.
+  conventions: { Infinity: 'constant' }
 };
 
 const rust: SyntaxSpec = {

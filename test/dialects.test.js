@@ -489,6 +489,10 @@ line('cpp e assigned the constant e', 'cpp', 'auto e = std::numbers::e;', 'e = \
 line('scala a conversion is not a name', 'scala', 'val res = a.toDouble / b', '\\mathit{res} = \\frac{a}{b}');
 line('swift a variable pi beside the implicit member', 'swift', 'let res = pi - .pi', '\\mathit{res} = \\mathit{pi} - \\pi');
 line('julia a variable e beside the constant', 'julia', 'res = e - ℯ', '\\mathit{res} = e - \\exp\\left(1\\right)');
+// Infinity is a constant where the language defines it, a name elsewhere.
+line('python Infinity is a name', 'python', 'res = x / Infinity', '\\mathit{res} = \\frac{x}{\\mathit{Infinity}}');
+line('c INFINITY is the math.h macro', 'c', 'double res = x / INFINITY;', '\\mathit{res} = \\frac{x}{\\infty}');
+line('python a lower-case infinity is a name', 'python', 'res = x / infinity', '\\mathit{res} = \\frac{x}{\\mathit{infinity}}');
 // The same name, or the same constant spelled two ways, is one thing.
 line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mathit{res} = \\pi - \\pi');
 line('python different names stay styled', 'python', 'y = x0 + x1', 'y = x_{0} + x_{1}');
