@@ -24,7 +24,7 @@ Documents).
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
 | Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first |
-| MATLAB, Octave | `matlab`, `octave` | `length` counts elements |
+| MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
 | Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four entries as free form |

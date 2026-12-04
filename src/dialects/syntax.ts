@@ -793,7 +793,8 @@ const matlab: SyntaxSpec = {
   conditionWords: ['if', 'elseif', 'while', 'until'],
   directiveLeads: ['@'],
   // length(x) counts elements.
-  conventions: { inf: 'constant', Inf: 'constant', nan: 'constant', NaN: 'constant', 'length/1': 'generic' }
+  // `power(A, 2)` is `A.^2`, element-wise, not the matrix power.
+  conventions: { inf: 'constant', Inf: 'constant', nan: 'constant', NaN: 'constant', 'length/1': 'generic', 'power/2': 'generic' }
 };
 
 const r: SyntaxSpec = {

@@ -1453,6 +1453,11 @@ silent('java length() over 2', 'java', 'double h = s.length() / 2;');
 line('python len over 2', 'python', 'h = len(xs)/2', R`h = \frac{\operatorname{len}\left(\mathit{xs}\right)}{2}`);
 line('go len over a float', 'go', 'h := float64(len(xs))/2.0', R`h = \frac{\operatorname{len}\left(\mathit{xs}\right)}{2.0}`);
 
+console.log('matlab power is element-wise');
+// MATLAB's power(A, 2) is A.^2, element-wise: never the matrix power.
+line('matlab power is drawn by name', 'matlab', 'y = power(A, 2);', R`y = \operatorname{power}\left(A,\;2\right)`);
+line('octave power is drawn by name', 'octave', 'y = power(A, 2);', R`y = \operatorname{power}\left(A,\;2\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
