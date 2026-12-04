@@ -1228,6 +1228,14 @@ line('rust three quarters of x truncates', 'rust', 'let y = x * 3 / 4;', R`y = \
 line('rust a float literal is a fraction', 'rust', 'let y = x / 2.0;', R`y = \frac{x}{2.0}`);
 silent('rust a float beside an integer literal does not compile', 'rust', 'let y = 2.0 * x / 2;');
 
+console.log('matlab integer types');
+// MATLAB's integer types round a quotient to the nearest integer.
+silent('matlab int32 over int32', 'matlab', 'y = int32(7) / int32(2);');
+silent('matlab int32 over a double', 'matlab', 'y = int32(7) / 2;');
+silent('octave int32 over a double', 'octave', 'y = int32(7) / 2;');
+silent('matlab left division of an int32', 'matlab', 'y = 2 \\ int32(7);');
+line('matlab doubles still divide', 'matlab', 'y = 7 / 2;', R`y = \frac{7}{2}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

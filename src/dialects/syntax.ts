@@ -732,6 +732,7 @@ const julia: SyntaxSpec = {
 /** MATLAB and Octave share a table: Octave's extras are spellings MATLAB never uses. */
 const matlab: SyntaxSpec = {
   id: 'matlab',
+  roundedIntTypes: ['int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'],
   languages: ['matlab', 'octave'],
   lineComment: ['%', '#'],
   blockComment: [],

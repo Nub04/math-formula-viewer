@@ -331,6 +331,12 @@ export interface SyntaxSpec {
    * compile), so a `/` with one divides integers and truncates.
    */
   integerLiterals?: boolean;
+  /**
+   * Conversions to integer types whose arithmetic rounds to the nearest
+   * integer (MATLAB's `int32`, `uint8`): a `/` with such an operand is not
+   * drawn, for `int32(7) / 2` is 4, not 7/2.
+   */
+  roundedIntTypes?: string[];
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */

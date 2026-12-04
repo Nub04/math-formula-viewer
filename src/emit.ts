@@ -989,6 +989,22 @@ function isTypedInteger(node: Node, dialect: Dialect): boolean {
   return typed(node);
 }
 
+/** True when arithmetic holds a call to one of `names` (`int32(7) + 1`). */
+function holdsCall(node: Node, names: string[], dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'call':
+      return names.includes(node.name);
+    case 'group':
+      return holdsCall(node.inner, names, dialect);
+    case 'unary':
+      return holdsCall(node.arg, names, dialect);
+    case 'binary':
+      return holdsCall(node.l, names, dialect) || holdsCall(node.r, names, dialect);
+    default:
+      return false;
+  }
+}
+
 /** An integer literal, possibly signed or bracketed (`2`, `-1`, `(4)`, `3u32`). */
 function isPlainIntegerLiteral(node: Node, dialect: Dialect): boolean {
   if (node.t === 'group') return isPlainIntegerLiteral(node.inner, dialect);
@@ -1149,6 +1165,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
       // Without mixed arithmetic, one operand shown to be an integer makes both.
       if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
+      // MATLAB's integer types round a quotient to the nearest integer (int32(7) / 2 is 4).
+      if ((spec.sem === 'div' || spec.sem === 'hdiv' || spec.sem === 'ldiv') && dialect.roundedIntTypes && (holdsCall(node.l, dialect.roundedIntTypes, dialect) || holdsCall(node.r, dialect.roundedIntTypes, dialect))) throw syntaxError('a rounded integer division');
       // An integer literal that is never a float (Rust): the division is of integers.
       if (spec.sem === 'div' && dialect.integerLiterals && (isPlainIntegerLiteral(node.l, dialect) || isPlainIntegerLiteral(node.r, dialect))) {
         if (hasFloatOperand(node.l, dialect) || hasFloatOperand(node.r, dialect)) throw syntaxError('a float divided with an integer literal');
