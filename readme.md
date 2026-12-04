@@ -164,11 +164,15 @@ Node's; the extension host runs Electron's V8.
 Memory. Every result is kept in a bounded LRU cache, and what the extension
 loads on demand is released when it is idle.
 
-- Four caches, each capped by entry count and by bytes: rendered SVG data
-  URIs (192 entries, 2 MB, keyed by theme colour and LaTeX); LaTeX per
-  statement (2,048 entries, 512 KB, keyed by language, length limit and
+- Four caches, each capped by entry count and by a total weight: rendered
+  SVG data URIs (192 entries, 2 MB, keyed by theme colour and LaTeX); LaTeX
+  per statement (2,048 entries, 512 KB, keyed by language, length limit and
   text); the answer of each hover position (512 entries, 256 KB); and the
-  formulas of each screen drawn inline (32 entries, 256 KB). The last two
+  formulas of each screen drawn inline (32 entries, 256 KB). An entry
+  weighs the length of its key and text in UTF-16 code units, plus 16 per
+  formula of a screen. For a data URI, which is ASCII, that is its size in
+  bytes; for the others it is an estimate, and the entry cap bounds them
+  too. The last two
   are keyed by the document and its version, the language, the settings
   they depend on and the position or the visible lines. The version
   matters because whether a line sits inside a block comment depends on the
