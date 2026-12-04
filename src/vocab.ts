@@ -180,8 +180,8 @@ const N: Record<string, Notation> = {
   length: { at: { 1: fn('\\left\\|#1\\right\\|') }, method: false },
   /**
    * Methods that hand back the same value: an Option unwrapped, a copy, an
-   * Eigen expression evaluated. Drawn as their receiver, and never by
-   * themselves a reason to draw a line.
+   * Eigen expression evaluated, an iterator over a collection's values.
+   * Drawn as their receiver, and never by themselves a reason to draw a line.
    */
   unwrap: { at: { 1: fn('#1') }, free: false },
   clone: { at: { 1: fn('#1') }, free: false },
@@ -189,6 +189,8 @@ const N: Record<string, Notation> = {
   copied: { at: { 1: fn('#1') }, free: false },
   toowned: { at: { 1: fn('#1') }, free: false },
   eval: { at: { 1: fn('#1') }, free: false },
+  iter: { at: { 1: fn('#1') }, free: false },
+  intoiter: { at: { 1: fn('#1') }, free: false },
   distance: { at: { 2: fn('\\left\\|#1-#<2>\\right\\|') } },
   normalize: { at: { 1: fn('\\frac{#1}{\\left\\|#1\\right\\|}') } },
   transpose: { at: { 1: fn('#(1)^{\\mathsf{T}}', 60) } },

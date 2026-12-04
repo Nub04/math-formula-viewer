@@ -610,6 +610,11 @@ console.log('type arguments between a method and its call');
 line('rust turbofish on a method', 'rust', 'let t = v.sum::<f64>() * 2.0;', 't = \\left(\\textstyle\\sum v\\right) \\cdot 2.0');
 line('rust turbofish on a method of a call', 'rust', 'let t = a.abs().max::<f64>(b);', 't = \\max\\left(\\left|a\\right|,\\;b\\right)');
 
+// An iterator over a collection holds the same values.
+line('rust sum over an iterator', 'rust', 'let s = xs.iter().sum::<f64>();', 's = \\textstyle\\sum \\mathit{xs}');
+line('rust sum over an owning iterator', 'rust', 'let s: f64 = xs.into_iter().sum();', 's = \\textstyle\\sum \\mathit{xs}');
+silent('rust an iterator alone is not a formula', 'rust', 'let it = xs.iter();');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one
