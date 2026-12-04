@@ -428,6 +428,13 @@ eq('javascript or of two values stays an or', render('javascript', 'a | b'), 'a 
 line('java unsigned shift', 'java', 'int avg = (lo + hi) >>> 1;', '\\mathit{avg} = \\left(\\mathit{lo} + \\mathit{hi}\\right) \\mathbin{>\\!\\!>\\!\\!>} 1');
 eq('javascript unsigned shift', render('javascript', 'x >>> 3'), 'x \\mathbin{>\\!\\!>\\!\\!>} 3');
 
+// C's `I` is the imaginary unit only where `complex.h` is certain: a
+// declaration of type `double complex` uses that header's macro. Elsewhere
+// `I` may be a current.
+line('c complex.h I', 'c', 'double complex ce = cexp(I * theta);', '\\mathit{ce} = e^{i \\cdot \\theta}');
+line('c complex impedance', 'c', 'double complex z = r + I * w * l;', 'z = r + i \\cdot w \\cdot l');
+line('c I without complex is a name', 'c', 'double v = I * R;', 'v = I \\cdot R');
+
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
 // A plain `table[key]` would find Object.prototype members here and splice

@@ -163,10 +163,27 @@ function parseValues(text: string, dialect: Dialect, limits: Limits, allowTuple:
   }
 }
 
+/**
+ * The language as one statement reads it. A name the language's overrides
+ * tie to a type word (`'I:complex': 'imag'`, C's `complex.h` macro) is the
+ * imaginary unit in a statement declared with that type, and nowhere else.
+ */
+function dialectForStatement(statement: Statement, dialect: Dialect): Dialect {
+  const words = statement.typeWords;
+  const conventions = dialect.conventions;
+  if (!words || !conventions) return dialect;
+  const imag: string[] = [];
+  for (const key of Object.keys(conventions)) {
+    const colon = key.indexOf(':');
+    if (colon > 0 && conventions[key] === 'imag' && words.includes(key.slice(colon + 1))) imag.push(key.slice(0, colon));
+  }
+  return imag.length ? { ...dialect, imagNames: [...(dialect.imagNames ?? []), ...imag] } : dialect;
+}
+
 /** The display LaTeX for one statement, or `undefined` when it is not drawn. Never throws. */
 export function statementLatex(statement: Statement, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string | undefined {
   try {
-    return render(statement, dialect, limits);
+    return render(statement, dialectForStatement(statement, dialect), limits);
   } catch {
     return undefined;
   }

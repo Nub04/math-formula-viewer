@@ -28,6 +28,8 @@ export interface Statement {
   op?: string;
   /** True when the target was declared with an integer type (`int half = ...`). */
   declaredInt?: boolean;
+  /** The words of the type written before the target (`double complex z = ...` gives `double`, `complex`). */
+  typeWords?: string[];
   /** For `define`: the function name and its parameter names. */
   fn?: { name: string; params: string[] };
 }
@@ -353,6 +355,7 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
   const commas = topLevel(toks, tFrom, tTo, (t) => t.text === ',').filter((c) => angleDepth(toks, tFrom, c) === 0);
   const targets: string[] = [];
   let declaredInt = false;
+  let typeWords: string[] | undefined;
   if (commas.length) {
     const cuts = [tFrom - 1, ...commas, tTo];
     for (let c = 0; c + 1 < cuts.length; c++) {
@@ -370,7 +373,8 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
       if (!isTypePrefix(toks, tFrom, start)) return undefined;
       // The type is written before a name, so the name has no subscript or call.
       if (toks[start + 1] && start + 1 < tTo && toks[start + 1].text === '(') return undefined;
-      declaredInt = toks.slice(tFrom, start).some((t) => t.kind === 'ident' && (dialect.intTypes ?? []).includes(t.text));
+      typeWords = toks.slice(tFrom, start).filter((t) => t.kind === 'ident').map((t) => t.text);
+      declaredInt = typeWords.some((w) => (dialect.intTypes ?? []).includes(w));
     }
     targets.push(slice(seg, toks, start, tTo));
   }
@@ -396,5 +400,8 @@ function readTokens(seg: string, toks: Token[], from: number, to: number, dialec
     return [{ kind: 'define', text: slice(seg, toks, arrow[0] + 1, rhsTo), fn: { name: targets[0], params } }];
   }
 
-  return [declaredInt ? { kind: 'assign', text, targets, declaredInt } : { kind: 'assign', text, targets }];
+  const statement: Statement = { kind: 'assign', text, targets };
+  if (declaredInt) statement.declaredInt = true;
+  if (typeWords?.length) statement.typeWords = typeWords;
+  return [statement];
 }

@@ -92,8 +92,9 @@ const c: SyntaxSpec = {
   ternary: 'c',
   directiveLeads: ['#'],
   // `saturate` is HLSL's and Metal's; here it is a user function. CUDA's
-  // intrinsic `__saturatef` still clamps.
-  conventions: { 'saturate/1': 'generic' }
+  // intrinsic `__saturatef` still clamps. `I` is `complex.h`'s imaginary
+  // unit in a statement declared `double complex`, which needs that header.
+  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag' }
 };
 
 const java: SyntaxSpec = {
