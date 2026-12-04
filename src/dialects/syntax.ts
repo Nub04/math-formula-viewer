@@ -845,7 +845,8 @@ const r: SyntaxSpec = {
   imagSuffix: ['i'],
   directiveLeads: [],
   // R's t(X) is the transpose and Mod(z) the complex modulus.
-  conventions: { Inf: 'constant', NaN: 'constant', 't/1': 'transpose', 'mod/1': 'abs', 'length/1': 'generic' }
+  // `solve(A, b)` is the linear solve A^{-1} b and `solve(A)` the inverse.
+  conventions: { Inf: 'constant', NaN: 'constant', 't/1': 'transpose', 'mod/1': 'abs', 'length/1': 'generic', 'solve/1': 'inverse', 'solve/2': 'solve' }
 };
 
 const FORTRAN_OPS: Ops = {

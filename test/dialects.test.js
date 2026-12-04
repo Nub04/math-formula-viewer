@@ -1484,6 +1484,20 @@ line('python A.T.T', 'python', 'y = A.T.T', R`y = \left(A^{\mathsf{T}}\right)^{\
 line('python A.real.T', 'python', 'y = A.real.T', R`y = A_{\mathit{real}}^{\mathsf{T}}`);
 line('python A.T.sum()', 'python', 'y = A.T.sum()', R`y = \textstyle\sum A^{\mathsf{T}}`);
 
+console.log('solve');
+// `solve` is a linear solve only under a linear-algebra library, or in R.
+silent('python sympy solve', 'python', 'r = sp.solve(x**2 - 1, x)');
+silent('python a bare solve', 'python', 'r = solve(x**2 - 1, x)');
+silent('sage solve', 'sage', 'r = solve(x^2 == 1, x)');
+silent('python sympy.solve', 'python', 'x = sympy.solve(eq, x)');
+line('python np.linalg.solve', 'python', 'x = np.linalg.solve(A, b)', R`x = A^{-1} b`);
+line('python scipy.linalg.solve', 'python', 'x = scipy.linalg.solve(A, b)', R`x = A^{-1} b`);
+line('python torch.linalg.solve', 'python', 'x = torch.linalg.solve(A, b)', R`x = A^{-1} b`);
+line('r solve', 'r', 'beta <- solve(A, b)', R`\beta = A^{-1} b`);
+
+console.log('r solve of one argument');
+line('r solve of one matrix is its inverse', 'r', 'beta <- solve(t(X) %*% X) %*% t(X) %*% y', R`\beta = \left(X^{\mathsf{T}} X\right)^{-1} X^{\mathsf{T}} y`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

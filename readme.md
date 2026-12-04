@@ -11,7 +11,7 @@ Documents).
 | Language | VS Code language ids | Overrides |
 |---|---|---|
 | C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant; `std::max(a, b, comp)` takes a comparator |
-| Python | `python` | SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀ |
+| Python | `python` | SciPy's `constants.h` and `scipy.constants.epsilon_0` are the constants h and ε₀; `solve` is A^{-1} b only under `linalg` (SymPy's finds roots) |
 | Rust | `rust` | |
 | Java | `java` | `Collections.max(xs, cmp)` takes a comparator |
 | C# | `csharp` | `double.Epsilon` is the smallest subnormal; LINQ's one-argument `Max`, `Min` and `Sum` take a selector |
@@ -25,7 +25,7 @@ Documents).
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
 | Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first |
 | MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name |
-| R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements |
+| R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements; `solve(A, b)` is A^{-1} b and `solve(A)` the inverse |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |
 | Fortran, fixed form | `FortranFixedForm`, `fortran_fixed-form` | the same four entries as free form |
 | Lua | `lua` | |

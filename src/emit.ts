@@ -843,6 +843,7 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
     return emitGeneric(headOf(name), typed.map((a) => emitNode(a, dialect)), emittedNamed);
   }
   distributionCall(path, last, dialect);
+  symbolicSolve(path, last, args.length, dialect);
 
   // `n.toDouble()`, `x.toInt()`: a conversion of the receiver.
   if (valueReceiver && args.length === 0 && !named?.length) {
@@ -926,6 +927,23 @@ function distributionCall(path: string[], last: string, dialect: Dialect): void 
   if (path.length === 0 && !dialect.exactNames && last[0] !== last[0].toLowerCase()) throw syntaxError('a capitalised name that may be a distribution');
 }
 
+/** Qualifier segments of a linear-algebra library, where `solve(A, b)` is A^{-1} b. */
+const LINEAR_ALGEBRA_MODULES: ReadonlySet<string> = new Set(['linalg', 'LinearAlgebra']);
+
+/**
+ * Throw for a `solve` that may be symbolic: SymPy's and Sage's
+ * `solve(x**2 - 1, x)` find roots, and a factorization's `.solve(b)`
+ * (Eigen, nalgebra) is A^{-1} b of a matrix the call does not show. Only a
+ * linear-algebra library's (`np.linalg.solve`) or a language's own, by its
+ * convention (R's `solve`), is the linear solve.
+ */
+function symbolicSolve(path: string[], last: string, arity: number, dialect: Dialect): void {
+  if (last.toLowerCase() !== 'solve') return;
+  if (path.some((seg) => LINEAR_ALGEBRA_MODULES.has(seg))) return;
+  if (path.length === 0 && dialect.conventions?.[`${last}/${arity}`] !== undefined) return;
+  throw syntaxError('a solve that may be symbolic');
+}
+
 /** True for a call or method call of a name that is also a distribution (`beta(a, b)`). */
 function isDistributionCall(node: Node, dialect: Dialect): boolean {
   if (node.t === 'call') return DISTRIBUTION_WORDS.has(splitPath(node.name, dialect).last.toLowerCase());
@@ -965,6 +983,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
   // A method of `beta(a, b)` (`.pdf(x)`, `.rvs()`) shows it is a
   // distribution object, not the Beta function's value.
   if (isDistributionCall(node.recv, dialect)) throw syntaxError('a method of a distribution');
+  symbolicSolve(['()'], node.name, node.args.length + 1, dialect);
   const recv = emitNode(node.recv, dialect);
   if (node.paren === false) {
     const conversion = castOf(node.name, dialect);
