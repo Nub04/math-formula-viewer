@@ -190,6 +190,15 @@ export function calleeTex(name: string): string {
 }
 
 /**
+ * A literal's digits: its kind parameter cut off where `_` opens one
+ * (Fortran's `7_8`, `1.0_dp`), then its digit separators removed (`1_000`).
+ */
+function literalDigits(text: string, dialect?: Dialect): string {
+  const kind = dialect?.numSuffix.includes('_*') ? text.indexOf('_') : -1;
+  return stripDigitSeparators(kind > 0 ? text.slice(0, kind) : text);
+}
+
+/**
  * Render a numeric literal as LaTeX.
  *
  * Digit separators and type suffixes go, an imaginary suffix becomes `i`
@@ -198,11 +207,9 @@ export function calleeTex(name: string): string {
  * `1.5 \times 10^{-3}`. An input that sanitises away to nothing renders as `0`.
  */
 export function latexNumber(text: string, dialect?: Dialect): string {
-  let stripped = stripDigitSeparators(text);
+  let stripped = literalDigits(text, dialect);
   let imaginary = false;
   if (dialect) {
-    const kind = dialect.numSuffix.includes('_*') ? stripped.indexOf('_') : -1;
-    if (kind > 0) stripped = stripped.slice(0, kind);
     const imag = (dialect.imagSuffix ?? []).filter((s) => stripped.endsWith(s)).sort((a, b) => b.length - a.length)[0];
     if (imag && /[0-9.]$/.test(stripped.slice(0, -imag.length))) {
       stripped = stripped.slice(0, -imag.length);
@@ -720,7 +727,7 @@ function integerOperand(node: Node, dialect: Dialect): Node {
 
 /** True for an integer literal: digits with at most an integer type suffix (`7`, `2u`, `8i32`, `0x1F`). */
 function isIntegerLiteral(text: string, dialect: Dialect): boolean {
-  const v = stripDigitSeparators(text);
+  const v = literalDigits(text, dialect);
   if (v.length > 1 && v[0] === '0' && (v[1] === 'x' || v[1] === 'X')) return !v.includes('.') && !v.includes('p') && !v.includes('P');
   let i = 0;
   while (i < v.length && v[i] >= '0' && v[i] <= '9') i++;

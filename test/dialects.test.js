@@ -403,6 +403,11 @@ line('c distance2 stays a call', 'c', 'double d = distance2(a, b);', 'd = \\oper
 // Fortran: NINT rounds, SIGN(a, b) copies a sign, REAL(z) depends on z.
 line('fortran nint rounds', 'FortranFreeForm', 'i = nint(x)', 'i = \\operatorname{round}\\left(x\\right)');
 line('fortran sign of two', 'FortranFreeForm', 's = sign(a, b)', 's = \\operatorname{copysign}\\left(a,\\;b\\right)');
+// A Fortran `_` opens a kind parameter; it is never a digit separator.
+line('fortran integer kind suffix', 'FortranFreeForm', 'x = 7_8 / 2', 'x = \\operatorname{trunc}\\left(\\frac{7}{2}\\right)');
+line('fortran real kind number', 'FortranFreeForm', 'x = 1.0_8 / 3', 'x = \\frac{1.0}{3}');
+line('fortran named kind', 'FortranFreeForm', 'x = 1.0_dp / 3', 'x = \\frac{1.0}{3}');
+line('fortran named integer kind', 'FortranFreeForm', 'n = 12_int64 / 5', 'n = \\operatorname{trunc}\\left(\\frac{12}{5}\\right)');
 line('fortran real stays a call', 'FortranFreeForm', 'a = real(z) + 1', 'a = \\operatorname{real}\\left(z\\right) + 1');
 line('c sign of two stays a call', 'c', 'double s = sign(a, b);', 's = \\operatorname{sign}\\left(a,\\;b\\right)');
 // Parentheses index only a one-letter array; a named function stays a call.
