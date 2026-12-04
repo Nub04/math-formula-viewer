@@ -393,7 +393,7 @@ export function tokenize(
     }
 
     // MATLAB and Julia: `'` straight after a value is the adjoint, and `.'`
-    // the transpose. Anywhere else it opens a string, which is not maths.
+    // the transpose. Anywhere else it opens a string (below).
     if (quotePostfix && c === 39) {
       const prev = tokens[tokens.length - 1];
       const adjacent = prev !== undefined && prev.pos + prev.text.length === index;
@@ -405,7 +405,22 @@ export function tokenize(
         index++;
         continue;
       }
-      throw syntaxError(`string at ${index}`);
+    }
+
+    // A string literal in the language's own delimiters (or MATLAB's `'`
+    // not after a value), kept whole. One with an escape, a line break or no
+    // closing quote is not read.
+    if (dialect && (dialect.stringDelims.includes(input[index]) || (quotePostfix && c === 39))) {
+      const quote = input[index];
+      let j = index + 1;
+      while (j < length && input[j] !== quote) {
+        if (input[j] === '\\' || input[j] === '\n') throw syntaxError(`string at ${index}`);
+        j++;
+      }
+      if (j >= length) throw syntaxError(`unterminated string at ${index}`);
+      tokens.push({ kind: 'str', text: input.slice(index, j + 1), pos: index });
+      index = j + 1;
+      continue;
     }
 
     if (cls & C_IDENT_START || extra(index) || (lead.length > 0 && lead.indexOf(input[index]) >= 0 && isIdentStart(input[index + 1] ?? ''))) {

@@ -41,6 +41,25 @@ const RELATIONS: ReadonlySet<string> = new Set(['lt', 'gt', 'le', 'ge']);
 /** Words that start a lambda or a block: never part of an expression here. */
 const LAMBDA_TOKENS: ReadonlySet<string> = new Set(['=>', '->']);
 
+/** Longest string literal body drawn. */
+const MAX_STRING = 32;
+
+/**
+ * The text of a string literal token without its quotes, which must be
+ * ASCII letters, digits and spaces alone and at most {@link MAX_STRING}
+ * characters; anything else throws.
+ */
+function stringBody(text: string): string {
+  const body = text.slice(1, -1);
+  if (body.length === 0 || body.length > MAX_STRING) throw syntaxError('string not drawn');
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    const ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === ' ';
+    if (!ok) throw syntaxError('string not drawn');
+  }
+  return body;
+}
+
 /** True for an integer literal written with a leading zero (`010`, `00`, `010u`), not a decimal float (`010.5`, `0e1`). */
 function isZeroLed(text: string): boolean {
   if (text.length < 2 || text[0] !== '0' || text[1] < '0' || text[1] > '9') return false;
@@ -499,6 +518,21 @@ export class Parser {
   }
 
   /**
+   * One argument's value: an expression, or a string literal standing alone
+   * as a call's argument (`'fro'`, `mode='same'`). A string anywhere else
+   * (an operand, a subscript) fails to parse.
+   */
+  private argValue(close: string): Node {
+    const tok = this.peek();
+    if (tok.kind === 'str' && close === ')' && (this.at(',', 1) || this.at(')', 1))) {
+      this.next();
+      this.budget();
+      return { t: 'str', v: stringBody(tok.text) };
+    }
+    return this.expr(0);
+  }
+
+  /**
    * A comma separated argument list, the opening bracket already consumed.
    * `name = value` and Swift's `label: value` are keyword arguments.
    */
@@ -517,10 +551,10 @@ export class Parser {
       } else if (tok.kind === 'ident' && (this.at('=', 1) || (this.at(':', 1) && close === ')'))) {
         this.next();
         this.next();
-        named.push({ name: tok.text, value: this.expr(0) });
+        named.push({ name: tok.text, value: this.argValue(close) });
       } else {
         if (named.length > 0) throw syntaxError('positional argument after a keyword argument');
-        args.push(this.expr(0));
+        args.push(this.argValue(close));
       }
       if (!this.eat(',')) {
         if (this.eat(close)) {

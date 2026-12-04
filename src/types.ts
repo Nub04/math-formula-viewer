@@ -40,9 +40,10 @@ export const DEFAULT_LIMITS: Limits = {
  * - `num`   a numeric literal, including any exponent and type suffix
  * - `ident` an identifier or keyword
  * - `op`    an operator, matched greedily against the operator list
+ * - `str`   a string literal in one of the language's delimiters, quotes kept
  * - `eof`   the synthetic end-of-input token, always last
  */
-export type TokenKind = 'punct' | 'num' | 'ident' | 'op' | 'eof';
+export type TokenKind = 'punct' | 'num' | 'ident' | 'op' | 'str' | 'eof';
 
 /** A single token produced by the linear tokenizer. */
 export interface Token {
@@ -69,6 +70,16 @@ export interface NumNode {
 export interface NameNode {
   t: 'name';
   /** The identifier text, possibly qualified. */
+  v: string;
+}
+
+/**
+ * A string literal, only ever a call's option (`norm(A, 'fro')`,
+ * `mode='same'`). `v` is its text without the quotes: ASCII letters,
+ * digits and spaces only.
+ */
+export interface StrNode {
+  t: 'str';
   v: string;
 }
 
@@ -192,7 +203,8 @@ export type Node =
   | PostfixNode
   | CondNode
   | CastNode
-  | LambdaNode;
+  | LambdaNode
+  | StrNode;
 
 /**
  * One operator of a language, as the parser and emitter use it.

@@ -569,7 +569,29 @@ function constructorName(name: string): string {
   return name.endsWith('::new') ? name.slice(0, -5) : name;
 }
 
+/** True when a call passes a string literal. */
+function passesString(args: Node[], named: NamedArg[] | undefined): boolean {
+  return args.some((a) => a.t === 'str') || (named ?? []).some((kw) => kw.value.t === 'str');
+}
+
+/**
+ * True when a string may be drawn among a call's arguments: as an option of
+ * a call the vocabulary or the mathematical words know (`norm(A, 'fro')`,
+ * `np.convolve(x, h, mode='same')`), never as its first argument, where it
+ * would be the value itself (`float('inf')`, `Math.sqrt("4")`).
+ */
+function takesStringOption(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): boolean {
+  if (args[0]?.t === 'str') return false;
+  const { path, last } = splitPath(constructorName(name), dialect);
+  if (castOf(last, dialect)) return false;
+  const arity = callArity(args, named, dialect);
+  if (resolveName(constructorName(name), arity, 'free', dialect)) return true;
+  if (path.length && resolveName(last, arity + 1, 'method', dialect)) return true;
+  return isMathWord(last, dialect);
+}
+
 function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect): Emitted {
+  if (passesString(args, named) && !takesStringOption(name, args, named, dialect)) throw syntaxError('string');
   name = constructorName(name);
   const typed = dropTypeArgs(args, dialect);
   const vargs = vocabularyArgs(typed, named);
@@ -629,6 +651,8 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
 }
 
 function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect): Emitted {
+  // A string is drawn only as an option of a method the vocabulary knows.
+  if (passesString(node.args, node.named) && !resolveName(node.name, callArity(node.args, node.named, dialect) + 1, 'method', dialect)) throw syntaxError('string');
   const recv = emitNode(node.recv, dialect);
   if (node.paren === false) {
     const conversion = castOf(node.name, dialect);
@@ -820,7 +844,13 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       return emitNode(node.inner, dialect);
 
     case 'cast':
+      // `float('inf')` reads a number out of text: not drawn.
+      if (node.arg.t === 'str') throw syntaxError('string');
       return emitCast(node.to, emitNode(node.arg, dialect));
+
+    case 'str':
+      // Only ever a call's option (see the parser and `takesStringOption`).
+      return { tex: `\\text{\u201c${node.v}\u201d}`, prec: 100 };
 
     case 'index': {
       // An indexed name is an array: `pi[k]` is not the constant.

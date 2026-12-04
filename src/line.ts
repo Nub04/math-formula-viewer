@@ -61,7 +61,7 @@ export function labelLatex(target: string, dialect: Dialect, limits: Limits = DE
     case 'method':
       return { tex: emitNode(node, dialect).tex };
     case 'call': {
-      if (!node.name || node.named?.length) return undefined;
+      if (!node.name || node.named?.length || node.args.some((a) => a.t === 'str')) return undefined;
       if (dialect.indexParens) {
         const base = labelLatex(node.name, dialect, limits);
         if (!base) return undefined;

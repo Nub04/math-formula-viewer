@@ -637,6 +637,26 @@ silent('dart a lambda of nothing', 'dart', 'setState(() => count++);');
 silent('rust a closure with a pattern', 'rust', 'let s: f64 = xs.iter().map(|&x| x * x).sum();');
 silent('python lambda is not read', 'python', 'ys = map(lambda x: x * 2, xs)');
 
+// ------------------------------------------------- string options
+console.log('a string as the option of a known call');
+// A string literal is drawn only as an option of a call the vocabulary
+// knows, never its first argument and never an operand: the norm's kind,
+// a convolution's mode.
+line('python the norm of a kind', 'python', "n = np.linalg.norm(v, ord=1) + np.linalg.norm(M, 'fro')", 'n = \\left\\|v\\right\\|_{1} + \\left\\|M\\right\\|_{\\text{“fro”}}');
+line('octave the Frobenius norm over a determinant', 'octave', "n = norm(A, 'fro') / det(A);", 'n = \\frac{\\left\\|A\\right\\|_{\\text{“fro”}}}{\\det\\left(A\\right)}');
+line('python a mode keyword', 'python', "y = np.convolve(x, h, mode='same')", 'y = \\operatorname{convolve}\\left(x,\\;h,\\;\\mathit{mode}=\\text{“same”}\\right)');
+silent('python a string converted to a number', 'python', "x = float('inf') * 2");
+silent('javascript a string as the only argument', 'javascript', 'const r = Math.sqrt("4");');
+silent('python a string as an operand', 'python', 's = "a" + b');
+silent('python a string option of an unknown call', 'python', "y = foo(x, 'same')");
+silent('python a string subscript', 'python', "d = x['key'] * 2");
+silent('python a string with an escape', 'python', "y = np.convolve(x, h, mode='sa\\\\me')");
+silent('python a formatted string', 'python', "y = np.convolve(x, h, mode=f'{m}')");
+silent('python a string in an expression argument', 'python', 'y = np.linalg.norm(M, "fro" + s)');
+silent('python an unterminated string', 'python', "y = np.linalg.norm(M, 'fro)");
+silent('javascript a template string', 'javascript', 'const y = norm(M, `${k}`);');
+line('matlab a quote after a value is still the adjoint', 'matlab', "y = A' * x;", 'y = A^{\\mathsf{H}} \\cdot x');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one
