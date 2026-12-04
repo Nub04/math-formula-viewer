@@ -1966,6 +1966,12 @@ line('matlab x(i) = 2*i', 'matlab', 'x(i) = 2*i;', R`x_{i} = 2 \cdot i`);
 silent('matlab nested block comments', 'matlab', '%{\n%{\nnote\n%}\ny = a*b;');
 line('matlab after a block comment', 'matlab', '%{\nnote\n%}\ny = a*b;', R`y = a \cdot b`);
 
+console.log('inf and nan as keyword labels');
+// A keyword named inf or nan is a label, drawn as before.
+line('python nan_to_num with keywords', 'python', 'vals = nan_to_num(1, nan=10, posinf=20, neginf=30)', R`\mathit{vals} = \operatorname{nan\_to\_num}\left(1,\;\mathit{nan}=10,\;\mathit{posinf}=20,\;\mathit{neginf}=30\right)`);
+line('python a keyword named inf', 'python', 'y = f(x, inf=2)', R`y = f\left(x,\;\mathit{inf}=2\right)`);
+line('sage a keyword named nan', 'sage', 'y = f(x, nan=2)', R`y = f\left(x,\;\mathit{nan}=2\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

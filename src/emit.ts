@@ -927,13 +927,15 @@ function refusedCall(recvName: string, sep: string, last: string, arity: number,
 }
 
 /**
- * Throw for a name of {@link SyntaxSpec.unclearNames} the line does not show
- * to be a variable, wherever it stands: called or indexed (Octave's `e(2)`,
- * Sage's `e[0]`) or a keyword argument's label (`g(x, i=3)`).
+ * Throw for a one-letter name of {@link SyntaxSpec.unclearNames} (e, i, j,
+ * I, J) the line does not show to be a variable, wherever it stands: called
+ * or indexed (Octave's `e(2)`, Sage's `e[0]`) or a keyword argument's label
+ * (`g(x, i=3)`). Longer names (`inf`, `nan`) keep their reading there:
+ * `nan_to_num(x, nan=10)` names a keyword.
  */
 function unclearUse(names: ReadonlyArray<string>, dialect: Dialect): void {
   for (const name of names) {
-    if (dialect.unclearNames?.includes(name) && dialect.variables?.has(foldCase(name, dialect)) !== true) throw syntaxError('a name whose meaning depends on the implementation');
+    if (name.length === 1 && dialect.unclearNames?.includes(name) && dialect.variables?.has(foldCase(name, dialect)) !== true) throw syntaxError('a name whose meaning depends on the implementation');
   }
 }
 
