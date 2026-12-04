@@ -1457,15 +1457,160 @@ class BacktickRuns {
   }
 }
 
+/**
+ * A bounded `indexOf` over one paragraph that keeps its last answer for each
+ * needle. Searches start ever later, so a start inside a range already
+ * searched is answered at once, and the scans stay linear in the paragraph.
+ */
+class Finder {
+  private readonly memo = new Map<string, [number, number]>();
+
+  constructor(
+    private readonly s: string,
+    private readonly to: number
+  ) {}
+
+  find(needle: string, from: number): number {
+    const m = this.memo.get(needle);
+    if (m && from >= m[0] && (m[1] < 0 || from <= m[1])) return m[1];
+    const at = findIn(this.s, needle, from, this.to);
+    this.memo.set(needle, [from, at]);
+    return at;
+  }
+}
+
+function skipWhite(s: string, i: number, to: number): number {
+  while (i < to && (isSpace(s.charCodeAt(i)) || s.charCodeAt(i) === 10)) i++;
+  return i;
+}
+
+function isTagNameChar(c: number): boolean {
+  return isLetter(c) || (c >= 48 && c <= 57) || c === 45;
+}
+
+function isAttrChar(c: number): boolean {
+  return isTagNameChar(c) || c === 95 || c === 58 || c === 46;
+}
+
+/** A character of an unquoted attribute value: not `"'=<>` or a backtick, and above space. */
+function isUnquotedChar(c: number): boolean {
+  return c > 32 && c !== 34 && c !== 39 && c !== 61 && c !== 60 && c !== 62 && c !== 96;
+}
+
+/**
+ * Index of the `>` ending the HTML markdown-it's `html_inline` rule reads at
+ * `i` (a `<`): an opening tag with its attributes, a closing tag, a
+ * processing instruction, a declaration or CDATA. -1 when none is there.
+ * (Comments are read before this.) The grammar is markdown-it's, walked one
+ * character at a time.
+ */
+function htmlTagEnd(s: string, i: number, to: number, f: Finder): number {
+  let k = i + 1;
+  const c = s.charCodeAt(k);
+  if (c === 47) {
+    k++;
+    if (!isLetter(s.charCodeAt(k))) return -1;
+    while (k < to && isTagNameChar(s.charCodeAt(k))) k++;
+    k = skipWhite(s, k, to);
+    return k < to && s.charCodeAt(k) === 62 ? k : -1;
+  }
+  if (c === 63) {
+    const at = f.find('?>', k + 1);
+    return at < 0 ? -1 : at + 1;
+  }
+  if (c === 33) {
+    if (s.startsWith('[CDATA[', k + 1)) {
+      const at = f.find(']]>', k + 8);
+      return at < 0 ? -1 : at + 2;
+    }
+    return isLetter(s.charCodeAt(k + 1)) ? f.find('>', k) : -1;
+  }
+  if (!isLetter(c)) return -1;
+  while (k < to && isTagNameChar(s.charCodeAt(k))) k++;
+  for (;;) {
+    const before = k;
+    k = skipWhite(s, k, to);
+    if (k >= to) return -1;
+    const d = s.charCodeAt(k);
+    if (d === 62) return k;
+    if (d === 47) return s.charCodeAt(k + 1) === 62 && k + 1 < to ? k + 1 : -1;
+    // An attribute: after white space, a name, and maybe `= value`.
+    if (k === before || !(isLetter(d) || d === 95 || d === 58)) return -1;
+    while (k < to && isAttrChar(s.charCodeAt(k))) k++;
+    const name = k;
+    k = skipWhite(s, k, to);
+    if (s.charCodeAt(k) !== 61) {
+      k = name;
+      continue;
+    }
+    k = skipWhite(s, k + 1, to);
+    const q = s.charCodeAt(k);
+    if (q === 34 || q === 39) {
+      const at = f.find(q === 34 ? '"' : "'", k + 1);
+      if (at < 0) return -1;
+      k = at + 1;
+    } else {
+      const start = k;
+      while (k < to && isUnquotedChar(s.charCodeAt(k))) k++;
+      if (k === start) return -1;
+    }
+  }
+}
+
+/** Index of the `>` ending an autolink at `i` (`<scheme:...>` or `<user@host>`), or -1. */
+function autolinkEnd(s: string, i: number, to: number): number {
+  let k = i + 1;
+  let at = false;
+  while (k < to) {
+    const c = s.charCodeAt(k);
+    if (c === 62) break;
+    if (c <= 32 || c === 60) return -1;
+    if (c === 64) at = true;
+    k++;
+  }
+  if (k >= to) return -1;
+  if (at) return k;
+  // A scheme: a letter, 1 to 31 of letters, digits, `+`, `.`, `-`, then `:`.
+  let e = i + 1;
+  if (!isLetter(s.charCodeAt(e))) return -1;
+  e++;
+  while (e < k && (isTagNameChar(s.charCodeAt(e)) || s.charCodeAt(e) === 43 || s.charCodeAt(e) === 46)) e++;
+  return s.charCodeAt(e) === 58 && e - i - 1 >= 2 && e - i - 1 <= 32 ? k : -1;
+}
+
+/**
+ * True for the content of an HTML tag (from `<` at `i` to `>` at `end`) that
+ * the KaTeX plugin's /^<\w+.+[^/]>$/ matches: after such an opening tag it
+ * reads no `$` math.
+ */
+function blocksInlineMath(s: string, i: number, end: number): boolean {
+  const c = s.charCodeAt(i + 1);
+  if (end - i + 1 < 5 || !(isLetter(c) || (c >= 48 && c <= 57) || c === 95) || s.charCodeAt(end - 1) === 47) return false;
+  for (let k = i + 2; k <= end - 2; k++) {
+    const d = s.charCodeAt(k);
+    if (d === 10 || d === 13 || d === 0x2028 || d === 0x2029) return false;
+  }
+  return true;
+}
+
 /** Inline math in `s[from, to)`: code spans, HTML comments, `$$...$$`, `$...$`. False when `emit` asked to stop. */
 function scanInline(s: string, from: number, to: number, emit: Emit): boolean {
   let ticks: BacktickRuns | undefined;
+  let finder: Finder | undefined;
   let commentsClose = true;
+  // Set after an opening tag the plugin's html_inline check matches, until
+  // the next token: no `$...$` opens meanwhile.
+  let blocked = false;
   let i = from;
   while (i < to) {
     const c = s.charCodeAt(i);
     if (c === 92) {
       i += 2;
+      continue;
+    }
+    if (c === 10) {
+      blocked = false; // a line break is a token
+      i++;
       continue;
     }
     if (c === 96) {
@@ -1474,6 +1619,7 @@ function scanInline(s: string, from: number, to: number, emit: Emit): boolean {
       while (i + len < to && s.charCodeAt(i + len) === 96) len++;
       ticks ??= new BacktickRuns(s, from, to);
       const close = ticks.closing(len, i + len);
+      if (close >= 0) blocked = false;
       i = close < 0 ? i + len : close + len;
       continue;
     }
@@ -1482,7 +1628,46 @@ function scanInline(s: string, from: number, to: number, emit: Emit): boolean {
       // the paragraph can close either.
       const close = findIn(s, '-->', i + 4, to);
       if (close < 0) commentsClose = false;
+      else blocked = false;
       i = close < 0 ? i + 4 : close + 3;
+      continue;
+    }
+    if (c === 60) {
+      // An autolink or an HTML tag: what is inside is not math.
+      finder ??= new Finder(s, to);
+      const link = autolinkEnd(s, i, to);
+      const tag = link < 0 ? htmlTagEnd(s, i, to, finder) : -1;
+      if (link < 0 && tag < 0) {
+        i++;
+        continue;
+      }
+      blocked = tag >= 0 && blocksInlineMath(s, i, tag);
+      i = (link < 0 ? tag : link) + 1;
+      continue;
+    }
+    if (c === 93 && s.charCodeAt(i + 1) === 40) {
+      // `](`: a link destination, which is not math. Read as one whether or
+      // not a `[` opened it: that can only hide math, never show false math.
+      finder ??= new Finder(s, to);
+      let k = skipWhite(s, i + 2, to);
+      if (s.charCodeAt(k) === 60) {
+        const gt = finder.find('>', k + 1);
+        k = gt < 0 ? k : gt + 1;
+      }
+      const close = finder.find(')', k);
+      if (close < 0) {
+        i++;
+        continue;
+      }
+      blocked = false;
+      i = close + 1;
+      continue;
+    }
+    if (c === 58 && s.charCodeAt(i + 1) === 47 && s.charCodeAt(i + 2) === 47 && i > from && isLetter(s.charCodeAt(i - 1))) {
+      // A bare URL, which the preview links: up to the next white space.
+      i += 3;
+      while (i < to && !isSpace(s.charCodeAt(i)) && s.charCodeAt(i) !== 10) i++;
+      blocked = false;
       continue;
     }
     if (c !== 36) {
@@ -1503,7 +1688,12 @@ function scanInline(s: string, from: number, to: number, emit: Emit): boolean {
         continue;
       }
       if (close - i <= MAX_REGION_CHARS && !emit({ start: i, end: close + 2, display: true, tex: s.slice(i + 2, close) })) return false;
+      blocked = false;
       i = close + 2;
+      continue;
+    }
+    if (blocked) {
+      i++;
       continue;
     }
     // $...$: may open after start, whitespace or a non-word character.

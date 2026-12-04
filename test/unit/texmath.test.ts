@@ -321,6 +321,32 @@ test('markdown: code is not math', () => {
   assert.deepEqual(all('markdown', '<!-- $g$ -->\n$h$ <!-- $i$ --> $j$'), ['h', 'j']);
 });
 
+test('markdown: link destinations, autolinks, bare URLs and HTML tags are not math', () => {
+  assert.deepEqual(all('markdown', 'see [here](http://x.org/$y$) ok $w$'), ['w']);
+  assert.deepEqual(all('markdown', '[$a$](u) and $b$'), ['a', 'b']);
+  assert.deepEqual(all('markdown', '[a](<x $y$ z>) $w$'), ['w']);
+  assert.deepEqual(all('markdown', '<http://x.org/$y$> $w$'), ['w']);
+  assert.deepEqual(all('markdown', 'at http://x.org/$y$ and $w$'), ['w']);
+  assert.deepEqual(all('markdown', '<a href="$x$" title=\'$z$\'>t</a> $w$'), ['w']);
+  // Not tags: the attributes do not parse, so the preview reads math.
+  assert.deepEqual(all('markdown', 'a < b and $x$ > c'), ['x']);
+  assert.deepEqual(all('markdown', 'if a<b and $x$ c>d'), ['x']);
+});
+
+test('markdown: right after an opening HTML tag the plugin reads no inline math', () => {
+  // Its rule returns false when the last token is an opening tag that
+  // matches /^<\w+.+[^/]>$/, until another token (a tag, a code span, a
+  // line break, a link) comes.
+  assert.deepEqual(all('markdown', '<span>$x$</span> $w$'), ['w']);
+  assert.deepEqual(all('markdown', '<span>text $x$'), []);
+  assert.deepEqual(all('markdown', '<span class="a">$x$ `c` $y$'), ['y']);
+  assert.deepEqual(all('markdown', '<span>\n$x$'), ['x']);
+  // Too short for the pattern, self-closing, or a closing tag: math as usual.
+  assert.deepEqual(all('markdown', '<b>$x$ <br/>$y$ </span>$z$'), ['x', 'y', 'z']);
+  // $$...$$ is another rule, which does not look.
+  assert.deepEqual(all('markdown', '<span>$$x$$'), ['x']);
+});
+
 test('markdown: $$ blocks and math fences are display math', () => {
   const d = doc('$$\na^2 + b^2\n$$\n\n```math\nc^2\n```\n\n$$d$$');
   const found = formulasIn(d, 'markdown', 0, d.lineCount - 1);
