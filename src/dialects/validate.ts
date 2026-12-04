@@ -9,6 +9,10 @@
  * Every field of `SyntaxSpec` has a rule below (the `Record` type makes the
  * compiler insist on it), unknown fields are refused, and every list, string
  * and table is bounded. No regular expression is involved.
+ *
+ * The rules are one letter per field and one switch, which is less code
+ * than a function per field; in the engine's heap, code costs several times
+ * its size.
  */
 
 import type { SyntaxSpec } from '../types';
@@ -22,119 +26,102 @@ const MAX_WORD = 32;
 /** Longest character set (`identExtra` and friends). */
 const MAX_CHARS = 256;
 
-type Rule = (value: unknown, field: string) => void;
+/**
+ * The rule for each field. Upper case: the field must be present.
+ *
+ *   w  a non-empty string of at most 32 characters
+ *   l  a list of such strings
+ *   p  a list of pairs of them
+ *   o  an operator table, `{ spelling: [precedence, meaning, 'R'?] }`
+ *   c  a table of strings (`conventions`)
+ *   s  a string of at most 256 characters
+ *   b  true or false
+ *   t  'c' or 'python'
+ */
+const RULES: Record<keyof SyntaxSpec, string> = {
+  id: 'W',
+  languages: 'L',
+  lineComment: 'L',
+  blockComment: 'P',
+  stringDelims: 'L',
+  docMarkers: 'L',
+  infix: 'O',
+  prefix: 'O',
+  postfix: 'o',
+  assign: 'L',
+  storeRight: 'l',
+  compound: 'L',
+  member: 'L',
+  numSuffix: 'L',
+  imagSuffix: 'l',
+  expLetters: 's',
+  radixLiterals: 'b',
+  indexParens: 'b',
+  identExtra: 's',
+  identLead: 's',
+  chainsComparisons: 'b',
+  juxtapose: 'b',
+  quotePostfix: 'b',
+  dottedOps: 'b',
+  infixWords: 'b',
+  ternary: 't',
+  floatTypes: 'l',
+  intTypes: 'l',
+  declWords: 'l',
+  typeAfterName: 'b',
+  refuse: 'l',
+  conditionWords: 'l',
+  directiveLeads: 'l',
+  typeArgsFirst: 'b',
+  imagNames: 'l',
+  genericCalls: 'b',
+  dotIsValue: 'b',
+  fixedForm: 'b',
+  caseInsensitive: 'b',
+  conventions: 'c'
+};
 
-function fail(field: string, what: string): never {
-  throw new Error(`field ${field}: ${what}`);
+const own = (o: object, key: string): boolean => Object.prototype.hasOwnProperty.call(o, key);
+
+function isWord(v: unknown): boolean {
+  return typeof v === 'string' && v.length > 0 && v.length <= MAX_WORD;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function isList(v: unknown): v is unknown[] {
+  return Array.isArray(v) && v.length <= MAX_ITEMS;
 }
 
-/** A non-empty, bounded string. */
-function word(value: unknown, field: string): void {
-  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_WORD) {
-    fail(field, 'expected a non-empty string of at most 32 characters');
-  }
+/** True when `v` is a bounded object whose keys are words and none is inherited. */
+function isTable(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const keys = Object.keys(v);
+  return keys.length <= MAX_ITEMS && keys.every((k) => isWord(k) && !(k in Object.prototype));
 }
 
-const words: Rule = (value, field) => {
-  if (!Array.isArray(value) || value.length > MAX_ITEMS) fail(field, 'expected a list of strings');
-  for (const item of value) word(item, field);
-};
-
-const chars: Rule = (value, field) => {
-  if (typeof value !== 'string' || value.length > MAX_CHARS) fail(field, 'expected a string');
-};
-
-const flag: Rule = (value, field) => {
-  if (typeof value !== 'boolean') fail(field, 'expected true or false');
-};
-
-const pairs: Rule = (value, field) => {
-  if (!Array.isArray(value) || value.length > MAX_ITEMS) fail(field, 'expected a list of pairs');
-  for (const pair of value) {
-    if (!Array.isArray(pair) || pair.length !== 2) fail(field, 'expected a pair of strings');
-    word(pair[0], field);
-    word(pair[1], field);
-  }
-};
-
-/** The keys of a bounded table, none of them an inherited name. */
-function keysOf(value: unknown, field: string): string[] {
-  if (!isPlainObject(value)) fail(field, 'expected an object');
-  const keys = Object.keys(value);
-  if (keys.length > MAX_ITEMS) fail(field, 'too many entries');
-  for (const key of keys) {
-    word(key, field);
-    if (key in Object.prototype) fail(field, `${key} is not an allowed key`);
-  }
-  return keys;
+function isOpEntry(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    (v.length === 2 || (v.length === 3 && v[2] === 'R')) &&
+    typeof v[0] === 'number' &&
+    Number.isFinite(v[0]) &&
+    isWord(v[1])
+  );
 }
 
-/** `{ spelling: [precedence, meaning] }` or `[precedence, meaning, 'R']`. */
-const operators: Rule = (value, field) => {
-  for (const key of keysOf(value, field)) {
-    const entry = (value as Record<string, unknown>)[key];
-    if (!Array.isArray(entry) || entry.length < 2 || entry.length > 3) fail(field, `${key}: expected [precedence, meaning]`);
-    if (typeof entry[0] !== 'number' || !Number.isFinite(entry[0])) fail(field, `${key}: precedence is not a number`);
-    word(entry[1], field);
-    if (entry.length === 3 && entry[2] !== 'R') fail(field, `${key}: the third element can only be 'R'`);
+/** True when `v` follows rule letter `rule` (case ignored). */
+function follows(rule: string, v: unknown): boolean {
+  switch (rule.toLowerCase()) {
+    case 'w': return isWord(v);
+    case 'l': return isList(v) && v.every(isWord);
+    case 'p': return isList(v) && v.every((p) => Array.isArray(p) && p.length === 2 && isWord(p[0]) && isWord(p[1]));
+    case 'o': return isTable(v) && Object.values(v).every(isOpEntry);
+    case 'c': return isTable(v) && Object.values(v).every(isWord);
+    case 's': return typeof v === 'string' && v.length <= MAX_CHARS;
+    case 'b': return typeof v === 'boolean';
+    case 't': return v === 'c' || v === 'python';
+    default: return false;
   }
-};
-
-const conventions: Rule = (value, field) => {
-  for (const key of keysOf(value, field)) word((value as Record<string, unknown>)[key], field);
-};
-
-const ternary: Rule = (value, field) => {
-  if (value !== 'c' && value !== 'python') fail(field, "expected 'c' or 'python'");
-};
-
-/** One rule per field, and whether the field must be present. */
-const FIELDS: Record<keyof SyntaxSpec, [Rule, boolean]> = {
-  id: [word, true],
-  languages: [words, true],
-  lineComment: [words, true],
-  blockComment: [pairs, true],
-  stringDelims: [words, true],
-  docMarkers: [words, true],
-  infix: [operators, true],
-  prefix: [operators, true],
-  postfix: [operators, false],
-  assign: [words, true],
-  storeRight: [words, false],
-  compound: [words, true],
-  member: [words, true],
-  numSuffix: [words, true],
-  imagSuffix: [words, false],
-  expLetters: [chars, false],
-  radixLiterals: [flag, false],
-  indexParens: [flag, false],
-  identExtra: [chars, false],
-  identLead: [chars, false],
-  chainsComparisons: [flag, false],
-  juxtapose: [flag, false],
-  quotePostfix: [flag, false],
-  dottedOps: [flag, false],
-  infixWords: [flag, false],
-  ternary: [ternary, false],
-  floatTypes: [words, false],
-  intTypes: [words, false],
-  declWords: [words, false],
-  typeAfterName: [flag, false],
-  refuse: [words, false],
-  conditionWords: [words, false],
-  directiveLeads: [words, false],
-  typeArgsFirst: [flag, false],
-  imagNames: [words, false],
-  genericCalls: [flag, false],
-  dotIsValue: [flag, false],
-  fixedForm: [flag, false],
-  caseInsensitive: [flag, false],
-  conventions: [conventions, false]
-};
+}
 
 /**
  * Parse and check the text of the table for dialect `id`.
@@ -145,18 +132,19 @@ const FIELDS: Record<keyof SyntaxSpec, [Rule, boolean]> = {
 export function parseSyntax(text: string, id: string): SyntaxSpec {
   if (text.length > MAX_TABLE_CHARS) throw new Error(`table is over ${MAX_TABLE_CHARS} characters`);
   const value: unknown = JSON.parse(text);
-  if (!isPlainObject(value)) throw new Error('table is not an object');
-  for (const key of Object.keys(value)) {
-    if (!Object.prototype.hasOwnProperty.call(FIELDS, key)) fail(key, 'unknown field');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('table is not an object');
+  const spec = value as Record<string, unknown>;
+  for (const key of Object.keys(spec)) {
+    if (!own(RULES, key)) throw new Error(`field ${key}: unknown field`);
   }
-  for (const key of Object.keys(FIELDS) as Array<keyof SyntaxSpec>) {
-    const [rule, required] = FIELDS[key];
-    if (!Object.prototype.hasOwnProperty.call(value, key)) {
-      if (required) fail(key, 'missing');
-      continue;
+  for (const key of Object.keys(RULES) as Array<keyof SyntaxSpec>) {
+    const rule = RULES[key];
+    if (!own(spec, key)) {
+      if (rule !== rule.toLowerCase()) throw new Error(`field ${key}: missing`);
+    } else if (!follows(rule, spec[key])) {
+      throw new Error(`field ${key}: not the shape the engine reads`);
     }
-    rule(value[key], key);
   }
-  if (value.id !== id) throw new Error(`table holds dialect ${String(value.id)}, not ${id}`);
-  return value as unknown as SyntaxSpec;
+  if (spec.id !== id) throw new Error(`table holds dialect ${String(spec.id)}, not ${id}`);
+  return spec as unknown as SyntaxSpec;
 }

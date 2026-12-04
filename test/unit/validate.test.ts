@@ -71,9 +71,9 @@ test('an inherited name is never accepted as a table key', () => {
   // JSON.parse makes "__proto__" an own key; copied into a plain object it
   // would replace that object's prototype.
   const text = json(c).replace('"infix":{', '"infix":{"__proto__":[11,"add"],');
-  assert.throws(() => parseSyntax(text, 'c'), /__proto__/);
+  assert.throws(() => parseSyntax(text, 'c'), /infix/);
   const conv = json(c).replace(/}$/, ',"conventions":{"__proto__":"rem"}}');
-  assert.throws(() => parseSyntax(conv, 'c'), /__proto__/);
+  assert.throws(() => parseSyntax(conv, 'c'), /conventions/);
 });
 
 test('a table is bounded before it is parsed', () => {
