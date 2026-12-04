@@ -108,8 +108,9 @@ line text
   -> hover or decoration, as an SVG data URI
 ```
 
-`node run-corpus.js <corpus.jsonl> <out.jsonl>` runs the per-line pipeline
-over a corpus of `{id, lang, line}` records and writes one `{id, latex}` each.
+`node tools/run-corpus.js <corpus.jsonl> <out.jsonl>` bundles the per-line
+pipeline from the current source, runs it over a corpus of `{id, lang, line}`
+records and writes one `{id, latex}` each.
 
 ### Why SVG and not KaTeX HTML
 

@@ -139,8 +139,7 @@
     "test:probe": "esbuild test/probe.ts --bundle --platform=node --format=cjs --outfile=out/probe.js --external:../dist/render.js --log-level=error && node out/probe.js",
     "why-not": "esbuild test/why-not.ts --bundle --platform=node --format=cjs --outfile=out/why-not.js --log-level=error && node out/why-not.js",
     "vscode:prepublish": "node esbuild.js --production",
-    "build:line": "esbuild src/line.ts --bundle --platform=node --format=cjs --outfile=out/line.js --log-level=error",
-    "corpus": "npm run build:line && node tools/run-corpus.js"
+    "corpus": "node tools/run-corpus.js"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
