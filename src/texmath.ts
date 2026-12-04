@@ -411,36 +411,57 @@ function takeDefinitions(tex: string, table: MacroTable, latex: boolean): string
       if (!MODELLED.has(word)) return undefined;
       const after = readDefinition(tex, word, end, table, latex);
       if (after < 0) return undefined;
-      out += tex.slice(from, i);
+      out = joinTex(out, tex.slice(from, i));
       from = after;
       i = after - 1;
     } else {
       i = end - 1;
     }
   }
-  return out + tex.slice(from);
+  return joinTex(out, tex.slice(from));
 }
 
-/** Substitute arguments into a macro body: `#n` becomes argument n, `##` becomes `#`. */
+/**
+ * `left + right`, with a space between when the first letter of `right`
+ * would otherwise extend a control word that ends `left`. TeX reads a body
+ * as tokens, so `\to` followed by `p` stays `\to p`; pasting text must keep
+ * that. A space after a control word is swallowed by TeX, so it changes
+ * nothing else.
+ */
+function joinTex(left: string, right: string): string {
+  return isLetter(right.charCodeAt(0)) && endsInControlWord(left, left.length) ? `${left} ${right}` : left + right;
+}
+
+/**
+ * Substitute arguments into a macro body: `#n` becomes argument n, `##`
+ * becomes `#`. `\#` is a character, not a parameter. Every seam between an
+ * argument and what is around it is joined with {@link joinTex}.
+ */
 function substitute(body: string, args: string[]): string {
   if (body.indexOf('#') < 0) return body;
   let out = '';
+  // True while the end of `out` is the end of an argument (or of an empty one).
+  let seam = false;
   for (let i = 0; i < body.length; i++) {
     const c = body.charCodeAt(i);
-    if (c === 35) {
-      const d = body.charCodeAt(i + 1);
-      if (d >= 49 && d <= 57) {
-        out += args[d - 49] ?? '';
-        i++;
-        continue;
-      }
-      if (d === 35) {
-        out += '#';
-        i++;
-        continue;
-      }
+    const d = body.charCodeAt(i + 1);
+    let piece: string;
+    let arg = false;
+    if (c === 92) {
+      piece = body.slice(i, i + 2);
+      i++;
+    } else if (c === 35 && d >= 49 && d <= 57) {
+      piece = args[d - 49] ?? '';
+      arg = true;
+      i++;
+    } else if (c === 35 && d === 35) {
+      piece = '#';
+      i++;
+    } else {
+      piece = body[i];
     }
-    out += body[i];
+    out = seam || arg ? joinTex(out, piece) : out + piece;
+    seam = arg || (seam && piece === '');
   }
   return out;
 }
@@ -520,7 +541,7 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
         if (out.charCodeAt(at) !== 123) return undefined;
         const close = groupEnd(out, at, 200);
         if (close < 0) return undefined;
-        out = out.slice(0, i) + out.slice(close + 1);
+        out = joinTex(out.slice(0, i), out.slice(close + 1));
         continue;
       }
       if (DENIED.has(word)) return undefined;
@@ -1103,8 +1124,10 @@ function settingsTable(macros: Readonly<Record<string, unknown>> | undefined): M
     }
     let nargs = 0;
     for (let k = 0; k + 1 < body.length; k++) {
+      const c = body.charCodeAt(k);
       const d = body.charCodeAt(k + 1);
-      if (body.charCodeAt(k) === 35 && d >= 49 && d <= 57) nargs = Math.max(nargs, d - 48);
+      if (c === 92 || (c === 35 && d === 35)) k++; // `\#` and `##` are not parameters
+      else if (c === 35 && d >= 49 && d <= 57) nargs = Math.max(nargs, d - 48);
     }
     table.set(name, { nargs, body });
   }

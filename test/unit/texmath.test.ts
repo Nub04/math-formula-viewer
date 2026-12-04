@@ -65,6 +65,32 @@ test('latex: an expansion never glues onto a following letter', () => {
   assert.deepEqual(all('latex', '\\newcommand{\\n}[1]{\\lVert #1\\rVert}\n$\\n{x}y$'), ['\\lVert x\\rVert y']);
 });
 
+test('an argument never glues onto a control word of the body, nor the body onto it', () => {
+  // TeX reads a body as tokens: `\to#1` with `p` is `\to p`, never `\top`.
+  assert.deepEqual(all('latex', '\\newcommand\\tt[1]{\\to#1}\n$\\tt p$'), ['\\to p']);
+  assert.deepEqual(all('latex', '\\newcommand\\s[1]{\\sin#1}\n$\\s h$'), ['\\sin h']);
+  assert.deepEqual(all('markdown', '$\\def\\tt#1{\\to#1}$ $\\tt p$'), ['\\to p']);
+  assert.deepEqual(all('markdown', '$\\tt p$', { settingsMacros: { '\\tt': '\\to#1' } }), ['\\to p']);
+  // An argument that ends in a control word, before a letter of the body.
+  assert.deepEqual(all('latex', '\\newcommand\\f[1]{#1x}\n$\\f\\alpha$'), ['\\alpha x']);
+  // An empty argument leaves a seam between two pieces of the body.
+  assert.deepEqual(all('latex', '\\newcommand\\f[1]{\\to#1x}\n$\\f{}$'), ['\\to x']);
+  // Two arguments side by side.
+  assert.deepEqual(all('latex', '\\newcommand\\p[2]{#1#2}\n$\\p\\alpha b$'), ['\\alpha b']);
+  // A glued name is never formed, so nothing reaches the renderer as \mmlToken.
+  for (const tex of all('latex', '\\newcommand\\m[1]{\\mml#1}\n$\\m{Token}{mi}{x}$')) assert.ok(!tex.includes('mmlToken'), tex);
+});
+
+test('\\# in a body is a character, not a parameter', () => {
+  assert.deepEqual(all('latex', '\\newcommand\\h{\\#1}\n$\\h$'), ['\\#1']);
+  assert.deepEqual(all('markdown', '$\\h x$', { settingsMacros: { '\\h': '\\#1' } }), ['\\#1 x']);
+});
+
+test('dropping \\label or a definition never glues the text around it', () => {
+  assert.deepEqual(all('latex', '$\\alpha\\label{x}b$'), ['\\alpha b']);
+  assert.deepEqual(all('latex', '$\\alpha\\def\\q{y}b$'), ['\\alpha b']);
+});
+
 test('latex: a definition inside math is local to that formula', () => {
   assert.deepEqual(all('latex', '$\\newcommand{\\foo}{x} \\foo$ then $\\foo$'), ['x', '\\foo']);
   assert.deepEqual(all('latex', '$\\renewcommand{\\cdot}{+} a \\cdot b$ $a \\cdot b$'), ['a + b', 'a \\cdot b']);
