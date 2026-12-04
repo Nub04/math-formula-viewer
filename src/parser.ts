@@ -266,8 +266,9 @@ export class Parser {
     const tok = this.next();
     if (tok.kind === 'num') {
       this.budget();
-      // `010` is 8 where a leading zero means octal; drawn as written it would read ten.
-      if (this.d.octalZero && isZeroLed(tok.text)) throw syntaxError('octal literal');
+      // `010` is 8 in C, an error in Python and 10 in Rust; drawn as written
+      // it reads ten. Not drawn in any language.
+      if (isZeroLed(tok.text)) throw syntaxError('leading-zero literal');
       const num: Node = { t: 'num', v: tok.text };
       // Julia: a numeric literal written against a name or a `(` is a
       // coefficient, `2x` and `2(x + 1)`, binding tighter than `*` and `/`.

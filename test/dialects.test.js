@@ -482,8 +482,9 @@ line('zig integer literals divide by truncation', 'zig', 'const q = 7 / 2;', 'q 
 line('zig a float literal keeps the fraction', 'zig', 'const q: f64 = 7.0 / 2.0;', 'q = \\frac{7.0}{2.0}');
 line('zig names stay a fraction', 'zig', 'const q = a / b;', 'q = \\frac{a}{b}');
 // A leading zero makes an integer octal in the C family, Java, JavaScript,
-// Go and the C-like shading languages (`010` is 8), and is an error in
-// Python. Drawn as written it would read ten, so it is not drawn.
+// Go and the C-like shading languages (`010` is 8), is an error in Python
+// and is ten in Rust. Drawn as written it always reads ten, so a literal
+// written so is drawn in no language.
 silent('c octal literal', 'c', 'int q = 010 / 3;');
 silent('c octal literal with a suffix', 'c', 'x = 010u + y;');
 silent('javascript legacy octal literal', 'javascript', 'const q = 010 / 3;');
@@ -491,7 +492,7 @@ silent('go octal literal', 'go', 'q := 010 + y');
 silent('python leading zero literal', 'python', 'q = 010 + y');
 line('c leading zero float is decimal', 'c', 'x = 010.5 + y;', 'x = 010.5 + y');
 line('c zero alone is zero', 'c', 'x = 0 + y;', 'x = 0 + y');
-line('rust leading zero is decimal', 'rust', 'let x = 010 + y;', 'x = 010 + y');
+silent('rust leading zero literal', 'rust', 'let x = 010 + y;');
 // GLSL, HLSL and WGSL do not state how integer division rounds, so a
 // division the line shows to be integer is not drawn there, under `%` or in
 // an integer declaration. Swift's and Metal's truncate.

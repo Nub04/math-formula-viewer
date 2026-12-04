@@ -58,7 +58,6 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   imagSuffix: 'l',
   expLetters: 'e',
   radixLiterals: 'b',
-  octalZero: 'b',
   indexParens: 'b',
   identExtra: 's',
   identLead: 's',

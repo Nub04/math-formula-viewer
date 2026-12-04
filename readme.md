@@ -284,8 +284,10 @@ the relation "very much greater than", and the floor of a halving is right
 only for an operand the line cannot show to be non-negative. `x | 0`, the
 JavaScript idiom for truncation, is drawn `\operatorname{trunc}(x)`.
 An integer literal with a leading zero (`010`) is octal in the C family, Java,
-JavaScript, Go, GLSL, HLSL and Metal, and an error in Python. Drawn as written
-it would read ten, so a line that holds one is not drawn.
+JavaScript, Go, GLSL, HLSL and Metal, an error in Python, and ten in Rust.
+Drawn as written it always reads ten, so a line that holds one is not drawn
+in any language. A flag for the octal languages alone cost about 15 KB of
+heap after a hover in every language, for lines that are rare.
 
 Two different names on one statement are never drawn alike. Names are drawn
 in the usual style (`x0` and `x_0` as x with 0 below, `alpha` as α, a bare

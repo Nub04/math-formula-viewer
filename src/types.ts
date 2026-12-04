@@ -267,11 +267,6 @@ export interface SyntaxSpec {
   imagSuffix?: string[];
   /** Exponent letters other than `e`/`E` (Fortran `d`, Julia `f`). */
   expLetters?: string;
-  /**
-   * A leading zero makes an integer literal octal (`010` is 8 in C) or is an
-   * error (Python): such a literal is not drawn.
-   */
-  octalZero?: boolean;
   /** Hexadecimal and binary literals (`0x1F`) exist. */
   radixLiterals?: boolean;
   /** `name(args)` may be an array element, as in MATLAB and Fortran. */
