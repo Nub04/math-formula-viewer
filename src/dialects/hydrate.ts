@@ -6,7 +6,7 @@
  * per language, the first time a document in it is seen.
  */
 
-import { INFIX_NOTATION, POSTFIX_NOTATION, PREFIX_NOTATION, REFUSE, type OpNotation } from '../ops';
+import { INFIX_NOTATION, PATTERN, POSTFIX_NOTATION, PREFIX_NOTATION, REFUSE, type OpNotation } from '../ops';
 import type { Dialect, OpEntry, OpSpec, SyntaxSpec } from '../types';
 
 /** Punctuation and operators the lexer needs in every language. */
@@ -21,7 +21,7 @@ function hydrateTable(
   if (!table) return out;
   for (const key of Object.keys(table)) {
     const [prec, sem, assoc] = table[key];
-    const n = sem === REFUSE ? { latex: '', rprec: 0 } : Object.prototype.hasOwnProperty.call(notation, sem) ? notation[sem] : undefined;
+    const n = sem === REFUSE || (infix && sem === PATTERN) ? { latex: '', rprec: 0 } : Object.prototype.hasOwnProperty.call(notation, sem) ? notation[sem] : undefined;
     if (!n) throw new Error(`unknown operator meaning ${sem} for ${key}`);
     const spec: OpSpec = { prec, sem, latex: n.latex, rprec: n.rprec };
     if (infix) spec.assoc = assoc === 'R' ? 'right' : 'left';

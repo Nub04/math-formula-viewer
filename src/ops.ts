@@ -144,3 +144,10 @@ export const POSTFIX_NOTATION: Readonly<Record<string, OpNotation>> = {
 
 /** Meanings that make a line not mathematics at all. */
 export const REFUSE = 'refuse';
+
+/**
+ * A word that tests its left operand against a pattern (C#'s `is`). Only a
+ * relational pattern, `x is > 0`, is drawn, as that relation; any other
+ * pattern makes the line not mathematics.
+ */
+export const PATTERN = 'pattern';

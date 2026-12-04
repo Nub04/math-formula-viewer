@@ -562,6 +562,17 @@ silent('rust wrapping_sub on a variable n', 'rust', 'let m = n.wrapping_sub(k);'
 silent('rust wrapping_div stays undrawn', 'rust', 'let q = a.wrapping_div(b);');
 silent('rust wrapping_neg stays undrawn', 'rust', 'let q = a.wrapping_neg();');
 
+// ------------------------------------------------- relational patterns
+console.log('relational patterns');
+// C#'s `x is > 0` tests x against a relational pattern: the relation.
+line('csharp relational pattern in a conditional', 'csharp', 'double cr = Math.Cos(x) is > 0 ? 1 : 0;', '\\mathit{cr} = \\begin{cases} 1 & \\cos\\left(x\\right) > 0 \\\\ 0 & \\text{otherwise} \\end{cases}');
+line('csharp relational pattern as a value', 'csharp', 'bool b = x is >= 0;', 'b = \\left(x \\geq 0\\right)');
+// Any other pattern is not drawn: a type, a negation, a combination.
+silent('csharp type pattern', 'csharp', 'bool ok = o is double;');
+silent('csharp negated pattern', 'csharp', 'bool b = x is not > 0;');
+silent('csharp combined pattern', 'csharp', 'bool b = x is > 0 and < 10;');
+silent('csharp equality is no pattern', 'csharp', 'bool b = x is == 0;');
+
 // ------------------------------------------------- two names, two drawings
 console.log('two different names on one line are never drawn alike');
 // Names are drawn in their usual style. Where two different sources on one

@@ -131,7 +131,7 @@ const csharp: SyntaxSpec = {
   ...C_COMMENTS,
   stringDelims: ['"', "'"],
   docMarkers: ['///', '/**'],
-  infix: { ...C_INFIX, '>>>': [18, 'ushr'], is: [17, 'refuse'], as: [40, 'cast'], '??': [9, 'refuse'] },
+  infix: { ...C_INFIX, '>>>': [18, 'ushr'], is: [17, 'pattern'], as: [40, 'cast'], '??': [9, 'refuse'] },
   prefix: { ...C_PREFIX, new: [80, 'ref'] },
   assign: ['='],
   compound: [...C_COMPOUND, '??='],

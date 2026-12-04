@@ -14,7 +14,7 @@
  */
 
 import { syntaxError, tokenize } from './lexer';
-import { REFUSE } from './ops';
+import { PATTERN, REFUSE } from './ops';
 import {
   DEFAULT_LIMITS,
   Dialect,
@@ -34,6 +34,9 @@ const COEF_PREC = 59;
 
 /** Postfix operators at or below this precedence bind like a binary operator, not like a call. */
 const LATE_POSTFIX = 60;
+
+/** The orderings a relational pattern may test (`x is > 0`). */
+const RELATIONS: ReadonlySet<string> = new Set(['lt', 'gt', 'le', 'ge']);
 
 /** Words that start a lambda or a block: never part of an expression here. */
 const LAMBDA_TOKENS: ReadonlySet<string> = new Set(['=>', '->']);
@@ -226,6 +229,18 @@ export class Parser {
       }
       if (spec.prec < minPrec) break;
       this.refuse(spec, tok);
+      if (spec.sem === PATTERN) {
+        // C#'s relational pattern, `x is > 0`: the relation itself.
+        this.next();
+        const rel = this.peek();
+        const relSpec = rel.kind === 'op' ? this.op(this.d.infix, rel) : undefined;
+        if (!relSpec || !RELATIONS.has(relSpec.sem)) throw syntaxError(`not mathematics: ${tok.text}`);
+        this.next();
+        const right = this.expr(spec.prec + 1);
+        this.budget();
+        left = { t: 'binary', op: rel.text, l: left, r: right };
+        continue;
+      }
       this.next();
       const right = this.expr(spec.assoc === 'left' ? spec.prec + 1 : spec.prec);
       this.budget();
