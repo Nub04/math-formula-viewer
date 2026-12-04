@@ -97,6 +97,11 @@ the squared magnitude). A few syntax flags also drive a reading:
   Kotlin and `var q int = n / 2` in Go are integer declarations, and so is
   `let r: Int = 7 / 2` in Swift. Python's `x: int = n / 2` still divides
   exactly.
+- `strictArithmetic` (Rust, Swift, Go). Arithmetic never mixes number types,
+  so a value shown to be an integer by a conversion makes `/` an integer
+  division: `x as i32 / y` is `\operatorname{trunc}(\operatorname{trunc}(x)/y)`,
+  as is Swift's `Int(x) / y`. A literal alone does not decide it (Swift's and
+  Go's literals take their type from context).
 - `caseInsensitive` (Fortran, HP PPL). The shared vocabulary is reached in
   any case (`SQRT`, `Sqrt`), and in Fortran `PI` and `pi` are one variable.
   With `caseSensitiveNames` (HP PPL) only built-in names ignore case: `A`

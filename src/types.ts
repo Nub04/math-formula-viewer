@@ -388,6 +388,12 @@ export interface SyntaxSpec {
    */
   unstatedQuotient?: boolean;
   /**
+   * Arithmetic never mixes number types (Rust, Swift, Go): a value shown to
+   * be an integer (`x as i32`, `Int(x)`) makes the other operand of `/` an
+   * integer too.
+   */
+  strictArithmetic?: boolean;
+  /**
    * Library conventions this language's standard functions follow where they
    * differ from the shared reading: `"log/2": "base-first"`, `"mod/2": "rem"`.
    * Not syntax, so kept and counted apart from it.

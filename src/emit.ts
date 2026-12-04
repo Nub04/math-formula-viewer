@@ -844,6 +844,11 @@ export function isIntegerValue(node: Node, dialect: Dialect): boolean {
       return isIntegerLiteral(node.v, dialect);
     case 'cast':
       return node.to === 'int';
+    case 'call':
+      // `x.toInt()`: a conversion of its receiver.
+      return node.args.length === 0 && !node.named?.length && splitPath(node.name, dialect).path.length > 0 && castOf(splitPath(node.name, dialect).last, dialect) === 'int';
+    case 'method':
+      return node.args.length === 0 && !node.named?.length && castOf(node.name, dialect) === 'int';
     case 'group':
       return isIntegerValue(node.inner, dialect);
     case 'unary': {
@@ -860,6 +865,26 @@ export function isIntegerValue(node: Node, dialect: Dialect): boolean {
     default:
       return false;
   }
+}
+
+/** True for an integer value that holds a conversion to an integer type (`x as i32`, `Int(x) + 1`), not literals alone. */
+function isTypedInteger(node: Node, dialect: Dialect): boolean {
+  if (!isIntegerValue(node, dialect)) return false;
+  const typed = (n: Node): boolean => {
+    switch (n.t) {
+      case 'num':
+        return false;
+      case 'group':
+        return typed(n.inner);
+      case 'unary':
+        return typed(n.arg);
+      case 'binary':
+        return infixSpec(n.op, dialect)?.sem === 'cast' || typed(n.l) || typed(n.r);
+      default:
+        return true;
+    }
+  };
+  return typed(node);
 }
 
 /** True when the type of an infix cast (`x as i32`) is an integer type. */
@@ -969,6 +994,8 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if (spec.sem === 'div' && dialect.quotePostfix && hasMatrixMark(node.r, dialect)) spec = RDIV;
       // Two values the line shows to be integers: an integer division.
       if (spec.sem === 'div' && dialect.intQuotient && isIntegerValue(node.l, dialect) && isIntegerValue(node.r, dialect)) spec = TRUNCDIV;
+      // Without mixed arithmetic, one operand shown to be an integer makes both.
+      if (spec.sem === 'div' && dialect.strictArithmetic && truncatesIntegers(dialect) && (isTypedInteger(node.l, dialect) || isTypedInteger(node.r, dialect))) spec = TRUNCDIV;
       // Where the rounding of integer division is not stated, such a division is not drawn.
       if (spec.sem === 'div' && dialect.unstatedQuotient) {
         const ints = { ...dialect, intQuotient: true };

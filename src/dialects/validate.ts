@@ -89,6 +89,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   intQuotient: 'b',
   contextQuotient: 'b',
   unstatedQuotient: 'b',
+  strictArithmetic: 'b',
   conventions: 'c'
 };
 

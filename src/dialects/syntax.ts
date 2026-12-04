@@ -195,6 +195,7 @@ const javascript: SyntaxSpec = {
 
 const rust: SyntaxSpec = {
   id: 'rust',
+  strictArithmetic: true,
   dotIsValue: true,
   lambda: '|',
   languages: ['rust'],
@@ -337,6 +338,7 @@ const hpppl: SyntaxSpec = {
 
 const go: SyntaxSpec = {
   id: 'go',
+  strictArithmetic: true,
   languages: ['go'],
   intQuotient: true,
   ...C_COMMENTS,
@@ -431,6 +433,7 @@ const kotlin: SyntaxSpec = {
 
 const swift: SyntaxSpec = {
   id: 'swift',
+  strictArithmetic: true,
   genericCalls: true,
   languages: ['swift'],
   // A literal takes its type from context: `let r: Double = 7 / 2` is 3.5,

@@ -601,6 +601,13 @@ silent('kotlin an annotated Int of two names', 'kotlin', 'val q: Int = a / b');
 silent('wgsl an annotated i32 of literals', 'wgsl', 'var r: i32 = 7 / 2;');
 silent('wgsl an annotated i32 under a remainder', 'wgsl', 'var r: i32 = a / b % c;');
 line('python an int annotation does not change /', 'python', 'x: int = n / 2', 'x = \\frac{n}{2}');
+// A conversion to an integer is an integer value, and where a language has
+// no mixed arithmetic (Rust, Swift, Go) the other operand is one too.
+line('kotlin toInt halved truncates', 'kotlin', 'val q = x.toInt() / 2', 'q = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
+line('rust an i32 cast divided truncates', 'rust', 'let m = x as i32 / y;', 'm = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{y}\\right)');
+line('swift Int(x) halved truncates', 'swift', 'r = Int(x) / 2', 'r = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{2}\\right)');
+line('go int(x) divided truncates', 'go', 'q := int(x) / y', 'q = \\operatorname{trunc}\\left(\\frac{\\operatorname{trunc}\\left(x\\right)}{y}\\right)');
+line('rust a float cast divided stays a fraction', 'rust', 'let m = x as f64 / y;', 'm = \\frac{x}{y}');
 line('javascript 7 / 2 is a fraction', 'javascript', 'const q = 7 / 2;', 'q = \\frac{7}{2}');
 
 // A bare name shaped like a constant formula is a variable: `PI_2` and
