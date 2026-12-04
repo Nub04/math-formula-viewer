@@ -2,7 +2,9 @@
 
 Renders math expressions in source code as formulas, in a hover or inline at the
 cursor. One parser, one emitter, one shared vocabulary of mathematical names,
-and per language nothing but its syntax.
+and per language nothing but its syntax. The math of Markdown and LaTeX
+documents, and of notebook Markdown cells, is drawn the same way (see
+Documents).
 
 ## Languages
 
@@ -137,29 +139,125 @@ plausible spellings. If a `.hpprgm` file renders nothing, check the language
 shown in the VS Code status bar: if it is something else, add that id to
 `languages` in `src/dialects/syntax.ts` and to `activationEvents`.
 
+## Documents
+
+| Document | VS Code language id | Hover | Inline preview |
+|---|---|---|---|
+| Markdown, notebook Markdown cells | `markdown` | yes | display math |
+| LaTeX | `latex` | only while LaTeX Workshop's hover is off or it is not installed | display math |
+
+The math in these files is TeX already, so there is no parser and no
+dialect: `src/texmath.ts` finds the math regions, expands the document's
+own macros and hands the TeX to the same renderer. Every scan is a
+character loop; no regular expression touches the document.
+
+- Markdown follows the rules of the KaTeX plugin VS Code's preview uses:
+  `$...$` (not after or before a word character, so `$5 and $6` is text),
+  `$$...$$` inline and as a block, and ```` ```math ```` fences. `\[...\]`
+  and `\(...\)` are not math in the preview, so they are not math here.
+  Code spans, fenced and indented code and HTML comments are skipped. In a
+  notebook Markdown cell a bare `\begin{...}` block after a blank line is
+  math as well, as in the notebook renderer. `markdown.math.enabled` and
+  `markdown.math.macros` are honoured.
+- LaTeX: `$`, `$$`, `\(...\)`, `\[...\]` and the `equation`, `align`,
+  `gather`, `multline`, `flalign`, `alignat` and `eqnarray` environments
+  (starred too), and `math` and `displaymath`. `%` comments, `verbatim`-like
+  environments and `\verb`, `\lstinline`, `\mintinline`, `\url` and `\path`
+  are skipped.
+- LaTeX Workshop already shows a formula hover in `.tex` files, so this
+  hover stays out while `latex-workshop.hover.preview.enabled` is true (its
+  default). The inline preview, which LaTeX Workshop does not have, is
+  drawn either way.
+- The inline preview draws display math only, one formula per line, at the
+  end of the line where it ends. Inline math in prose would put a formula
+  beside every paragraph; it still has a hover.
+- Jupyter code cells are ordinary documents in their language, so the code
+  hover already works there; `onNotebook:jupyter-notebook` starts the
+  extension when a notebook opens.
+
+A document's macros never reach MathJax. `\newcommand`, `\renewcommand`,
+`\DeclareRobustCommand`, `\DeclareMathOperator` and `\def` with `#1`..`#9`
+parameters are read by the scanner and expanded there; in LaTeX a definition
+inside math is local to that formula, in Markdown it carries to later
+formulas, as KaTeX's `globalGroup` does in the preview. Whatever is not
+modelled makes its name unrenderable: `\let`, `\edef`, `\xdef`,
+`\futurelet`, environments, delimited `\def` parameters, and
+`\providecommand` of a name the document has not defined (a built-in of
+that name would win in LaTeX, and which names are built in is not known
+without MathJax). After expansion a formula that still holds a definer,
+`\begingroup`, `\endgroup`, `\global`, `\require`, `\mmlToken`, `\ref` or
+`\eqref` renders nothing; `\label{...}` is dropped. The renderer refuses
+definitions and unknown control sequences on its own as well and resets
+what a formula can change after every render (see Security posture).
+
+What renders nothing, because the region cannot be read with certainty: an
+unclosed region, a region that crosses a blank line, unbalanced braces, an
+unknown or unrenderable macro, and the rest of a paragraph after a
+malformed region or an unclosed `\verb` (the pairing of later dollars is
+unknown). An unclosed `$$` block in Markdown runs to the end of the
+document, as in the preview, so nothing after it renders.
+
+Bounds: a document over 1,000,000 characters renders nothing; a region is
+at most 3,000 characters and 80 lines; at most 200 definitions are kept,
+2,000 names tracked and 1,000 characters per body (past the first two
+limits, nothing renders); `markdown.math.macros` takes at most 200 entries;
+expansion stops at 500 macros per formula, 1,000 per call and 4,000
+characters (the renderer's own input cap); one call returns at most 200
+regions. A hover scans the document from its first line, because only a
+scan in order knows the verbatim state and the macros in force: 1.7 ms on
+line 5,990 of a 6,000-line Markdown file. Nothing of the scan is kept; its
+answer goes into the same hover and screen caches as code, keyed by the
+document version and a counter bumped on every change to the settings
+above, and the TeX itself carries the expanded macros, so the render cache
+needs no other key.
+
+`test/fuzz-docs.js` runs in `npm test`: input families built against a
+linear scan (backtick runs of many lengths in one paragraph, unclosed
+openers on every line, escaped dollars, unclosed `\verb` and `\url`,
+expansion in every formula) at n and 4n characters, where the time must
+grow about linearly; seeded random documents of TeX and Markdown pieces,
+whose formulas must be bounded and free of state-changing commands, and
+whatever the real renderer draws of them inert; and code formulas, which
+must render byte for byte the same after every fuzzed document formula. A
+`--long` run (3,000 random documents, 800,000-character families) passed
+with the slowest scan of a family at 32 ms.
+
 ## Measured
 
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
 with 11 runs (heap after forced GC, median). Rows marked "stub" replace
 MathJax with a two-line stand-in, so they measure the engine alone; rows
 marked "MathJax" use the real `dist/render.js`. The activation row is from
-the stub processes (the MathJax processes measure 59 KB). All figures are
+the stub processes (the MathJax processes measure 63 KB). All figures are
 Node's; the extension host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 9.5 KB, 3.9 KB gzipped (language manifest and providers only) |
+| Activation bundle `dist/extension.js` | 10.5 KB, 4.3 KB gzipped (language manifest and providers only) |
 | Engine `dist/engine.js` (lazy, first formula) | 70.4 KB, 24.5 KB gzipped |
+| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 15.0 KB, 5.5 KB gzipped; never loaded by code hovers |
 | Language syntax (lazy) | 23 JSON files, 22.0 KB, each read on its language's first use |
-| Renderer chunk (lazy) | 1.58 MB, 562 KB gzipped |
-| Heap after activation | 65 KB |
-| Heap after one C++ hover, stub | 730 KB |
-| Heap after a hover in all 43 language ids, stub | ~1490 KB; earlier sessions measured 1463 to 1492 KB |
-| Heap after the first render, MathJax | 6.30 MB |
-| Heap after idle release, MathJax | 3.82 MB; 3.82 to 3.88 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~72 ms (medians of 71 to 72 ms over three benches) |
-| First new hover after an idle release | ~17 ms, or ~68 ms once V8 has emptied its compilation cache |
+| Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
+| Heap after activation | 69 KB |
+| Heap after one C++ hover, stub | 734 KB |
+| Heap after a hover in all 45 language ids, stub | ~1600 KB |
+| Heap after the first render, MathJax | 6.25 MB |
+| Heap after idle release, MathJax | 3.79 MB; 3.80 to 3.87 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~69 ms |
+| First new hover after an idle release | ~17 ms, or ~66 ms once V8 has emptied its compilation cache |
 | Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
+| Markdown only: heap after the first formula, MathJax | 5.51 MB; 3.27 MB after idle release |
+| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~66 ms |
+
+What document math costs a session that never opens one: 1,060 bytes of
+activation bundle (371 gzipped) and 3.9 KB of heap after activation, for
+the two language ids in the hover selector, the activation events and the
+calls into `dist/docs.js`. The chunk itself is not loaded: the bench checks
+`require.cache` after the C++, Python and Rust hovers. Keeping the
+settings, the delimiter choice and the scan calls in the chunk rather than
+in `dist/extension.js` took the activation heap from +8.1 KB to +3.9 KB. A
+Markdown or LaTeX file now starts the extension, where it did not before:
+63 to 69 KB at activation, and the renderer on the first formula drawn.
 
 Memory. Every result is kept in a bounded LRU cache, and what the extension
 loads on demand is released when it is idle.
@@ -178,19 +276,21 @@ loads on demand is released when it is idle.
   matters because whether a line sits inside a block comment depends on the
   lines above it. A repeat hover or a redraw of a screen already drawn
   reads no line of the document and runs no engine code.
-- Five to ten minutes after the last use of the engine or the renderer,
-  both are dropped from Node's module cache, with the syntax tables read so
-  far. The caches hold only strings, so they stay: a formula already drawn
-  is still shown without loading anything. A new formula loads both again.
-  The renderer is loaded with `require` for this reason (see How it works).
+- Five to ten minutes after the last use of the engine, the document chunk
+  or the renderer, all three are dropped from Node's module cache, with the
+  syntax tables read so far. The caches hold only strings, so they stay: a formula already drawn
+  is still shown without loading anything. A new formula loads what it
+  needs again. The renderer is loaded with `require` for this reason (see
+  How it works).
 - The release was kept because it passed the bar set before measuring it:
-  at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
-  off, from 6.30 MB to 3.82 MB. The rest goes too under the GC that V8 runs
+  at least 1 MB off the heap after an ordinary forced GC. It takes 2.46 MB
+  off, from 6.25 MB to 3.79 MB (in a Markdown-only session, 2.24 MB, from
+  5.51 MB to 3.27 MB). The rest goes too under the GC that V8 runs
   under memory pressure (`last-resort`, which also empties its compilation
   cache): after one, the heap is below its level at activation. A reload
-  costs ~17 ms while V8 still holds the compiled code, and ~68 ms, about
+  costs ~17 ms while V8 still holds the compiled code, and ~66 ms, about
   the cold cost, once it has dropped it. Three release cycles in a row
-  moved the figure after release from 3.82 to 3.88 MB.
+  moved the figure after release from 3.79 to 3.87 MB.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once per engine load (an idle
@@ -295,7 +395,10 @@ bundle. It is a `require` and not an `import()` because Node never drops a
 module loaded through its ESM loader, so an imported renderer could never be
 released.
 
-Neither the engine nor the syntax tables are on the activation path. The
+Neither the engine, the document chunk nor the syntax tables are on the
+activation path. `dist/docs.js` (the settings and delimiter rules of
+Markdown and LaTeX, and the scanner) is required like the engine, the first
+time a Markdown or LaTeX document needs a formula, and released with it. The
 parser, emitter and vocabulary are `dist/engine.js`, required the first time a
 supported document needs a formula. The production build writes each
 language's syntax to `dist/dialects/<id>.json` and puts only the
@@ -485,6 +588,18 @@ approximation of intent, not a proof.
   write to (`\DeclareMathOperator`, labels and equation numbers), so no
   formula changes how a later one is drawn (`test/render-state.js`).
 - `maxMacros` and `maxBuffer` bound the expansion of MathJax's own macros.
+- Document math is raw TeX from the file, so it is the one input that does
+  not come through the identifier sanitizer. It is handled in three layers.
+  The scanner expands the document's macros itself, under the bounds in
+  Documents, and refuses a formula that still holds a definer or a
+  state-changing command (`\mmlToken` among them, which sets MathML
+  attributes such as `href` and `style`). The renderer has no definer
+  packages and resets after every formula, so a definition that got past
+  the scanner fails to render and could not outlive its formula anyway.
+  And every SVG is sanitized and checked inert, as for code.
+  `test/render-state.js` checks the renderer side; `test/fuzz-docs.js`
+  checks that code formulas render byte for byte the same after thousands
+  of fuzzed document formulas.
 - Generated SVG is sanitized. Script, `foreignObject`, `iframe`, and `image`
   elements are removed, event handler attributes are stripped, and `href` is
   narrowed to same-document fragments so MathJax's glyph cache still resolves

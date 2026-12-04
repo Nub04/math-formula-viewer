@@ -1,7 +1,7 @@
 {
   "name": "math-formula-viewer",
   "displayName": "Math Formula Viewer",
-  "description": "Renders math expressions in source code as formulas.",
+  "description": "Renders math expressions in source code, and the math of Markdown and LaTeX documents, as formulas.",
   "version": "0.3.3",
   "license": "MIT",
   "engines": {
