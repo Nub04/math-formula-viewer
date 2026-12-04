@@ -8,12 +8,12 @@ and per language nothing but its syntax.
 
 | Language | VS Code language ids | Overrides |
 |---|---|---|
-| C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | |
+| C, C++, CUDA | `c`, `cpp`, `cuda`, `cuda-cpp` | `saturate` is a user function; `I` is the imaginary unit in a `double complex` declaration; `INFINITY` is the constant |
 | Python | `python` | |
 | Rust | `rust` | |
 | Java | `java` | |
 | C# | `csharp` | |
-| JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | |
+| JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | `Infinity` is the constant |
 | HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10 |
 | Go | `go` | `math.Mod` truncates |
 | Kotlin | `kotlin` | |
@@ -46,13 +46,19 @@ shared reading would draw something wrong. The shared `log(a, b)` is the
 logarithm of `a` to base `b`, as in Python, so Julia's `log(2, x)` would come
 out as the logarithm of 2 to base x. The shared `mod` floors, so Fortran's
 `MOD(-7, 2)` would get the wrong sign. The overrides live in a separate
-`conventions` map on the spec, so they can be counted and kept small: 17
-entries in 8 of the 23 specs, of which Fortran's four appear twice, once per
+`conventions` map on the spec, so they can be counted and kept small: 21
+entries in 10 of the 23 specs, of which Fortran's four appear twice, once per
 source form. They are not only about
 log base, argument order and modulo sign. `length` counting elements, R's
-`t` and `Mod`, and Fortran's `SIGN` and `REAL` are overrides as well. An
-override either names another entry of the shared vocabulary or says
-`generic`, which means the name is drawn as a plain function call.
+`t` and `Mod`, Fortran's `SIGN` and `REAL`, and C's `saturate` are overrides
+as well. An override either names another entry of the shared vocabulary,
+or says `generic`, which means the name is drawn as a plain function call,
+or says that a bare name is the language's own constant (JavaScript's
+`Infinity`, C's `INFINITY`). One ties a name to a type: C's `I` is the
+imaginary unit only in a statement declared `double complex` or
+`float complex`, because that type needs `complex.h`, which defines `I`.
+Elsewhere `I` may be a current. An override reads the language's own
+spelling, never a vendor intrinsic: CUDA's `__saturatef` still clamps.
 
 Everything else is shared. No language has a function table, and the engine
 has no branch on a language's id. Some shared rules still know about
@@ -67,6 +73,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   one letter.
 - `ternary: 'python'`. A Python block header can carry a statement after its
   colon.
+- `intQuotient` (C family, Java, C#, Rust, Go, Kotlin, Swift, Scala, Fortran,
+  the shading languages). `/` between two values the line shows to be
+  integers (literals, conversions to an integer type) truncates:
+  `x = 7 / 2;` is drawn `\operatorname{trunc}(7/2)`.
 
 ### How a name is read
 
@@ -113,47 +123,55 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 57.2 KB, 20.2 KB gzipped |
-| Language syntax (lazy) | 23 JSON files, 20.9 KB, each read on its language's first use |
+| Engine `dist/engine.js` (lazy, first formula) | 62.3 KB, 22.0 KB gzipped |
+| Language syntax (lazy) | 23 JSON files, 21.2 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
-| Heap after one C++ hover | 702 KB |
-| Heap after a hover in all 43 language ids | ~1390 KB, 1373 to 1399 KB from run to run |
+| Heap after one C++ hover | 737 KB |
+| Heap after a hover in all 43 language ids | ~1440 KB, 1438 to 1449 KB from run to run |
 | LaTeX to SVG, cold | ~100 ms, once per session |
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once: its language renders nothing
 and the failure goes to the extension's output channel. Before the check
-was added, the heap after one C++ hover was 684 KB. It is now 702 KB, and
-most of the difference is the code of the check.
+was added, the heap after one C++ hover was 684 KB; with it, 702 KB, and
+most of the difference is the code of the check. The name check, the
+integer-division rules and the other fixes of the second review (see
+Correctness notes) added 5.2 KB to the engine and took the heap after one
+C++ hover from 710 KB to 737 KB on the same bench, all of it code.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
-71.1 KB, and the heap after one C++ hover grows from 702 KB to 1031 KB
-(after all 43 ids, from about 1390 KB to about 1530 KB), because every language's syntax
+76.5 KB, and the heap after one C++ hover grows from 737 KB to 1064 KB
+(after all 43 ids, from about 1440 KB to about 1582 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,075 source lines, which is
+Correctness is measured on a labelled corpus of 1,121 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
-meaning, or with "render nothing". `tools/run-corpus.js` renders every line
-and every output is checked with the shipped MathJax bundle:
+meaning, or with "render nothing". 1,075 of them were reviewed twice; the
+other 46 are regression lines for the traps below. `tools/run-corpus.js`
+renders every line and every output is checked with the shipped MathJax
+bundle:
 
 | | |
 |---|---|
-| Drawn | 892 |
-| Correctly silent | 161 |
+| Drawn | 936 |
+| Correctly silent | 163 |
 | Missed (silent where a formula was meant) | 22 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
-| Drawn but wrong, confirmed by a second review | 4 |
+| Drawn but wrong, known | 0 |
 
-The four wrong lines: C's `complex.h` `I` drawn as a variable named I, twice;
-CUDA's `saturate(x)` drawn as `clamp(x, 0, 1)`; and JavaScript's
-`(x / y) | 0`, which truncates to an integer, drawn as a bitwise OR.
-The first review also marked Java's `(lo + hi) >>> 1`, drawn as `\ggg 1`,
-as wrong. It is not counted: the corpus itself writes `>>>` as `\ggg` on two
-other lines, which the same review marked correct, and the drawing keeps the
-unsigned shift.
+The second review confirmed four wrong lines, all now drawn right: C's
+`complex.h` `I` drawn as a variable named I, twice; CUDA's `saturate(x)`
+drawn as `clamp(x, 0, 1)`; and JavaScript's `(x / y) | 0`, which truncates
+to an integer, drawn as a bitwise OR. The first review's objection to
+`(lo + hi) >>> 1` drawn as `\ggg 1` is met too: the shift is drawn as itself,
+and the two corpus lines that wrote `>>>` as `\ggg` now write the shift.
+A separate check puts two different names on one line, 64,161 lines in 19
+languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
+`math.pi`). It found 7,313 lines drawn with the two names alike before the
+name check (see Correctness notes) was added, and finds none now.
 
 Bitwise operators alone do not speed up much in JavaScript. The gains come from packing whole numbers and from compact arrays, so each change in the 0.3.3 pass was benchmarked before and after, and any change without a measurable gain was reverted. The search looked at the code that runs once per character. The scanner, statement splitter and lexer now classify characters through 128-entry `Uint8Array` tables and work on index ranges of the line instead of substrings, and expected parse failures are thrown without a stack trace. On a generated 5,000-line C file, median of interleaved runs:
 
@@ -249,7 +267,28 @@ Every operator carries its meaning in the language's entry. `^` is XOR
 (`\oplus`) in the C family, Python, Rust, Java, C#, JavaScript and Go, and a
 power in HP PPL, Julia, MATLAB, R and Lua. `%` truncates in C, Java, JavaScript
 and Go and is drawn `\operatorname{rem}(a, b)`; it floors in Python, Lua and
-Dart and is drawn `a \bmod b`.
+Dart and is drawn `a \bmod b`. In C, C++, CUDA, Go, Swift, GLSL and Metal
+`%` takes integers only, so a division that is its operand is an integer
+division: `a / b % c` is `\operatorname{rem}(\operatorname{trunc}(a/b), c)`,
+and a floating-point literal there is not drawn. Java's and JavaScript's
+`>>>` is drawn as the shift itself, `\mathbin{>\!\!>\!\!>}`: `\ggg` is
+the relation "very much greater than", and the floor of a halving is right
+only for an operand the line cannot show to be non-negative. `x | 0`, the
+JavaScript idiom for truncation, is drawn `\operatorname{trunc}(x)`.
+
+Two different names on one statement are never drawn alike. Names are drawn
+in the usual style (`x0` and `x_0` as x with 0 below, `alpha` as α, a bare
+`pi` as π), and every name, array element and constant a statement draws is
+recorded. Where two different sources would look the same, as `x0`, `x_0`
+and `x[0]` would, or `alpha` beside `α`, or a variable `pi` beside
+`math.pi`, the names involved are spelled out as written
+(`\mathit{x0} - \mathit{x\_0}`) and the statement is drawn again. The
+constant e beside a variable named e is drawn `\exp(1)` (an exponential
+`\exp(x)`), and the imaginary unit beside a variable named i is drawn
+`\sqrt{-1}`. If spelling out still leaves two alike, nothing is drawn. A
+name the statement assigns to or indexes is never a constant (`pi = pi + 1`,
+`pi[k]`), and a bare name shaped like a constant formula (`PI_2`, `E_1`) is a
+variable; only a library's spelling (`M_PI_2`) is the fraction.
 
 `log` is natural everywhere except where a convention says otherwise: base 10
 in HP PPL, base first in Julia and Zig. `atan2(y, x)` takes its arguments in
