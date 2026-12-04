@@ -15,7 +15,7 @@ import * as vscode from 'vscode';
 import { LruCache } from './cache';
 import { hasDialect, languageIds } from './dialects/manifest';
 import type * as EngineModule from './engine';
-import type { LineParts } from './extract';
+import type { BlockState, LineParts } from './extract';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './types';
 
 /**
@@ -387,8 +387,9 @@ function unload(specifier: string): void {
  *
  * Returns `undefined` whenever there is nothing sensible to show: the extension
  * is off, the language is unsupported, nothing extractable sits under the
- * cursor, the span is not a call, the cursor is in a comment or a string and
- * the user has not opted in, or the expression does not parse. Returns `null`
+ * cursor, the span is not a call, the cursor is in a comment and the user has
+ * not opted in, the cursor is in a string (a line inside a multi-line string
+ * is a string whatever the setting), or the expression does not parse. Returns `null`
  * when the language's table could not be loaded.
  */
 function computeLatex(
@@ -429,20 +430,22 @@ function latexAt(
   // that are not assignments.
   const call = engine().extractAtCursor(lineText, position.character, limits);
 
-  if (!config.inComments) {
-    // Block comments can be opened far above the cursor, so a bounded window of
-    // previous lines is replayed to recover the comment state.
-    const from = Math.max(0, position.line - 200);
+  if (!config.inComments || dialect.blockStrings) {
+    // Block comments and multi-line strings can be opened far above the
+    // cursor, so a bounded window of previous lines is replayed to recover
+    // the state. Strings are tracked only when that window starts at the top.
+    const from = Math.max(0, position.line - COMMENT_LOOKBACK);
     const windowLines: string[] = [];
     for (let line = from; line <= position.line; line++) {
       windowLines.push(document.lineAt(line).text);
     }
     // Classify where the cursor actually is. Classifying the start of the
     // candidate instead would call a fully commented-out line "code", because
-    // its first character is the comment marker itself.
-    if (engine().classifyRegion(windowLines, position.line - from, position.character, dialect) !== 'code') {
-      return undefined;
-    }
+    // its first character is the comment marker itself. With comments opted
+    // in, only a line that starts inside a multi-line string is refused.
+    const column = config.inComments ? 0 : position.character;
+    const region = engine().classifyRegion(windowLines, position.line - from, column, dialect, COMMENT_LOOKBACK, from === 0);
+    if (config.inComments ? region === 'string' : region !== 'code') return undefined;
   }
 
   // The statement under the cursor, read through the language's syntax:
@@ -539,11 +542,14 @@ function scanVisibleFormulas(
   const seen = new Set<number>();
 
   for (const range of editor.visibleRanges) {
-    let inBlock = false;
+    let inBlock: BlockState = false;
     const replayFrom = Math.max(0, range.start.line - COMMENT_LOOKBACK);
+    // A multi-line string opens and closes with the same delimiter: tracked
+    // only when the replay starts at the top (see `extract.ts`).
+    const strings = replayFrom === 0;
     for (let line = replayFrom; line < range.start.line; line++) {
       const text = document.lineAt(line).text;
-      inBlock = engine().scanLine(text, text.length, dialect, inBlock).inBlock;
+      inBlock = engine().scanLine(text, text.length, dialect, inBlock, strings).inBlock;
     }
 
     const last = Math.min(range.end.line, document.lineCount - 1);
@@ -554,7 +560,7 @@ function scanVisibleFormulas(
       // end of the line as well, which is all a separate `scanLine` pass
       // here used to compute. On a 5 MB minified line that pass alone cost
       // about 50 ms per redraw.
-      const parts = engine().splitLineComment(text, dialect, inBlock);
+      const parts = engine().splitLineComment(text, dialect, inBlock, strings);
       inBlock = parts.endsInBlock;
       if (seen.has(line)) continue;
       const latex = formulaOnLine(text, parts, dialect, config, limits);

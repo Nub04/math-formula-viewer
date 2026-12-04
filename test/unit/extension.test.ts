@@ -451,3 +451,24 @@ test('an assigned name that cannot be drawn is left off, not drawn as a box or c
   // Names it can draw keep their label.
   assert.equal(await hoverLatex(['double ynl = anl * bnl;'], 0, 14), '\\mathit{ynl} = \\mathit{anl} \\cdot \\mathit{bnl}');
 });
+
+test('a line inside a triple-quoted Python string is not drawn, with or without previewInComments', async () => {
+  const lines = ['def f(a, b):', '    s = """', '    yq = aq ** bq', '    """', '    zq = aq * bq'];
+  const token = { isCancellationRequested: false };
+  for (const previewInComments of [false, true]) {
+    setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange', previewInComments });
+    const editor = makeEditor(lines);
+    editor.document.languageId = 'python';
+    const inside = await hoverProvider.provideHover(editor.document, new Position(2, 9), token);
+    assert.equal(inside, undefined, `hover inside the string, previewInComments ${previewInComments}`);
+    const after = await hoverProvider.provideHover(editor.document, new Position(4, 9), token);
+    assert.match(after?.contents.value ?? '', /^!\[formula\]/, 'the code below the string is drawn');
+
+    vscode.window.activeTextEditor = editor;
+    fire('visible', { textEditor: editor });
+    await settle();
+    const drawn = editor.decorations.at(-1) as Array<{ range: { start: Position } }>;
+    assert.deepEqual(drawn.map((d) => d.range.start.line), [4], `inline, previewInComments ${previewInComments}`);
+  }
+  setSettings({});
+});

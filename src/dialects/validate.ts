@@ -47,6 +47,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   lineComment: 'L',
   blockComment: 'P',
   stringDelims: 'L',
+  blockStrings: 'l',
   docMarkers: 'L',
   infix: 'O',
   prefix: 'O',

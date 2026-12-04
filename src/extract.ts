@@ -11,6 +11,12 @@
  *     string literal, by replaying a bounded window of previous lines through
  *     the same single-line scanner.
  *
+ * The state carried from one line to the next is a {@link BlockState}: a
+ * block comment, or a string that runs on over lines (Python's `"""`). Such
+ * a string opens and closes with the same spelling, so a replay that starts
+ * inside one reads every delimiter the wrong way round; it is tracked only
+ * when the replay starts at the first line of the document.
+ *
  * Neither function applies a regular expression to source text.
  */
 
@@ -49,7 +55,7 @@ const isWordCode = (c: number): boolean => c < 128 && WORD_CODE[c] === 1;
 interface ScanLeads {
   /** First characters of every block-comment closer. */
   close: string;
-  /** First characters of line-comment markers, block openers and string delimiters. */
+  /** First characters of line-comment markers, block openers and string delimiters, multi-line ones included. */
   code: string;
   /** ASCII lookup of the two strings above: bit LEAD_CODE and bit LEAD_CLOSE. */
   ascii: Uint8Array;
@@ -72,7 +78,8 @@ function scanLeads(dialect: Dialect): ScanLeads {
     const code =
       dialect.lineComment.map((m) => m[0] ?? '').join('') +
       dialect.blockComment.map(([o]) => o[0] ?? '').join('') +
-      dialect.stringDelims.join('');
+      dialect.stringDelims.join('') +
+      (dialect.blockStrings ?? []).map((d) => d[0] ?? '').join('');
     const ascii = new Uint8Array(128);
     for (let k = 0; k < code.length; k++) {
       const c = code.charCodeAt(k);
@@ -88,12 +95,18 @@ function scanLeads(dialect: Dialect): ScanLeads {
   return leads;
 }
 
+/**
+ * What is open where a line starts or ends: nothing (`false`), a block
+ * comment (`true`), or a multi-line string, named by its delimiter.
+ */
+export type BlockState = boolean | string;
+
 /** What the single-line scanner reports back to its caller. */
 export interface LineScan {
   /** The region the scan stopped in. */
   region: Region;
-  /** Whether a block comment is still open at the point the scan stopped. */
-  inBlock: boolean;
+  /** What is still open at the point the scan stopped. */
+  inBlock: BlockState;
 }
 
 /**
@@ -103,20 +116,25 @@ export interface LineScan {
  * `lookback` preceding lines are replayed in full to recover the block-comment
  * state at the start of the target line; only then is the target line scanned,
  * and only as far as `column`.
+ *
+ * @param fromTop `lines[0]` is the first line of the document. Multi-line
+ *   strings are tracked only when the replay starts there.
  */
 export function classifyRegion(
   lines: string[],
   lineIndex: number,
   column: number,
   dialect: Dialect,
-  lookback = 200
+  lookback = 200,
+  fromTop = true
 ): Region {
-  let inBlock = false;
+  let inBlock: BlockState = false;
   const from = Math.max(0, lineIndex - lookback);
+  const strings = fromTop && from === 0;
   for (let i = from; i < lineIndex; i++) {
-    inBlock = scanLine(lines[i] ?? '', (lines[i] ?? '').length, dialect, inBlock).inBlock;
+    inBlock = scanLine(lines[i] ?? '', (lines[i] ?? '').length, dialect, inBlock, strings).inBlock;
   }
-  return scanLine(lines[lineIndex] ?? '', column, dialect, inBlock).region;
+  return scanLine(lines[lineIndex] ?? '', column, dialect, inBlock, strings).region;
 }
 
 /**
@@ -125,16 +143,34 @@ export function classifyRegion(
  *
  * Exported for tests: replaying lines through this directly is how the
  * multi-line behaviour of `classifyRegion` is checked.
+ *
+ * @param strings track multi-line strings; when false their delimiters are
+ *   read as ordinary quotes that end with the line.
  */
-export function scanLine(line: string, column: number, dialect: Dialect, inBlock: boolean): LineScan {
+export function scanLine(line: string, column: number, dialect: Dialect, inBlock: BlockState, strings = true): LineScan {
   const leads = scanLeads(dialect);
   const ascii = leads.ascii;
+  const blockStrings = strings ? dialect.blockStrings : undefined;
   let i = 0;
   // Char code of the open string's delimiter, -1 when outside a string.
   let quote = -1;
   while (i < line.length) {
     if (i >= column) break;
     const c = line.charCodeAt(i);
+    if (typeof inBlock === 'string') {
+      if (c === 92) {
+        // backslash
+        i += 2;
+        continue;
+      }
+      if (c === inBlock.charCodeAt(0) && line.startsWith(inBlock, i)) {
+        i += inBlock.length;
+        inBlock = false;
+        continue;
+      }
+      i++;
+      continue;
+    }
     if (inBlock) {
       if (!isLead(c, leads.close, ascii, LEAD_CLOSE)) {
         i++;
@@ -175,6 +211,12 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
       i += open[0].length;
       continue;
     }
+    const long = blockStrings?.find((d) => line.startsWith(d, i));
+    if (long) {
+      inBlock = long;
+      i += long.length;
+      continue;
+    }
     if (dialect.stringDelims.includes(line[i])) {
       quote = c;
       i++;
@@ -182,6 +224,7 @@ export function scanLine(line: string, column: number, dialect: Dialect, inBlock
     }
     i++;
   }
+  if (typeof inBlock === 'string') return { region: 'string', inBlock };
   if (inBlock) return { region: 'comment', inBlock };
   if (quote >= 0) return { region: 'string', inBlock };
   return { region: 'code', inBlock };
@@ -199,8 +242,8 @@ export interface LineParts {
   comment?: string;
   /** Offset in the original line at which `comment` starts. */
   commentAt?: number;
-  /** Whether a block comment is still open at the end of the line. */
-  endsInBlock: boolean;
+  /** What is still open at the end of the line. */
+  endsInBlock: BlockState;
 }
 
 /**
@@ -213,14 +256,20 @@ export interface LineParts {
  * same line, since `y = a*b; // the interesting one` has a formula on each
  * side of the marker.
  *
- * @param inBlock whether a block comment is already open at the line's start
+ * A line that starts inside a multi-line string has no code half at all:
+ * past the string's end there is only the tail of an expression.
+ *
+ * @param inBlock what is already open at the line's start
+ * @param strings track multi-line strings, as in {@link scanLine}
  */
-export function splitLineComment(line: string, dialect: Dialect, inBlock: boolean): LineParts {
+export function splitLineComment(line: string, dialect: Dialect, inBlock: BlockState, strings = true): LineParts {
   const codeParts: string[] = [];
+  const blockStrings = strings ? dialect.blockStrings : undefined;
+  const noCode = typeof inBlock === 'string';
   let codeFrom = inBlock ? -1 : 0;
   let comment: string | undefined;
   let commentAt: number | undefined;
-  let bodyStart = inBlock ? 0 : -1;
+  let bodyStart = inBlock === true ? 0 : -1;
   // Char code of the open string's delimiter, -1 when outside a string.
   let quote = -1;
   let i = 0;
@@ -229,6 +278,20 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
 
   while (i < line.length) {
     const c = line.charCodeAt(i);
+    if (typeof inBlock === 'string') {
+      if (c === 92) {
+        // backslash
+        i += 2;
+        continue;
+      }
+      if (c === inBlock.charCodeAt(0) && line.startsWith(inBlock, i)) {
+        i += inBlock.length;
+        inBlock = false;
+        continue;
+      }
+      i++;
+      continue;
+    }
     if (inBlock) {
       if (!isLead(c, leads.close, ascii, LEAD_CLOSE)) {
         i++;
@@ -271,7 +334,7 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       if (codeFrom >= 0) codeParts.push(line.slice(codeFrom, i));
       commentAt = i + lineMarker.length;
       comment = line.slice(commentAt);
-      return { code: codeParts.join(' '), comment, commentAt, endsInBlock: false };
+      return { code: noCode ? '' : codeParts.join(' '), comment, commentAt, endsInBlock: false };
     }
     const open = dialect.blockComment.find(([o]) => line.startsWith(o, i));
     if (open) {
@@ -280,6 +343,13 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
       inBlock = true;
       i += open[0].length;
       bodyStart = i;
+      continue;
+    }
+    // A multi-line string stays in the code, as a one-line string does.
+    const long = blockStrings?.find((d) => line.startsWith(d, i));
+    if (long) {
+      inBlock = long;
+      i += long.length;
       continue;
     }
     if (dialect.stringDelims.includes(line[i])) {
@@ -291,11 +361,11 @@ export function splitLineComment(line: string, dialect: Dialect, inBlock: boolea
   }
 
   if (codeFrom >= 0) codeParts.push(line.slice(codeFrom));
-  if (inBlock && comment === undefined && bodyStart >= 0) {
+  if (inBlock === true && comment === undefined && bodyStart >= 0) {
     comment = line.slice(bodyStart);
     commentAt = bodyStart;
   }
-  return { code: codeParts.join(' '), comment, commentAt, endsInBlock: inBlock };
+  return { code: noCode ? '' : codeParts.join(' '), comment, commentAt, endsInBlock: inBlock };
 }
 
 /**

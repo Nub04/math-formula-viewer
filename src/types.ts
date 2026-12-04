@@ -274,6 +274,11 @@ export interface SyntaxSpec {
   blockComment: Array<[string, string]>;
   /** Characters that open and close a string literal. */
   stringDelims: string[];
+  /**
+   * Delimiters of a string that may run on over several lines (Python's
+   * `"""`). The same spelling closes it.
+   */
+  blockStrings?: string[];
   /** Documentation comment markers. */
   docMarkers: string[];
   /** Infix operators by spelling. Word operators (`and`, `MOD`) are spelled as words. */

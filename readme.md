@@ -402,6 +402,15 @@ truth value and is bracketed: `a < b == flag` in C is `(a < b) = flag`,
 never the chain a < b = flag. In Python, which chains them, the chain is
 drawn bare unless brackets were written.
 
+A line inside a triple-quoted string (Python's `"""` and `'''`, Julia's
+`"""`) is not drawn, whatever `previewInComments` says, and neither is the
+line that closes one. Such a string opens and closes with the same
+delimiter, so a scan that starts inside one reads every delimiter the wrong
+way round, and only the lines above are scanned (200 of them). The strings
+are therefore followed only while the screen or the hovered line is within
+the first 200 lines of the file; below that, the lines are read as before,
+one at a time.
+
 `log` is natural everywhere except where a convention says otherwise: base 10
 in HP PPL, base first in Julia and Zig. `atan2(y, x)` takes its arguments in
 that order everywhere.

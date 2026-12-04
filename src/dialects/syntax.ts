@@ -235,6 +235,7 @@ const python: SyntaxSpec = {
   lineComment: ['#'],
   blockComment: [],
   stringDelims: ['"', "'"],
+  blockStrings: ['"""', "'''"],
   docMarkers: ['"""', "'''"],
   infix: {
     or: [10, 'lor'],
@@ -624,6 +625,7 @@ const julia: SyntaxSpec = {
   lineComment: ['#'],
   blockComment: [['#=', '=#']],
   stringDelims: ['"'],
+  blockStrings: ['"""'],
   docMarkers: ['"""'],
   infix: {
     '||': [10, 'lor'],
