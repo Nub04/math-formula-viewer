@@ -31,8 +31,27 @@ function hydrateTable(
   return out;
 }
 
-/** True for a spelling made only of letters (a word operator such as `and`). */
-const isWord = (s: string): boolean => /^[A-Za-z_]+$/.test(s) && /[A-Za-z]/.test(s);
+function isAsciiLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+/** True for a spelling made only of letters and `_`, one letter at least (a word operator such as `and`). */
+function isWord(s: string): boolean {
+  let letters = 0;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (isAsciiLetter(code)) letters++;
+    else if (code !== 95) return false;
+  }
+  return letters > 0;
+}
+
+/** True for a Fortran dotted operator: `.and.`, letters between two dots. */
+function isDotted(s: string): boolean {
+  if (s.length < 3 || s[0] !== '.' || s[s.length - 1] !== '.') return false;
+  for (let i = 1; i < s.length - 1; i++) if (!isAsciiLetter(s.charCodeAt(i))) return false;
+  return true;
+}
 
 export function hydrate(spec: SyntaxSpec): Dialect {
   const prefix = hydrateTable(spec.prefix, PREFIX_NOTATION, false);
@@ -41,7 +60,7 @@ export function hydrate(spec: SyntaxSpec): Dialect {
   const spellings = new Set<string>(ALWAYS);
   for (const table of [spec.infix, spec.prefix, spec.postfix ?? {}]) {
     // Word operators lex as identifiers, Fortran's `.and.` by its own rule.
-    for (const key of Object.keys(table)) if (!isWord(key) && !/^\.[A-Za-z]+\.$/.test(key)) spellings.add(key);
+    for (const key of Object.keys(table)) if (!isWord(key) && !isDotted(key)) spellings.add(key);
   }
   for (const list of [spec.assign, spec.compound, spec.storeRight ?? [], spec.refuse ?? [], spec.member]) {
     for (const s of list) if (!isWord(s)) spellings.add(s);
