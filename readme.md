@@ -320,7 +320,8 @@ character loop; no regular expression touches the document.
   `$$...$$` inline and as a block, and ```` ```math ```` fences. `\[...\]`
   and `\(...\)` are not math in the preview, so they are not math here.
   Code spans, fenced and indented code, HTML comments and tags, autolinks,
-  bare URLs and link destinations (`[text](url)`) are skipped. Right after
+  bare URLs and link destinations (the address in parentheses after a
+  link's text) are skipped. Right after
   an opening HTML tag such as `<span>` no `$...$` opens, as in the plugin,
   until the next line, tag, code span or link. In a notebook Markdown cell a
   bare `\begin{...}` block after a blank line is math as well, as in the
@@ -437,8 +438,8 @@ does not give it:
 - KaTeX, which draws the Markdown preview, has built-ins MathJax lacks
   (`\R`, for one). `\newcommand` of such a name is an error in the preview,
   which keeps KaTeX's meaning, but here the document's definition is drawn.
-- In Markdown, math in an image's alt text (`![$x$](a.png)`) is drawn on
-  hover; the preview does not draw it.
+- In Markdown, math in an image's alt text (the bracketed text after `!`)
+  is drawn on hover; the preview does not draw it.
 - The notebook inline preview was checked against a stand-in for the VS
   Code API (`test/unit/fake-vscode.ts`), not in a running VS Code.
 
@@ -647,7 +648,7 @@ The Stan, Modelica, SageMath and Wolfram lines and the callee lines changed
 no output of the other 1,300. Of the 143, 105 are drawn as meant, 35 are
 rightly silent and 3 are missed: Wolfram's `Sum` and `Integrate` over an
 iterator list, and Stan's `log2()`, which is ln 2. The callee lines are
-`fs[0](x)`, a function-pointer table and an array element called, in
+`fs[0]` called on `x`, a function-pointer table and an array element called, in
 Python, C and JavaScript, left undrawn, and a callee named by one Greek
 letter (`λ(x)`), drawn with it; before, `λ(x)` was drawn `(x)` and
 `café(x)` was drawn `caf(x)`.
@@ -835,7 +836,7 @@ name any statement on the line assigns to or indexes is never a constant
 constant formula (`PI_2`, `E_1`) is a variable; only a library's spelling
 (`M_PI_2`) is the fraction.
 
-A call on anything but a name (`f(a)(b)`, `fs[0](x)`, Scala's curried
+A call on anything but a name (`f(a)(b)`, an element `fs[0]` called on `x`, Scala's curried
 `xs.foldLeft(0.0)((a, b) => a + b)`) has no callee to draw, and is not
 drawn. Nor is a call whose name has a letter with no glyph here
 (`café(x)`) or is a constant's sign (`π(x)`): such a call was drawn as its
