@@ -115,7 +115,8 @@ const c: SyntaxSpec = {
   // unit in a statement declared `double complex`, which needs that header.
   // `INFINITY` is `math.h`'s.
   // `std::max(a, b, comp)` takes a comparator third.
-  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag', INFINITY: 'constant', 'std::max/3': 'refuse', 'std::min/3': 'refuse' }
+  // Eigen's `A.array()` and `.matrix()` change what `*` means.
+  conventions: { 'saturate/1': 'generic', 'I:complex': 'imag', INFINITY: 'constant', 'std::max/3': 'refuse', 'std::min/3': 'refuse', '.array/*': 'refuse', '.matrix/*': 'refuse' }
 };
 
 const java: SyntaxSpec = {

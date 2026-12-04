@@ -1778,6 +1778,11 @@ line('cpp a real literal over size()', 'cpp', 'double m = 1.0 / v.size();', R`m 
 line('python sp.I', 'python', 'z = sp.exp(sp.I * x)', R`z = \mathrm{e}^{\mathrm{i} \cdot x}`);
 line('python sympy.I', 'python', 'z = sympy.I * x', R`z = \mathrm{i} \cdot x`);
 
+console.log('eigen array');
+// Eigen's array() views make * element-wise.
+silent('cpp Eigen array product', 'cpp', 'auto c = A.array() * B.array();');
+silent('cpp Eigen typed array product', 'cpp', 'Eigen::ArrayXd c = A.array() * B.array();');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
