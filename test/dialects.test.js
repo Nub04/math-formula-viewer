@@ -1750,6 +1750,16 @@ line('sage e assigned above', 'sage', 'e = 3\ny = 2*e', R`y = 2 \cdot e`);
 line('hpppl e^(-X)', 'hpppl', 'Y:=e^(-X);', R`Y = \mathrm{e}^{-X}`);
 line('hpppl X*e', 'hpppl', 'Y:=X*e;', R`Y = X \cdot \mathrm{e}`);
 
+console.log('numpy out argument');
+// An array library's function past its operands takes the output array.
+silent('python np.log with an out array', 'python', 'y = np.log(x, y)');
+silent('python np.log(x, buf)', 'python', 'y = np.log(x, buf)');
+silent('python np.power with an out array', 'python', 'r = np.power(a, b, c)');
+silent('python np.maximum with an out array', 'python', 'm = np.maximum(a, b, c)');
+line('python math.log keeps its base', 'python', 'y = math.log(x, b)', R`y = \log_{b}\left(x\right)`);
+line('python pow keeps its modulus', 'python', 'r = pow(a, b, c)', R`r = a^{b} \bmod c`);
+line('python np.power of two', 'python', 'r = np.power(a, b)', R`r = a^{b}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

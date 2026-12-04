@@ -896,6 +896,9 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   // `SQUARE(a + b)`: a macro, whose body may be anything.
   if (dialect.macroCalls && path.length === 0 && last.length > 1 && last === last.toUpperCase() && last !== last.toLowerCase()) throw syntaxError('a macro call');
   distributionCall(path, last, dialect);
+  // `np.log(x, out)`, `np.power(a, b, out)`: past its operands, an array
+  // library's element-wise function takes the array to write into.
+  if (path.length > 0 && ARRAY_MODULES.has(path[0]) && typed.length > (UNARY_UFUNCS.has(last) ? 1 : BINARY_UFUNCS.has(last) ? 2 : Infinity)) throw syntaxError('an output array');
   if (SAMPLING_WORDS.has(last.toLowerCase()) && typed.some((a) => isDistributionCall(a, dialect))) throw syntaxError('a distribution passed to a sampler');
   symbolicSolve(path, last, args.length, dialect);
 
@@ -1009,6 +1012,13 @@ function symbolicSolve(path: string[], last: string, arity: number, dialect: Dia
 }
 
 /** Calls whose argument is a distribution: `rand(Beta(a, b))`, `pdf(Gamma(a), x)`. */
+/** Array libraries whose element-wise functions take an output array after their operands. */
+const ARRAY_MODULES: ReadonlySet<string> = new Set(['np', 'numpy', 'cp', 'cupy', 'jnp', 'torch']);
+/** NumPy's element-wise functions of one operand. */
+const UNARY_UFUNCS: ReadonlySet<string> = new Set(['log', 'log2', 'log10', 'log1p', 'exp', 'exp2', 'expm1', 'sqrt', 'cbrt', 'square', 'sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'arcsinh', 'arccosh', 'arctanh', 'abs', 'absolute', 'fabs', 'floor', 'ceil', 'trunc', 'rint', 'sign', 'negative', 'positive', 'reciprocal', 'degrees', 'radians', 'deg2rad', 'rad2deg', 'conj', 'conjugate']);
+/** NumPy's element-wise functions of two operands. */
+const BINARY_UFUNCS: ReadonlySet<string> = new Set(['power', 'float_power', 'maximum', 'minimum', 'fmax', 'fmin', 'arctan2', 'hypot', 'mod', 'fmod', 'remainder', 'add', 'subtract', 'multiply', 'divide', 'true_divide', 'floor_divide', 'logaddexp', 'logaddexp2', 'copysign', 'ldexp', 'gcd', 'lcm', 'heaviside']);
+
 const SAMPLING_WORDS: ReadonlySet<string> = new Set(['rand', 'sample', 'pdf', 'cdf', 'ccdf', 'logpdf', 'logcdf', 'pmf', 'quantile', 'cquantile']);
 
 /** True for a call or method call of a name that is also a distribution (`beta(a, b)`). */
