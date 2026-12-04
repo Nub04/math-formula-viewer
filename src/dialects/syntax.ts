@@ -170,6 +170,8 @@ const javascript: SyntaxSpec = {
   },
   prefix: { ...C_PREFIX, '...': [70, 'ref'], new: [80, 'ref'] },
   postfix: { '!': [90, 'assert'] },
+  // A unary operator right before `**` is a SyntaxError: `-x ** 2`.
+  noPrefixLeft: ['**'],
   assign: ['='],
   compound: [...C_COMPOUND, '**=', '>>>=', '??=', '||=', '&&='],
   member: ['.'],

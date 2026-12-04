@@ -55,6 +55,8 @@ test('a field of the wrong shape is refused', () => {
     ['expLetters', '\\'],
     ['expLetters', ']'],
     ['expLetters', 'é'],
+    ['noPrefixLeft', '**'],
+    ['noPrefixLeft', ['**', 2]],
     ['conventions', { 'log/2': 2 }],
     ['conventions', ['log/2']]
   ];

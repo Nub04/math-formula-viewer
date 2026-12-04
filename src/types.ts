@@ -282,6 +282,11 @@ export interface SyntaxSpec {
   prefix: Record<string, OpEntry>;
   /** Postfix operators by spelling. */
   postfix?: Record<string, OpEntry>;
+  /**
+   * Infix operators whose left operand may not be a prefix operator
+   * application: in JavaScript `-x ** 2` is a SyntaxError, not `(-x)^2`.
+   */
+  noPrefixLeft?: string[];
   /** Plain assignment operators, target on the left (`=`, `:=`, `<-`). */
   assign: string[];
   /** Assignment operators with the target on the right (`->`, HP PPL `▶`). */

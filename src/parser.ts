@@ -251,6 +251,9 @@ export class Parser {
       }
       if (spec.prec < minPrec) break;
       this.refuse(spec, tok);
+      if (left.t === 'unary' && this.d.noPrefixLeft?.includes(tok.text)) {
+        throw syntaxError(`prefix operator before ${tok.text}`);
+      }
       if (spec.sem === PATTERN) {
         // C#'s relational pattern, `x is > 0`: the relation itself.
         this.next();

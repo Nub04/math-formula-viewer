@@ -147,6 +147,21 @@ console.log('javascript');
 eq('js Math.sqrt', render('javascript', 'Math.sqrt(x)'), '\\sqrt{x}');
 eq('js ** is a power', render('javascript', 'x ** 2'), 'x^{2}');
 eq('js ** is right associative', render('javascript', '2 ** 3 ** 2'), '2^{3^{2}}');
+// A prefix operator right before `**` is a SyntaxError in JavaScript and
+// TypeScript, so the line means nothing and is not drawn.
+for (const id of ['javascript', 'javascriptreact', 'typescript', 'typescriptreact']) {
+  silent(`${id} -x ** 2 is not drawn`, id, 'const y = -x ** 2;');
+  silent(`${id} +a ** 2 is not drawn`, id, 'z = +a ** 2');
+}
+silent('js ~x ** 2 is not drawn', 'javascript', 'y = ~x ** 2');
+silent('js !x ** 2 is not drawn', 'javascript', 'y = !x ** 2');
+silent('js a * -x ** 2 is not drawn', 'javascript', 'y = a * -x ** 2');
+silent('js 2 ** -x ** 2 is not drawn', 'javascript', 'y = 2 ** -x ** 2');
+silent('ts -x! ** 2 is not drawn', 'typescript', 'y = -x! ** 2');
+line('js (-x) ** 2 keeps its group', 'javascript', 'y = (-x) ** 2', 'y = \\left(-x\\right)^{2}');
+line('js 2 ** -x', 'javascript', 'y = 2 ** -x', 'y = 2^{-x}');
+line('js -(x ** 2)', 'javascript', 'y = -(x ** 2)', 'y = -\\left(x^{2}\\right)');
+line('js x! ** 2', 'typescript', 'y = x! ** 2', 'y = x^{2}');
 eq('js ^ stays xor', render('javascript', 'a ^ b'), 'a \\oplus b');
 eq('js Math.PI', render('javascript', 'Math.PI'), '\\pi');
 eq('js Math.hypot', render('javascript', 'Math.hypot(a, b)'), '\\sqrt{a^{2}+b^{2}}');

@@ -51,6 +51,7 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   infix: 'O',
   prefix: 'O',
   postfix: 'o',
+  noPrefixLeft: 'l',
   assign: 'L',
   storeRight: 'l',
   compound: 'L',
