@@ -208,6 +208,8 @@ const javascript: SyntaxSpec = {
 const rust: SyntaxSpec = {
   id: 'rust',
   integerLiterals: true,
+  // An unsuffixed integer literal is an i32.
+  intBits: 32,
   terminated: true,
   strictArithmetic: true,
   dotIsValue: true,
@@ -672,6 +674,8 @@ const zig: SyntaxSpec = {
 
 const julia: SyntaxSpec = {
   id: 'julia',
+  // An integer literal is an Int64, whose arithmetic wraps: `2^64` is 0.
+  intBits: 64,
   lambda: '->',
   languages: ['julia'],
   lineComment: ['#'],
@@ -877,6 +881,8 @@ const FORTRAN_OPS: Ops = {
 const fortranBase = {
   // `2 ** (-1)` is integer arithmetic: 0, not one half.
   integerPowers: true,
+  // A default integer is 32 bits.
+  intBits: 32,
   stringDelims: ['"', "'"],
   docMarkers: ['!>'],
   infix: FORTRAN_OPS,

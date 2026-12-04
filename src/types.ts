@@ -351,6 +351,12 @@ export interface SyntaxSpec {
    */
   integerPowers?: boolean;
   /**
+   * The width in bits of an unsuffixed integer literal's type, where integer
+   * arithmetic wraps (Julia 64, Rust and Fortran 32): a power of integer
+   * literals past it is not drawn, for Julia's `2^64` is 0.
+   */
+  intBits?: number;
+  /**
    * A real value converts to an integer type without a cast (C, HLSL,
    * Metal): `int k = x * 0.5;` truncates, and is drawn trunc(x \cdot 0.5).
    */

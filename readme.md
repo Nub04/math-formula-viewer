@@ -115,6 +115,10 @@ the squared magnitude). A few syntax flags also drive a reading:
   `String y = a + b;`, `const y: string = a + b;`), a library type's `%`
   is not a remainder (Armadillo's element-wise `arma::mat C = A % B;`), and
   glm's `*` and `/` act component-wise (`glm::vec3 c = a * b;`).
+- `intBits` (Julia 64, Rust and Fortran 32). The width of an unsuffixed
+  integer literal, where integer arithmetic wraps. A power of integer
+  literals past the width of its type (the literal's suffix, or this) is
+  not drawn: Julia's `2^64` is 0, and Rust's `2u8.pow(9)` overflows.
 - `parenlessCalls` (Scala). A parenless member may be a method call, so
   `xs.sum` and `x.abs` are the sum and the absolute value. Elsewhere
   `obj.sum` and `p.abs` are fields named so and are drawn as fields, while

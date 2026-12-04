@@ -1023,6 +1023,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
     const method = resolveName(node.name, vargs.length + 1, 'method', dialect);
     if (method) {
       notationArgs(method.spec, vargs, 1, dialect);
+      if (method.key === 'pow' && vargs.length === 1) overflowingPower(node.recv, vargs[0], dialect);
       return emitCall(method, [recv, ...vargs.map((a) => emitNode(a, dialect))], dialect);
     }
   }
@@ -1212,6 +1213,53 @@ function isLengthCall(node: Node, dialect: Dialect): boolean {
   if (node.t === 'group') return isLengthCall(node.inner, dialect);
   if (node.t === 'method') return node.paren !== false && node.args.length === 0 && node.name.toLowerCase() === 'length';
   return node.t === 'call' && node.args.length === 0 && splitPath(node.name, dialect).path.length > 0 && splitPath(node.name, dialect).last.toLowerCase() === 'length';
+}
+
+/** Rust's integer literal suffixes and their widths in bits; `size` is taken as 64. */
+const INT_SUFFIX_BITS: Readonly<Record<string, number>> = { 8: 8, 16: 16, 32: 32, 64: 64, 128: 128, size: 64 };
+
+/**
+ * Throw for a power of two integer literals whose value does not fit the
+ * base's type, where integer arithmetic wraps: Julia's `2^64` is 0, Rust's
+ * `2u8.pow(9)` overflows. The type is the literal's suffix (`u8`, `i64`)
+ * or the language's default width.
+ */
+function overflowingPower(base: Node, exponent: Node, dialect: Dialect): void {
+  if (!dialect.intBits) return;
+  let b = base;
+  let negative = false;
+  while (b.t === 'group' || (b.t === 'unary' && dialect.prefix[b.op]?.sem === 'neg')) {
+    if (b.t === 'unary') negative = !negative;
+    b = b.t === 'group' ? b.inner : b.arg;
+  }
+  if (b.t !== 'num' || exponent.t !== 'num' || !isIntegerLiteral(b.v, dialect) || !isIntegerLiteral(exponent.v, dialect)) return;
+  const digitsOf = (text: string): { digits: string; suffix: string } => {
+    const v = text.split('_').join('');
+    let i = 0;
+    while (i < v.length && v[i] >= '0' && v[i] <= '9') i++;
+    return { digits: v.slice(0, i), suffix: v.slice(i) };
+  };
+  const { digits, suffix } = digitsOf(b.v);
+  const exp = digitsOf(exponent.v).digits;
+  if (!digits || !exp || (digits.length > 1 && digits[0] === '0')) return;
+  let bits = dialect.intBits;
+  let signed = true;
+  if (suffix) {
+    const width = INT_SUFFIX_BITS[suffix.slice(1)];
+    if ((suffix[0] !== 'i' && suffix[0] !== 'u') || width === undefined) return;
+    bits = width;
+    signed = suffix[0] === 'i';
+  }
+  const limit = (1n << BigInt(signed ? bits - 1 : bits)) - (negative ? 0n : 1n);
+  const n = BigInt(digits);
+  if (n <= 1n) return;
+  // Multiply until past the limit: at most `bits` steps, as n is 2 or more.
+  let value = 1n;
+  const e = exp.length > 4 ? Infinity : Number(exp);
+  for (let i = 0; i < e; i++) {
+    value *= n;
+    if (value > limit) throw syntaxError('an integer power that overflows its type');
+  }
 }
 
 /** True for an integer value that holds a conversion to an integer type (`x as i32`, `Int(x) + 1`), not literals alone. */
@@ -1448,6 +1496,7 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       if ((spec.sem === 'div' || (spec.sem === 'pow' && isNegatedInteger(node.r, dialect))) && dialect.implicitIntegers && implicitlyIntegral(node.l, dialect) && implicitlyIntegral(node.r, dialect) && (holdsImplicitInteger(node.l, dialect) || holdsImplicitInteger(node.r, dialect))) {
         throw syntaxError('arithmetic on names that are integers by implicit typing');
       }
+      if (spec.sem === 'pow') overflowingPower(node.l, node.r, dialect);
       // An integer to a negative integer power is 0 or ±1 where powers stay integers.
       if (spec.sem === 'pow' && dialect.integerPowers && isIntegerValue(node.l, dialect) && isNegatedInteger(node.r, dialect)) throw syntaxError('an integer to a negative power');
       // MATLAB's integer types round a quotient to the nearest integer (int32(7) / 2 is 4).

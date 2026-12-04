@@ -1530,6 +1530,22 @@ silent('julia an octal literal', 'julia', 'y = 0o17 * x');
 line('julia 0 times a name still multiplies', 'julia', 'y = 0 * x', R`y = 0 \cdot x`);
 line('julia a coefficient', 'julia', 'y = 2x', R`y = 2 x`);
 
+console.log('integer powers that overflow');
+// A power of integer literals that overflows its type wraps: not drawn.
+silent('julia 2^64 wraps to 0', 'julia', 'y = 2^64');
+silent('julia 2^63 wraps', 'julia', 'y = 2^63');
+silent('julia 10^19 wraps', 'julia', 'y = 10^19');
+line('julia 2^62 fits', 'julia', 'y = 2^62', R`y = 2^{62}`);
+line('julia a float power does not wrap', 'julia', 'y = 2.0^64', R`y = 2.0^{64}`);
+silent('rust 2u64.pow(64)', 'rust', 'let y = 2u64.pow(64);');
+silent('rust 2i32.pow(31)', 'rust', 'let y = 2i32.pow(31);');
+silent('rust 2u8.pow(9)', 'rust', 'let y = 2u8.pow(9);');
+silent('rust 10u32.pow(10)', 'rust', 'let y = 10u32.pow(10);');
+silent('rust 3i64.pow(50)', 'rust', 'let y = 3i64.pow(50);');
+line('rust 2u64.pow(10) fits', 'rust', 'let y = 2u64.pow(10);', R`y = 2^{10}`);
+silent('fortran 2**31 overflows a default integer', 'FortranFreeForm', 'y = 2**31');
+line('fortran 2**30 fits', 'FortranFreeForm', 'y = 2**30', R`y = 2^{30}`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
