@@ -533,8 +533,8 @@ does not give it:
 ## Measured
 
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
-with 7 runs (heap after forced GC, median), measured after the release
-fixes listed in the changelog. Rows marked "stub" replace MathJax with a two-line stand-in, so they
+with 7 runs (heap after forced GC, median), measured after the second
+round of release fixes listed in the changelog. Rows marked "stub" replace MathJax with a two-line stand-in, so they
 measure the engine alone; rows marked "MathJax" use the real
 `dist/render.js`. The activation row is from the stub processes (the
 MathJax processes measure 70 KB). All figures are Node's; the extension
@@ -542,28 +542,31 @@ host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 12.4 KB, 5.0 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 91.4 KB, 30.8 KB gzipped |
+| Activation bundle `dist/extension.js` | 12.9 KB, 5.2 KB gzipped (language manifest and providers only) |
+| Engine `dist/engine.js` (lazy, first formula) | 99.7 KB, 33.5 KB gzipped |
 | Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.5 KB, 9.1 KB gzipped; never loaded by other languages |
 | Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 31.0 KB, 11.5 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 28 JSON files, 30.9 KB, each read on its language's first use |
+| Language syntax (lazy) | 28 JSON files, 31.8 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.57 MB, 559 KB gzipped |
 | Heap after activation | 77 KB |
-| Heap after one C++ hover, stub | 853 KB |
+| Heap after one C++ hover, stub | 911 KB |
 | Heap after the first Lean hover as well, stub | +189 KB (the term chunk and the Lean table) |
-| Heap after a hover in all 53 language ids, stub | ~2180 KB |
-| Heap after the first render, MathJax | 6.38 MB |
-| Heap after idle release, MathJax | 3.90 MB; 3.90 to 3.97 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~70 ms |
-| First new hover after an idle release | ~16 ms, or ~68 ms once V8 has emptied its compilation cache |
-| Repeat hover, cached, line 301 of a 400-line file | 0.6 µs (31 µs before the hover cache) |
+| Heap after a hover in all 53 language ids, stub | ~2300 KB |
+| Heap after the first render, MathJax | 6.46 MB |
+| Heap after idle release, MathJax | 3.95 MB; 3.96 to 4.03 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~74 ms |
+| First new hover after an idle release | ~17 ms, or ~69 ms once V8 has emptied its compilation cache |
+| Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
 | Markdown only: heap after the first formula, MathJax | 5.60 MB; 3.33 MB after idle release |
 | Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~65 ms |
 
 The release fixes (the refusals, the self-update arrow, upright constants,
 the notebook and input rules, the Lean bounds) took the engine from 81.7 KB
 to 91.4 KB, the document chunk from 28.9 KB to 31.0 KB and the heap after
-one C++ hover from 803 KB to 853 KB, on the same bench.
+one C++ hover from 803 KB to 853 KB, on the same bench. The second round
+(the refusals of distributions, overflow, radix literals, pointers and
+macros, the declared-type and whole-line rules) took the engine to 99.7 KB
+and that heap to 911 KB.
 
 What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
 them, against the Lean build (same bench, 7 runs): 372 bytes of activation
@@ -681,27 +684,28 @@ renderer was still loaded with `import()`: the engine grows to
 (after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
-Correctness is measured on a labelled corpus of 1,677 source lines, which is
+Correctness is measured on a labelled corpus of 1,684 source lines, which is
 not part of this repository. Each line is labelled with its true mathematical
 meaning, or with "render nothing". 1,075 of them were reviewed twice, 100
 are regression lines for the traps below, 125 are Lean 4 lines, some of
 them several lines long, labelled from Lean's semantics, and 143 are Stan,
 Modelica, SageMath and Wolfram lines and calls on a callee that is not a
-plain name, 93 are the repros of the release review and 141 those of its
-second round; the last four groups are not yet reviewed by a second
-reader. A
+plain name, 93 are the repros of the release review and 148 those of its
+second round, whose labels for drawn lines were written from the output
+after it was checked line by line; the last four groups are not yet
+reviewed by a second reader. A
 record of several lines in a language other than Lean is read the way the
 editor reads that file: the comments, strings and annotations the earlier
 lines leave open are carried down, and only the last line is drawn. `tools/run-corpus.js`
 renders every line and every output is checked with the shipped MathJax
 bundle. A drawn line passes only when its LaTeX equals the label or a
-reviewer has recorded that exact LaTeX as saying the same thing (656 equal
+reviewer has recorded that exact LaTeX as saying the same thing (654 equal
 the label, 601 are recorded); any other drawn line fails the check:
 
 | | |
 |---|---|
-| Drawn | 1,257 |
-| Correctly silent | 329 |
+| Drawn | 1,255 |
+| Correctly silent | 338 |
 | Missed (silent where a formula was meant) | 91 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
