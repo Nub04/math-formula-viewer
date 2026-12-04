@@ -354,6 +354,16 @@ test('markdown: \\let, \\edef, \\xdef and \\futurelet in math make their name un
   assert.deepEqual(all('markdown', '$\\newcommand\\x[a]{y} \\renewcommand\\vec{\\mathbf}$ then $\\vec{v}$ $w$'), ['w']);
 });
 
+test('markdown: a definition after other math in its formula renders nothing later', () => {
+  // KaTeX stops at the first error, so whether it reached the definition
+  // depends on whether what came before it rendered, which is not known here.
+  assert.deepEqual(all('markdown', '$\\def\\g#1{\\glo#1}$ $\\g{bal}\\def\\cdot{X}$ $a\\cdot b$'), ['\\glo bal']);
+  assert.deepEqual(all('markdown', '$x \\newcommand\\R{\\mathbb R}$ $\\R$'), ['x']);
+  // Definitions first, or only braces before them, are read as usual.
+  assert.deepEqual(all('markdown', '$\\newcommand\\R{\\mathbb R} x$ $\\R$'), ['x', '\\mathbb R']);
+  assert.deepEqual(all('markdown', '$\\def\\a{1} \\def\\b{2}$ ${ \\gdef\\c{3}}$ $\\a\\b\\c$').slice(-1), ['123']);
+});
+
 test('markdown: settings macros are used, and bounded', () => {
   assert.deepEqual(all('markdown', '$\\RR \\f{x}$', { settingsMacros: { '\\RR': '\\mathbb{R}', '\\f': 'f(#1)' } }), ['\\mathbb{R} f(x)']);
   // A name that is not a control sequence is ignored.

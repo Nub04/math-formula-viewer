@@ -709,12 +709,15 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
   // Groups open inside the formula. A definition in one is local to it,
   // which one pass of expansion cannot follow: its name renders nothing.
   let depth = 0;
-  // After a conditional, whether a definition runs is not known.
+  // After a conditional, whether a definition runs is not known. Nor in
+  // Markdown after other math: KaTeX stops at the first error, so it reaches
+  // a definition only if what came before it rendered.
   let conditional = false;
+  let unsure = false;
   const defs: Defs = {
     get: (name) => scopes.get(name),
     set: (name, macro, global) => {
-      if (conditional) scopes.set(name, null, true);
+      if (conditional || unsure) scopes.set(name, null, true);
       else scopes.set(name, depth > 0 && !global ? null : macro, global);
     }
   };
@@ -733,6 +736,7 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
     else if (word === 'end' || word === 'right' || word === 'endgroup' || word === 'egroup') depth--;
     else if (isConditional(tex, word, end)) conditional = dead = true;
     if (isDefiner(word)) {
+      if (!latex && !unsure) unsure = !onlyBraces(out) || !onlyBraces(tex.slice(from, i));
       const after = readDefinition(tex, word, end, defs, globalBefore(tex, i), latex);
       if (after < 0) {
         poisonDefinitions(tex, end, defs);
@@ -747,6 +751,15 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
     }
   }
   return dead ? undefined : joinTex(out, tex.slice(from));
+}
+
+/** True when `s` holds nothing but spaces, line ends and braces. */
+function onlyBraces(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (!isSpace(c) && c !== 10 && c !== 123 && c !== 125) return false;
+  }
+  return true;
 }
 
 /**
