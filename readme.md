@@ -98,12 +98,13 @@ the squared magnitude). A few syntax flags also drive a reading:
 
 There are no per-language function lists. A name is decomposed by rule
 (`src/names.ts`) and the pieces are looked up in one closed notation
-vocabulary (`src/vocab.ts`). It has 128 notations, each a mathematical object
+vocabulary (`src/vocab.ts`). It has 133 notations, each a mathematical object
 with its own typography (a root, a floor, a binomial, a norm, a named special
 function), plus 111 alias spellings that no rule can derive (`fabs`, `tgamma`,
 `nchoosek`), 24 constant atoms from which names such as `M_PI_2` and
-`FRAC_1_SQRT_2` are read, and 26 words that are mathematics but have no
-notation of their own (`softmax`, `lerp`, `fft`). Those 26 are drawn
+`FRAC_1_SQRT_2` are read, the limits of the two IEEE binary formats (a
+floating type's `MAX`, and C#'s `Epsilon`), and 26 words that are
+mathematics but have no notation of their own (`softmax`, `lerp`, `fft`). Those 26 are drawn
 generically and are listed only so that a line made of them counts as a
 formula. A notation is added only for mathematics that has one. A library's
 spelling that no rule reaches becomes an alias of an existing notation, and
@@ -139,12 +140,12 @@ with 11 runs (heap after forced GC, stub renderer, median).
 | | |
 |---|---|
 | Activation bundle `dist/extension.js` | 8.2 KB, 3.5 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 63.8 KB, 22.5 KB gzipped |
-| Language syntax (lazy) | 23 JSON files, 21.3 KB, each read on its language's first use |
+| Engine `dist/engine.js` (lazy, first formula) | 68.7 KB, 23.9 KB gzipped |
+| Language syntax (lazy) | 23 JSON files, 21.4 KB, each read on its language's first use |
 | Renderer chunk (lazy) | 1.58 MB, 560 KB gzipped |
 | Heap after activation | 61 KB |
-| Heap after one C++ hover | 744 KB |
-| Heap after a hover in all 43 language ids | ~1460 KB, 1456 to 1467 KB from run to run (one run in 22 reached 1594 KB) |
+| Heap after one C++ hover | 775 KB |
+| Heap after a hover in all 43 language ids | ~1525 KB, 1513 to 1525 KB from run to run |
 | LaTeX to SVG, cold | ~100 ms, once per session |
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
@@ -160,12 +161,20 @@ added 1.2 KB to the engine, 739 KB to 744 KB after one C++ hover and about
 13 KB after a hover in every language, again with no cache. Removing the one
 syntax field they add, Swift's `contextQuotient`, took 3 to 14 KB off that
 last figure on the bench (its runs fall in two groups 11 KB apart); the rest
-is code.
+is code. The rules taken over from an earlier prototype engine (wrapping
+arithmetic, C#'s relational pattern, a float type's limits, initializer
+lists, lambdas, string options, a call given to several targets) added
+5.1 KB to the engine. Measured in one session against the build before
+them, they took the heap after one C++ hover from 750 KB to 775 KB and
+after a hover in every language from about 1463 KB to about 1525 KB. They
+keep no cache, and the one table they add holds two formats under twelve
+type names; benched commit by commit, the growth follows the code each
+adds, within the bench's 10 KB noise.
 
 Lazy JSON against compiling every language into the engine
 (`node esbuild.js --production --inline-dialects`): the engine grows to
-78.0 KB, and the heap after one C++ hover grows from 744 KB to 1078 KB
-(after all 43 ids, from about 1460 KB to about 1605 KB), because every language's syntax
+83.0 KB, and the heap after one C++ hover grows from 775 KB to 1117 KB
+(after all 43 ids, from about 1525 KB to about 1666 KB), because every language's syntax
 is built when the engine loads. So the syntax files stay lazy.
 
 Correctness is measured on a labelled corpus of 1,143 source lines, which is
@@ -177,9 +186,9 @@ bundle:
 
 | | |
 |---|---|
-| Drawn | 956 |
+| Drawn | 973 |
 | Correctly silent | 164 |
-| Missed (silent where a formula was meant) | 23 |
+| Missed (silent where a formula was meant) | 6 |
 | Drawn where nothing should be | 0 |
 | Invalid TeX or unknown macro | 0 |
 | Drawn but wrong, known | 0 |
@@ -193,7 +202,12 @@ and the two corpus lines that wrote `>>>` as `\ggg` now write the shift.
 The third review found C's `I` read as the imaginary unit in C++ and CUDA
 (`std::complex<double> V = I * Z;`), where no such macro exists; it is now a
 name there. The added missed line is C's `010 / 3`, octal 8 over 3, which is
-left undrawn (see Correctness notes).
+left undrawn (see Correctness notes). Seventeen lines that an earlier
+prototype engine drew and this one missed are now drawn by the rules it
+used, each a rule and not a case, and none of its wrong readings came along: the six
+still missed are Rust's `saturating_sub`, a C# call on `Random.Shared`,
+Kotlin's `sumOf { }`, Zig's `@reduce`, a Fortran array-section sum and C's
+`010 / 3`.
 A separate check puts two different names on one line, 64,161 lines in 19
 languages (`x0` and `x_0`, `alpha` and `α`, `v.max` and `v_max`, `pi` and
 `math.pi`). It found 7,313 lines drawn with the two names alike before the
