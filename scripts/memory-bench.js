@@ -96,7 +96,8 @@ const LINES = {
   FortranFixedForm: '      Y = SQRT(A**2 + B**2)',
   'fortran_fixed-form': '      Y = SQRT(A**2 + B**2)',
   lua: 'local y = math.sqrt(a * a + b * b)',
-  wgsl: 'let y = sqrt(a * a + b * b);',
+  // A scalar type: a product of values of unknown type may be of vectors.
+  wgsl: 'let y: f32 = sqrt(a * a + b * b);',
   lean4: 'theorem hyp (a b : ℝ) : √(a * a + b * b) ≥ 0 := by',
   latex: 'The norm is $\\sqrt{a^2 + b^2}$ here.',
   markdown: 'The norm is $\\sqrt{a^2 + b^2}$ here.'

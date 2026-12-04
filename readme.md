@@ -469,32 +469,37 @@ does not give it:
 ## Measured
 
 All numbers from this machine, Node 26, production build, `scripts/memory-bench.js`
-with 7 runs (heap after forced GC, median), measured after Stan,
-Modelica, SageMath and Wolfram Language were added. Rows marked "stub" replace MathJax with a two-line stand-in, so they
+with 7 runs (heap after forced GC, median), measured after the release
+fixes listed in the changelog. Rows marked "stub" replace MathJax with a two-line stand-in, so they
 measure the engine alone; rows marked "MathJax" use the real
 `dist/render.js`. The activation row is from the stub processes (the
-MathJax processes measure 64 KB). All figures are Node's; the extension
+MathJax processes measure 70 KB). All figures are Node's; the extension
 host runs Electron's V8.
 
 | | |
 |---|---|
-| Activation bundle `dist/extension.js` | 11.3 KB, 4.6 KB gzipped (language manifest and providers only) |
-| Engine `dist/engine.js` (lazy, first formula) | 81.7 KB, 28.1 KB gzipped |
-| Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.1 KB, 8.8 KB gzipped; never loaded by other languages |
-| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 28.9 KB, 10.6 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
-| Language syntax (lazy) | 28 JSON files, 29.4 KB, each read on its language's first use |
-| Renderer chunk (lazy) | 1.57 MB, 558 KB gzipped |
-| Heap after activation | 72 KB |
-| Heap after one C++ hover, stub | 803 KB |
-| Heap after the first Lean hover as well, stub | +186 KB (the term chunk and the Lean table) |
-| Heap after a hover in all 53 language ids, stub | ~2060 KB |
-| Heap after the first render, MathJax | 6.32 MB |
-| Heap after idle release, MathJax | 3.85 MB; 3.86 to 3.93 MB after three more reload-and-release cycles |
-| First hover, cold (engine, C table, MathJax, render) | ~70 ms |
-| First new hover after an idle release | ~17 ms, or ~67 ms once V8 has emptied its compilation cache |
-| Repeat hover, cached, line 301 of a 400-line file | 0.5 µs (31 µs before the hover cache) |
-| Markdown only: heap after the first formula, MathJax | 5.59 MB; 3.31 MB after idle release |
-| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~64 ms |
+| Activation bundle `dist/extension.js` | 12.3 KB, 5.0 KB gzipped (language manifest and providers only) |
+| Engine `dist/engine.js` (lazy, first formula) | 91.4 KB, 30.8 KB gzipped |
+| Term chunk `dist/terms.js` (lazy, first Lean formula) | 25.5 KB, 9.1 KB gzipped; never loaded by other languages |
+| Document chunk `dist/docs.js` (lazy, first Markdown or LaTeX formula) | 31.0 KB, 11.5 KB gzipped (6.0 KB of it the list of MathJax built-ins); never loaded by code hovers |
+| Language syntax (lazy) | 28 JSON files, 30.9 KB, each read on its language's first use |
+| Renderer chunk (lazy) | 1.57 MB, 559 KB gzipped |
+| Heap after activation | 77 KB |
+| Heap after one C++ hover, stub | 853 KB |
+| Heap after the first Lean hover as well, stub | +189 KB (the term chunk and the Lean table) |
+| Heap after a hover in all 53 language ids, stub | ~2180 KB |
+| Heap after the first render, MathJax | 6.38 MB |
+| Heap after idle release, MathJax | 3.90 MB; 3.90 to 3.97 MB after three more reload-and-release cycles |
+| First hover, cold (engine, C table, MathJax, render) | ~73 ms |
+| First new hover after an idle release | ~16 ms, or ~70 ms once V8 has emptied its compilation cache |
+| Repeat hover, cached, line 301 of a 400-line file | 0.6 µs (31 µs before the hover cache) |
+| Markdown only: heap after the first formula, MathJax | 5.60 MB; 3.33 MB after idle release |
+| Markdown only: first hover, cold (document chunk, MathJax, 6,000-line scan, render) | ~65 ms |
+
+The release fixes (the refusals, the self-update arrow, upright constants,
+the notebook and input rules, the Lean bounds) took the engine from 81.7 KB
+to 91.4 KB, the document chunk from 28.9 KB to 31.0 KB and the heap after
+one C++ hover from 803 KB to 853 KB, on the same bench.
 
 What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
 them, against the Lean build (same bench, 7 runs): 372 bytes of activation
@@ -547,6 +552,11 @@ loads on demand is released when it is idle.
   matters because whether a line sits inside a block comment depends on the
   lines above it. A repeat hover or a redraw of a screen already drawn
   reads no line of the document and runs no engine code.
+- A fifth cache, inside the term chunk, keeps Lean's LaTeX per statement:
+  512 entries and 1,048,576 characters of keys and results, emptied whole
+  when either is reached. It goes with the chunk at an idle release. A
+  line or statement over the length limit is refused before its key is
+  built, so it never enters the cache.
 - Five to ten minutes after the last use of the engine, the document chunk
   or the renderer, all three are dropped from Node's module cache, with the
   syntax tables read so far. The caches hold only strings, so they stay: a formula already drawn
@@ -554,14 +564,14 @@ loads on demand is released when it is idle.
   needs again. The renderer is loaded with `require` for this reason (see
   How it works).
 - The release was kept because it passed the bar set before measuring it:
-  at least 1 MB off the heap after an ordinary forced GC. It takes 2.46 MB
-  off, from 6.25 MB to 3.79 MB (in a Markdown-only session, 2.24 MB, from
-  5.51 MB to 3.27 MB). The rest goes too under the GC that V8 runs
+  at least 1 MB off the heap after an ordinary forced GC. It takes 2.48 MB
+  off, from 6.38 MB to 3.90 MB (in a Markdown-only session, 2.27 MB, from
+  5.60 MB to 3.33 MB). The rest goes too under the GC that V8 runs
   under memory pressure (`last-resort`, which also empties its compilation
   cache): after one, the heap is below its level at activation. A reload
-  costs ~17 ms while V8 still holds the compiled code, and ~66 ms, about
+  costs ~16 ms while V8 still holds the compiled code, and ~70 ms, about
   the cold cost, once it has dropped it. Three release cycles in a row
-  moved the figure after release from 3.79 to 3.87 MB.
+  moved the figure after release from 3.90 to 3.97 MB.
 
 A syntax file is checked field by field when it is read (`src/dialects/validate.ts`),
 and a file of the wrong shape is refused once per engine load (an idle
