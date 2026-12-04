@@ -324,10 +324,13 @@ approximation of intent, not a proof.
   letters, in `emit.ts`) accepts only ASCII letters from it.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
   node count, LaTeX length, and output size.
-- Identifiers reach LaTeX only through two functions that drop anything
+- Identifiers reach LaTeX only through three functions that drop anything
   outside `[A-Za-z0-9_]` (and `.` in an operator name), after a fixed table
   turns Greek letters into their control sequences, so source text cannot
-  inject a control sequence.
+  inject a control sequence. The third, `literalIdent`, spells a name out as
+  written where two names would otherwise look alike: it keeps ASCII letters
+  and digits, writes `_`, `.`, `:`, `%`, `$` and `->` as fixed escapes
+  (`\_`, `.`, `{:}`, `\%`, `\$`, `{\to}`) and deletes everything else.
 - MathJax runs with an explicit package allowlist. `html` is excluded, which is
   what supplies `\href`, `\class`, `\style`, and `\data`. Verified: a
   `\href{javascript:...}` in a comment produces inert output.

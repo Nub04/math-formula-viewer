@@ -13,7 +13,7 @@
 
 const { dialectFor } = require('../src/dialects/index');
 const { Parser } = require('../src/parser');
-const { toLatex, latexIdent, isMathematical } = require('../src/emit');
+const { toLatex, latexIdent, literalIdent, isMathematical } = require('../src/emit');
 const { lineFormulas } = require('../src/line');
 const { DEFAULT_LIMITS } = require('../src/types');
 
@@ -513,6 +513,14 @@ line('python the same constant twice', 'python', 'res = np.pi - math.pi', '\\mat
 line('python different names stay styled', 'python', 'y = x0 + x1', 'y = x_{0} + x_{1}');
 line('python a name against its inverse', 'python', 'res = A_inv - np.linalg.inv(A)', '\\mathit{res} = A_{\\mathit{inv}} - A^{-1}');
 line('python underscore against run-together', 'python', 'res = v_max - vmax', '\\mathit{res} = v_{\\mathit{max}} - \\mathit{vmax}');
+
+// A name spelled out as written still passes the filter: no backslash,
+// brace, caret or other TeX character of the source reaches the output.
+for (const name of ['a\\b', 'a{b}', 'x^2', 'a#b', 'a&b', 'a~b', 'a\\href{x}']) {
+  const out = literalIdent(name);
+  const inner = out.startsWith('\\mathit{') ? out.slice(8, -1) : out;
+  eq(`literal spelling of ${JSON.stringify(name)} carries no TeX`, /[\\{}^#&~]/.test(inner.split('\\_').join('').split('\\%').join('').split('\\$').join('').split('{:}').join('').split('{\\to}').join('')), false);
+}
 
 // ------------------------------------------------- prototype-chain safety
 console.log('prototype safety');
