@@ -312,7 +312,9 @@ anything inside a comment, where `/- -/` nests. `cos` and `exp` without
 `Real.` are drawn generically, since what they mean depends on `open`.
 Haskell, OCaml, F# and Rocq are not included.
 
-Known gaps in Lean: a tree with a real leaf is read as a field even when
+Known gaps in Lean: a declaration inside a `/-` comment opened more than 200
+lines above it is drawn (see the comment lookback under Correctness notes);
+a tree with a real leaf is read as a field even when
 another leaf, of a type the reader does not know, is larger still (`EReal`,
 whose subtraction is not the field's). `Real.log x`, `Real.sqrt x` and
 `x / 0` follow Mathlib's total definitions (the log of |x|, 0 below zero,
@@ -897,6 +899,12 @@ are therefore followed only while the screen or the hovered line is within
 the first 200 lines of the file; below that, the lines are read as before,
 one at a time.
 
+Block comments are followed the same way, from 200 lines above the first
+line read (Modelica and Wolfram excepted, which replay from the top). A
+block comment opened further up than that is not seen, so a formula on a
+line inside it, more than 200 lines below its opening, is drawn as code.
+This holds in Lean too, whose reader looks 200 lines above a declaration.
+
 `log` is natural everywhere except where a convention says otherwise: base 10
 in HP PPL, base first in Julia and Zig. `atan2(y, x)` takes its arguments in
 that order everywhere.
@@ -987,8 +995,15 @@ approximation of intent, not a proof.
   no external URLs beyond the two XML namespace declarations.
 - `MarkdownString.isTrusted` is left false, so no `command:` link can be
   embedded in a hover.
-- `capabilities.untrustedWorkspaces` is `supported`. No setting takes TeX or
-  code: the settings are switches, a scope name and three numeric limits.
+- `capabilities.untrustedWorkspaces` is `supported`. The extension's own
+  settings take no TeX or code: they are switches, a scope name and three
+  numeric limits. It also reads VS Code's `markdown.math.macros`, which takes
+  TeX and is read from workspace settings even in an untrusted workspace, as
+  the Markdown preview reads it. It is bounded and inert: at most 200 entries
+  and 1,000 characters a body, expanded by this scanner's own bounded
+  expander before rendering, and the renderer refuses definitions and
+  unknown control sequences whatever their source. It never applies in a
+  notebook.
 - One runtime dependency. No dependency on another extension.
 
 ## Build
