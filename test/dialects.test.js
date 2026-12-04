@@ -1819,6 +1819,11 @@ console.log('dereference in a sum');
 // A dereference is no borrow: WGSL's *p + 1.0 adds to the value p points at.
 line('wgsl a dereference in a sum', 'wgsl', 'let res = *p + 1.0;', R`\mathit{res} = p + 1.0`);
 
+console.log('member of a constant name');
+// A name with a member is a variable: Octave's e.Line is no Euler's number.
+line('octave e.Line', 'octave', 'first = max(1, e.Line - 3);', R`\mathit{first} = \max\left(1,\;e_{\mathit{Line}} - 3\right)`);
+line('sage i.real', 'sage', 'y = i.real + 1', R`y = i_{\mathit{real}} + 1`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

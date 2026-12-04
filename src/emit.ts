@@ -522,7 +522,8 @@ function emitNameAs(name: string, path: string[], last: string, recv: string, re
   if (path.length === 0) return { tex: latexIdent(name), prec: 100 };
   if (!isNamespacePath(path, recvSep, dialect)) {
     // Field access keeps its object: `blockIdx.x` is blockIdx with x below.
-    const base = emitName(recv, dialect);
+    // An object with a field is a variable: Octave's `e.Line` is no constant.
+    const base = emitName(recv, dialect, !recv.includes('.') && !recv.includes(':'));
     const baseTex = base.prec < 100 ? paren(base.tex) : base.tex.includes('_') || base.tex.includes('^') ? `{${base.tex}}` : base.tex;
     return { tex: `${baseTex}_{${latexIdent(last)}}`, prec: 100 };
   }
