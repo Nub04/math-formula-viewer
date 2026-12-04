@@ -329,8 +329,10 @@ const hpppl: SyntaxSpec = {
     '-': [20, 'sub'],
     '*': [30, 'mul'],
     '/': [30, 'div'],
-    MOD: [40, 'mod'],
-    mod: [40, 'mod'],
+    // MOD's precedence beside * and / is not stated in any HP source at hand
+    // (`A*B MOD N`), so a line using it is not drawn.
+    MOD: [40, 'refuse'],
+    mod: [40, 'refuse'],
     '^': [60, 'pow', 'R']
   },
   // A sign binds looser than `^` on its right and tighter than `MOD`: `-2^2`
@@ -349,8 +351,9 @@ const hpppl: SyntaxSpec = {
   caseInsensitive: true,
   caseSensitiveNames: true,
   declWords: ['LOCAL', 'local'],
-  // HP PPL's LOG is the common logarithm; LN is the natural one.
-  conventions: { 'log/1': 'log10' }
+  // HP PPL's LOG is the common logarithm; LN is the natural one. Which of
+  // NTHROOT's arguments is the index is not confirmed, so it is not drawn.
+  conventions: { 'log/1': 'log10', 'nthroot/2': 'refuse', 'NTHROOT/2': 'refuse' }
 };
 
 const go: SyntaxSpec = {

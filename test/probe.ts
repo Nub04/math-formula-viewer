@@ -90,8 +90,7 @@ const CASES: Array<[string, string, Expect]> = [
   // integers, so a division that is its operand truncates
   ['c', 'int r = a / b % c + a % pow(b, 2) + a * b % c;', 'math'],
   ['c', 'int r = a / b % c;', 'math'],
-  ['python', 'r = a // b % c + a % b**2 - (a % b) * c', 'math'],
-  ['hpppl', 'R:=A MOD B^2;', 'math']
+  ['python', 'r = a // b % c + a % b**2 - (a % b) * c', 'math']
 ];
 
 interface Rendered {

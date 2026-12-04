@@ -16,7 +16,7 @@ Documents).
 | Java | `java` | `Collections.max(xs, cmp)` takes a comparator |
 | C# | `csharp` | `double.Epsilon` is the smallest subnormal; LINQ's one-argument `Max`, `Min` and `Sum` take a selector |
 | JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | `Infinity` is the constant; d3's `max` and `min` take an accessor |
-| HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10 |
+| HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10; `MOD` and `NTHROOT` are not drawn (their precedence and argument order are not confirmed) |
 | Go | `go` | `math.Mod` truncates |
 | Kotlin | `kotlin` | |
 | Swift | `swift` | |

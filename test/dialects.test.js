@@ -215,7 +215,8 @@ eq('hpppl LN is natural log', render('hpppl', 'LN(X)'), '\\ln\\left(X\\right)');
 eq('hpppl LOG is base ten', render('hpppl', 'LOG(X)'), '\\log_{10}\\left(X\\right)');
 eq('hpppl pi symbol', render('hpppl', 'π'), '\\pi');
 eq('hpppl root symbol', render('hpppl', '√(9)'), '\\sqrt{9}');
-eq('hpppl MOD as a word operator', render('hpppl', 'A MOD B'), 'A \\bmod B');
+// HP PPL's MOD has no confirmed precedence beside * and /: never drawn.
+silent('hpppl MOD as a word operator', 'hpppl', 'R := A MOD B;');
 eq('hpppl AND as a word operator', render('hpppl', 'A AND B'), 'A \\land B');
 eq('hpppl NOT prefix', render('hpppl', 'NOT A'), '\\lnot A');
 eq('hpppl COMB', render('hpppl', 'COMB(N,K)'), '\\binom{N}{K}');
@@ -373,7 +374,7 @@ eq('c a + b % c', render('c', 'a + b % c'), 'a + \\operatorname{rem}\\left(b,\\;
 eq('c fmod(a, b) * c', render('c', 'fmod(a, b) * c'), '\\operatorname{rem}\\left(a,\\;b\\right) \\cdot c');
 eq('python (i % n) * s', render('python', '(i % n) * s'), '\\left(i \\bmod n\\right) \\cdot s');
 eq('rust rem_euclid times s', render('rust', 'x.rem_euclid(3) * s'), '\\left(x\\bmod 3\\right) \\cdot s');
-eq('hpppl A MOD B * C', render('hpppl', 'A MOD B * C'), '\\left(A \\bmod B\\right) \\cdot C');
+silent('hpppl A MOD B * C', 'hpppl', 'R := A MOD B * C;');
 // A comparison or a bare assignment needs no group.
 eq('c a % b == 0', render('c', 'a % b == 0'), '\\operatorname{rem}\\left(a,\\;b\\right) = 0');
 eq('c i % n', render('c', 'i % n'), '\\operatorname{rem}\\left(i,\\;n\\right)');
@@ -388,7 +389,7 @@ eq('python a % b**2', render('python', 'a % b**2'), 'a \\bmod b^{2}');
 eq('python a**2 % b', render('python', 'a**2 % b'), 'a^{2} \\bmod b');
 eq('javascript a ** 2 % b', render('javascript', 'a ** 2 % b'), '\\operatorname{rem}\\left(a^{2},\\;b\\right)');
 eq('c a % pow(b, 2)', render('c', 'a % pow(b, 2)'), '\\operatorname{rem}\\left(a,\\;b^{2}\\right)');
-eq('hpppl A MOD B^2', render('hpppl', 'A MOD B^2'), 'A \\bmod B^{2}');
+silent('hpppl A MOD B^2', 'hpppl', 'R := A MOD B^2;');
 // Power binds before negation (HP 39g+ manual, 'Algebraic precedence order
 // of evaluation': ^ ranks above negation): -2^2 is -4.
 eq('hpppl -A^2 negates the power', render('hpppl', '-A^2'), '-\\left(A^{2}\\right)');
@@ -396,7 +397,7 @@ eq('hpppl -2^2 negates the power', render('hpppl', '-2^2'), '-\\left(2^{2}\\righ
 eq('hpppl 3*-X^2', render('hpppl', '3*-X^2'), '3 \\cdot -\\left(X^{2}\\right)');
 eq('hpppl 2^-3', render('hpppl', '2^-3'), '2^{-3}');
 eq('hpppl (-A)^2 keeps its group', render('hpppl', '(-A)^2'), '\\left(-A\\right)^{2}');
-eq('hpppl -A MOD B is unchanged', render('hpppl', '-A MOD B'), '\\left(-A\\right) \\bmod B');
+silent('hpppl -A MOD B', 'hpppl', 'R := -A MOD B;');
 line('hpppl y := -A^2', 'hpppl', 'y := -A^2;', 'y = -\\left(A^{2}\\right)');
 eq('c a % (b / c)', render('c', 'a % (b / c)'), '\\operatorname{rem}\\left(a,\\;\\operatorname{trunc}\\left(\\frac{b}{c}\\right)\\right)');
 eq('go (a + b / c) % n', render('go', '(a + b / c) % n'), '\\operatorname{rem}\\left(a + \\operatorname{trunc}\\left(\\frac{b}{c}\\right),\\;n\\right)');
