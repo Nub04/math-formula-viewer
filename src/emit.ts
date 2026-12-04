@@ -901,6 +901,11 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
   // qualifier is a one-letter variable.
   const surelyValue = valueReceiver && (dialect.dotIsValue === true || isValueQualifier(path));
   const recvName = path.join(sep);
+  // `np.max(x)`: the largest element, drawn as the builtin `max(x)` is; the
+  // module is no operand.
+  if (path.length === 1 && ARRAY_MODULES.has(path[0]) && (last === 'max' || last === 'min') && typed.length === 1 && !named?.length) {
+    return emitGeneric(headOf(last), [emitNode(typed[0], dialect)], []);
+  }
   refusedCall(recvName, sep, last, written, dialect);
   // A random generator's method draws a sample: `np.random.binomial(n, p)`
   // and `rng.beta(a, b)` are a Binomial and a Beta variate, never the

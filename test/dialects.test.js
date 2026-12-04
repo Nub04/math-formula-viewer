@@ -1167,8 +1167,9 @@ line('c M_PI_2 is still pi over 2', 'c', 'x = M_PI_2 * r;', 'x = \\frac{\\pi}{2}
 
 console.log('reductions with a receiver or an axis');
 // NumPy's and PyTorch's max and min reduce along an axis: the module is no
-// operand and the second argument is no value.
-silent('python np.max of one array', 'python', 'y = np.max(x)');
+// operand and the second argument is no value. Of one array alone, they are
+// drawn as the builtin max(x) is.
+line('python np.max of one array', 'python', 'y = np.max(x)', R`y = \operatorname{max}\left(x\right)`);
 silent('python np.max with an axis keyword', 'python', 'y = np.max(x, axis=0)');
 silent('python np.min with a positional axis', 'python', 'y = np.min(x, 1)');
 silent('python torch.max with a dim', 'python', 'y = torch.max(x, 1)');
@@ -1176,7 +1177,7 @@ silent('python a.max with an axis', 'python', 'y = a.max(0)');
 silent('python max of an expression with an axis', 'python', 'y = (a + b).max(0)');
 line('python builtin max is still max', 'python', 'y = max(a, b)', 'y = \\max\\left(a,\\;b\\right)');
 line('python np.maximum is the elementwise max', 'python', 'y = np.maximum(a, b)', 'y = \\max\\left(a,\\;b\\right)');
-silent('sage np.max of one array', 'sage', 'y = np.max(x)');
+line('sage np.max of one array', 'sage', 'y = np.max(x)', R`y = \operatorname{max}\left(x\right)`);
 
 console.log('random generators');
 // A generator's method draws a sample, never the special function.
@@ -1799,6 +1800,12 @@ silent('python sc.epsilon_0', 'python', 'f = sc.epsilon_0 * E');
 silent('python sc.mu_0', 'python', 'f = sc.mu_0 * I');
 line('python a field h stays a field', 'python', 'w = rect.h * 2', R`w = \mathit{rect}_{h} \cdot 2`);
 line('python scipy.constants.mu_0', 'python', 'f = scipy.constants.mu_0 * I', R`f = \mu_{0} \cdot I`);
+
+console.log('np.max of one array');
+// An array library's max or min of one array is the largest or smallest element.
+line('python np.max of one array, as the builtin', 'python', 'm = np.max(x)', R`m = \operatorname{max}\left(x\right)`);
+line('python np.min of one array, as the builtin', 'python', 'm = np.min(x)', R`m = \operatorname{min}\left(x\right)`);
+silent('python np.max with an axis stays undrawn', 'python', 'm = np.max(x, 1)');
 
 console.log('');
 if (failures.length) {
