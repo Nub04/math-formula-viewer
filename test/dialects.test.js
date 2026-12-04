@@ -1623,6 +1623,15 @@ silent('c pointer arithmetic', 'c', 'int *q = p + 1;');
 silent('cpp an address', 'cpp', 'auto q = &x;');
 line('rust a dereference of a reference is its value', 'rust', 'let y = *x * 2.0;', R`y = x \cdot 2.0`);
 
+console.log('small integer types');
+// Arithmetic in a small integer type wraps or saturates.
+silent('c uint8_t 255 + 1', 'c', 'uint8_t y = 255 + 1;');
+silent('c a char sum', 'c', 'char c = a + b;');
+silent('go uint8 conversions', 'go', 'y := uint8(200) + uint8(100)');
+silent('matlab uint8 saturates', 'matlab', 'y = uint8(250) + 10;');
+silent('rust a u8 sum', 'rust', 'let y: u8 = a + b;');
+line('c an int sum', 'c', 'int y = a + b;', R`y = a + b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

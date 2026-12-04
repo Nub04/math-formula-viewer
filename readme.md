@@ -118,6 +118,10 @@ the squared magnitude). A few syntax flags also drive a reading:
 - A factorization on the left of `\` (Julia's `qr(A) \ b`, MATLAB's
   `decomposition(A) \ b`) or a factorization's `.solve(b)` (Eigen, nalgebra)
   is not drawn: drawn as written it would invert the factorization's call.
+- Arithmetic in an integer type of 8 or 16 bits, declared
+  (`uint8_t y = 255 + 1;`, `let y: u8 = a + b;`) or converted to (Go's
+  `uint8(200) + uint8(100)`, MATLAB's `uint8(250) + 10`), is not drawn: it
+  wraps, or in MATLAB saturates, within reach of ordinary values.
 - An integer type's member whose value is not known (`Integer.MAX_VALUE`,
   Kotlin's `Int.MAX_VALUE`, Swift's `Int.max`, C#'s `int.MaxValue`) is not
   drawn as a bare name: it would lose its type, and `+ 1` past it wraps, as

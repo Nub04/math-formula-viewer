@@ -166,6 +166,41 @@ function typeChangesOperators(statement: Statement, values: Node[], dialect: Dia
 }
 
 const REMAINDERS: ReadonlySet<string> = new Set(['rem', 'irem', 'mod']);
+
+/** Integer types of 8 or 16 bits, whose arithmetic wraps (C, Go, Rust) or saturates (MATLAB) within reach. */
+const SMALL_INT_TYPES: ReadonlySet<string> = new Set([
+  'char', 'short', 'int8_t', 'uint8_t', 'int16_t', 'uint16_t', 'int8', 'uint8', 'int16', 'uint16', 'byte', 'sbyte', 'ushort', 'i8', 'u8', 'i16', 'u16'
+]);
+const ARITHMETIC: ReadonlySet<string> = new Set(['add', 'sub', 'mul', 'vmul', 'pow', 'shl']);
+
+/** True for a call converting to a small integer type: Go's `uint8(200)`, MATLAB's `uint8(250)`. */
+function holdsSmallConversion(node: Node, dialect: Dialect): boolean {
+  switch (node.t) {
+    case 'call':
+      return SMALL_INT_TYPES.has(splitPath(node.name, dialect).last) || node.args.some((a) => holdsSmallConversion(a, dialect));
+    case 'binary':
+      return holdsSmallConversion(node.l, dialect) || holdsSmallConversion(node.r, dialect);
+    case 'group':
+      return holdsSmallConversion(node.inner, dialect);
+    case 'unary':
+      return holdsSmallConversion(node.arg, dialect);
+    default:
+      return false;
+  }
+}
+
+/**
+ * True for arithmetic in an integer type of 8 or 16 bits, declared
+ * (`uint8_t y = 255 + 1;`, `let y: u8 = a + b;`) or converted to (Go's
+ * `uint8(200) + uint8(100)`): it wraps, or in MATLAB saturates, within
+ * reach of ordinary values, which the sum does not say.
+ */
+function smallIntegerArithmetic(statement: Statement, values: Node[], dialect: Dialect): boolean {
+  if (!values.some((v) => holdsSem(v, ARITHMETIC, dialect))) return false;
+  const declared = [...(statement.typeWords ?? []), ...(statement.annotation ? [statement.annotation] : [])];
+  if (declared.some((w) => SMALL_INT_TYPES.has(w))) return true;
+  return values.some((v) => holdsSmallConversion(v, dialect));
+}
 const PRODUCTS: ReadonlySet<string> = new Set(['mul', 'vmul', 'div', 'had']);
 
 /** Truth-value types: a number given to one is converted to whether it is nonzero. */
@@ -666,6 +701,7 @@ function render(statement: Statement, dialect: Dialect, limits: Limits): string 
       // A declared type that gives an operator another meaning: a string's
       // `+` concatenates, Armadillo's `%` and glm's `*` act component-wise.
       if (typeChangesOperators(statement, values, dialect)) return undefined;
+      if (smallIntegerArithmetic(statement, values, dialect)) return undefined;
       // A truth value declared from a number is whether it is nonzero, which
       // the number alone does not say: `bool b = x * 0.5;`.
       if (statement.typeWords?.some((w) => TRUTH_TYPES.has(w)) && values.some((v) => !isTruthValue(v, dialect))) return undefined;
