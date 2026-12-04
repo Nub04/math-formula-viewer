@@ -55,6 +55,35 @@ const renderCache = new LruCache<string>(192, 2 * 1024 * 1024);
  */
 const latexCache = new LruCache<string>(2048, 512 * 1024);
 
+/**
+ * What a hover at one position computed: display LaTeX, with `''` recording
+ * "nothing to draw here".
+ *
+ * {@link latexCache} keeps the parse, but a hover still read up to 200 lines
+ * above the cursor to know whether it sits in a block comment, and lexed the
+ * line to find its code, before ever reaching that cache: about 30 us a
+ * hover deep in a file. This cache sits in front of all of that, so a repeat
+ * hover reads no line and runs no engine code. The text is named by the
+ * document and its version (an edit always bumps the version, and the
+ * comment state depends on lines other than the hovered one), together with
+ * the language and every setting the answer depends on.
+ */
+const hoverCache = new LruCache<string>(512, 256 * 1024);
+
+/** A small number per document, for cache keys. Weak: a closed document takes its number with it. */
+const documentNumbers = new WeakMap<vscode.TextDocument, number>();
+let lastDocumentNumber = 0;
+
+/** The part of a cache key that names one version of one document in one language. */
+function documentKey(document: vscode.TextDocument): string {
+  let n = documentNumbers.get(document);
+  if (n === undefined) {
+    n = ++lastDocumentNumber;
+    documentNumbers.set(document, n);
+  }
+  return `${n}\0${document.version}\0${document.languageId}`;
+}
+
 /** The renderer chunk. Resolved on first render, then kept for the session. */
 let renderModule: RenderModule | undefined;
 
@@ -286,9 +315,25 @@ function computeLatex(
 ): string | undefined {
   const config = currentConfig();
   if (!config.enable || !hasDialect(document.languageId)) return undefined;
+  const key = `${documentKey(document)}\0${config.maxLength}\0${config.inComments ? 1 : 0}\0${position.line}\0${position.character}`;
+  const hit = hoverCache.get(key);
+  if (hit !== undefined) return hit || undefined;
   const dialect = engine().dialectFor(document.languageId, logDialectFailure);
+  // A table that could not be loaded is remembered by the engine; nothing
+  // is cached here for it.
   if (!dialect) return undefined;
+  const latex = latexAt(document, position, dialect, config) ?? '';
+  hoverCache.set(key, latex, key.length + latex.length);
+  return latex || undefined;
+}
 
+/** {@link computeLatex} without its cache, for a language whose table loaded. */
+function latexAt(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  dialect: Dialect,
+  config: ViewerConfig
+): string | undefined {
   const limits = limitsFor(config.maxLength);
   const lineText = document.lineAt(position.line).text;
 
@@ -728,6 +773,7 @@ export function deactivate(): void {
   decorationType = undefined;
   renderCache.clear();
   latexCache.clear();
+  hoverCache.clear();
   cachedConfig = undefined;
   paintEpoch++;
 }

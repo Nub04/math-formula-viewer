@@ -17,8 +17,20 @@ export class Range {
 
 export const counts = { setDecorations: 0, renders: 0, lineAt: 0 };
 export const settings: Record<string, unknown> = {};
+/** What `activate` registered. */
+export const registered: { hover?: any } = {};
 
 const on = () => () => ({ dispose() {} });
+
+const configListeners: Array<(e: unknown) => void> = [];
+
+/** Replace the settings and raise the change event VS Code would raise. */
+export function changeSettings(next: Record<string, unknown>): void {
+  for (const key of Object.keys(settings)) delete settings[key];
+  Object.assign(settings, next);
+  const event = { affectsConfiguration: (s: string) => s === 'mathViewer' || s.startsWith('mathViewer.') };
+  for (const listener of configListeners) listener(event);
+}
 
 export const vscode: any = {
   ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
@@ -37,7 +49,10 @@ export const vscode: any = {
       get: (key: string, fallback: unknown) => (key in settings ? settings[key] : fallback),
       update: () => Promise.resolve()
     }),
-    onDidChangeConfiguration: on(),
+    onDidChangeConfiguration: (listener: (e: unknown) => void) => {
+      configListeners.push(listener);
+      return { dispose() {} };
+    },
     onDidChangeTextDocument: on()
   },
   window: {
@@ -51,7 +66,12 @@ export const vscode: any = {
     onDidChangeTextEditorVisibleRanges: on(),
     onDidChangeActiveColorTheme: on()
   },
-  languages: { registerHoverProvider: () => ({ dispose() {} }) },
+  languages: {
+    registerHoverProvider: (_selector: unknown, provider: unknown) => {
+      registered.hover = provider;
+      return { dispose() {} };
+    }
+  },
   commands: { registerCommand: () => ({ dispose() {} }) }
 };
 
