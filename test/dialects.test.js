@@ -1557,6 +1557,11 @@ console.log('julia type annotations');
 line('julia an annotated assignment', 'julia', 'x::Float64 = a*2', R`x = a \cdot 2`);
 line('julia a local annotated assignment', 'julia', 'local x::Float64 = a*2', R`x = a \cdot 2`);
 
+console.log('kotlin inv');
+// Kotlin's Int.inv() is the bitwise complement, not an inverse.
+silent('kotlin a.inv()', 'kotlin', 'val y = a.inv()');
+silent('kotlin (a + b).inv()', 'kotlin', 'val y = (a + b).inv()');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

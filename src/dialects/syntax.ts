@@ -415,6 +415,8 @@ const go: SyntaxSpec = {
 
 const kotlin: SyntaxSpec = {
   id: 'kotlin',
+  // `a.inv()` on an Int is the bitwise complement, not an inverse.
+  conventions: { '.inv/0': 'refuse' },
   genericCalls: true,
   languages: ['kotlin'],
   intQuotient: true,

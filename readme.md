@@ -18,7 +18,7 @@ Documents).
 | JavaScript, TypeScript | `javascript`, `javascriptreact`, `typescript`, `typescriptreact` | `Infinity` is the constant; d3's `max` and `min` take an accessor |
 | HP PPL | `hpppl`, `hp-ppl`, `hpprime`, `hpprgm` | `LOG(x)` is base 10; `MOD` and `NTHROOT` are not drawn (their precedence and argument order are not confirmed) |
 | Go | `go` | `math.Mod` truncates |
-| Kotlin | `kotlin` | |
+| Kotlin | `kotlin` | `a.inv()` is the bitwise complement and is not drawn |
 | Swift | `swift` | |
 | Scala | `scala` | |
 | Dart | `dart` | |
