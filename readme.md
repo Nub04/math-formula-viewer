@@ -180,7 +180,7 @@ the squared magnitude). A few syntax flags also drive a reading:
   integer declaration is converted by truncation, so `int k = x * 0.5;` is
   `k = \operatorname{trunc}(x \cdot 0.5)` and `int r = sqrt(x);` is
   `\operatorname{trunc}(\sqrt{x})`. A real constant (`M_PI`, `DBL_EPSILON`)
-  and C's floating forms (`fabs`, `fmax`) count as real. A value with no
+  and C's floating forms (`fabs`, `fmax`, `fmod`) count as real. A value with no
   floating literal, no real constant and no call that may return a real
   (`int n = a + b;`, `int k = floor(x);`) is taken to be an integer already.
   An integer type may be one word (`unsigned k = ...`), and a declaration

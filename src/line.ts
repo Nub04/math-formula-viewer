@@ -259,8 +259,8 @@ function mayBeReal(node: Node, dialect: Dialect): boolean {
       const written = squash(splitPath(node.name, dialect).last);
       const key = canonical(written);
       if (key !== undefined && WHOLE_VALUED.has(key)) return false;
-      // C's floating forms of an integer-keeping function: `fabs`, `fmax`.
-      if (key !== undefined && written === `f${key}`) return true;
+      // C's floating forms of an integer-keeping function: `fabs`, `fmax`, `fmod`.
+      if (written[0] === 'f' && INTEGER_KEEPING.has(canonical(written.slice(1)) ?? '')) return true;
       return key === undefined || !INTEGER_KEEPING.has(key) || node.args.some((a) => mayBeReal(a, dialect));
     }
     case 'method':

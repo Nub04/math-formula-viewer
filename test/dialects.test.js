@@ -1705,6 +1705,11 @@ line('python scipy.constants.e', 'python', 'q = scipy.constants.e * V', R`q = e 
 line('python math.e is still Euler', 'python', 'y = math.e ** x', R`y = \mathrm{e}^{x}`);
 line('python constants.pi is pi', 'python', 'y = 2 * constants.pi * r', R`y = 2 \cdot \pi \cdot r`);
 
+console.log('fmod into an int');
+// fmod returns a double: given to an int it truncates.
+line('c fmod into an int', 'c', 'int r = fmod(x, y);', R`r = \operatorname{trunc}\left(\operatorname{rem}\left(x,\;y\right)\right)`);
+line('c an int remainder stays', 'c', 'int r = a % b;', R`r = \operatorname{rem}\left(a,\;b\right)`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);
