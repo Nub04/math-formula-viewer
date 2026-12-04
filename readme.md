@@ -23,7 +23,7 @@ Documents).
 | Scala | `scala` | `xs.sum` and `x.abs` without parentheses are the operators; `**`, which Scala does not define, is not drawn |
 | Dart | `dart` | |
 | Zig | `zig` | `std.math.log(T, b, x)` takes the base first |
-| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first; `x::Float64 = ...` annotates x |
+| Julia | `julia` | `log(b, x)` takes the base first; `length` counts elements; two-argument `maximum` and `minimum` take a function first; `x::Float64 = ...` annotates x; a name with a combining accent over one letter (`ŷ`, `x̂`) or superscript digits (`σ²`) is drawn with them |
 | MATLAB, Octave | `matlab`, `octave` | `length` counts elements; `power(A, 2)` is element-wise and drawn by name; `e` is Euler's number in Octave and a variable in MATLAB |
 | R | `r` | `t(x)` is the transpose; `Mod(z)` is the modulus; `length` counts elements; `solve(A, b)` is A^{-1} b and `solve(A)` the inverse |
 | Fortran, free form | `FortranFreeForm`, `fortran`, `fortran90`, `fortran-modern` | `MOD` truncates; `SIGN(a, b)` is copysign; `REAL(x)` and `REAL(x, kind)` convert |

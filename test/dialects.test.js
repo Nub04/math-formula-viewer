@@ -1807,6 +1807,14 @@ line('python np.max of one array, as the builtin', 'python', 'm = np.max(x)', R`
 line('python np.min of one array, as the builtin', 'python', 'm = np.min(x)', R`m = \operatorname{min}\left(x\right)`);
 silent('python np.max with an axis stays undrawn', 'python', 'm = np.max(x, 1)');
 
+console.log('julia accents and superscripts');
+// Julia's names may carry a combining accent or superscript digits.
+line('julia y hat', 'julia', 'ŷ = X * β', R`\hat{y} = X \cdot \beta`);
+line('julia combining hat', 'julia', 'x̂ = x / norm(x)', R`\hat{x} = \frac{x}{\left\|x\right\|}`);
+line('julia sigma squared', 'julia', 'σ² = var(x)', R`{{\sigma}^{2}} = \operatorname{var}\left(x\right)`);
+line('julia a power of a superscripted name', 'julia', 'z = σ²^2', R`z = {{\sigma}^{2}}^{2}`);
+silent('julia an accent over a longer name', 'julia', 'w = ab̂ + 1');
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

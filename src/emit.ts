@@ -47,15 +47,26 @@ const SYMBOL_LETTERS: ReadonlyMap<string, string> = new Map([
   ['Θ', '\\Theta'], ['Λ', '\\Lambda'], ['Ξ', '\\Xi'], ['Π', '\\Pi'], ['Σ', '\\Sigma'],
   ['Φ', '\\Phi'], ['Ψ', '\\Psi'], ['Ω', '\\Omega'], ['∇', '\\nabla'], ['∂', '\\partial'],
   ['∞', '\\infty'], ['ℯ', 'e'], ['√', '\\surd'], ['′', "'"],
-  ['₀', '_0'], ['₁', '_1'], ['₂', '_2'], ['₃', '_3'], ['₄', '_4'], ['₅', '_5'], ['₆', '_6'], ['₇', '_7'], ['₈', '_8'], ['₉', '_9']
+  ['₀', '_0'], ['₁', '_1'], ['₂', '_2'], ['₃', '_3'], ['₄', '_4'], ['₅', '_5'], ['₆', '_6'], ['₇', '_7'], ['₈', '_8'], ['₉', '_9'],
+  // Superscript digits (Julia's `σ²`) and combining accents (`x̂`, and `ŷ` once decomposed).
+  ['⁰', '^0'], ['¹', '^1'], ['²', '^2'], ['³', '^3'], ['⁴', '^4'], ['⁵', '^5'], ['⁶', '^6'], ['⁷', '^7'], ['⁸', '^8'], ['⁹', '^9'],
+  ['\u0302', '\\hat'], ['\u0304', '\\bar'], ['\u0305', '\\bar'], ['\u0307', '\\dot'], ['\u0308', '\\ddot'], ['\u0303', '\\tilde'], ['\u20D7', '\\vec']
 ]);
+
+/** The marks {@link SYMBOL_LETTERS} draws over the letter before them. */
+const COMBINING_ACCENTS: ReadonlySet<string> = new Set(['\u0302', '\u0304', '\u0305', '\u0307', '\u0308', '\u0303', '\u20D7']);
 
 /** True for a character {@link latexIdent} renders as a symbol, such as `Δ`. */
 export const isSymbolLetter = (ch: string): boolean => SYMBOL_LETTERS.has(ch);
 
 /** True when every character of a name can be drawn: ASCII name characters and the symbol letters. */
 export function isDrawableName(name: string): boolean {
+  name = name.normalize('NFD');
   for (let i = 0; i < name.length; i++) {
+    // An accent or a superscript sits on something before it.
+    if ((COMBINING_ACCENTS.has(name[i]) || SYMBOL_LETTERS.get(name[i])?.startsWith('^')) && (i === 0 || COMBINING_ACCENTS.has(name[i - 1]))) return false;
+    // An accent over one letter only: `x̂`, `θ̂`, `x_ŷ`, not `ab̂`.
+    if (COMBINING_ACCENTS.has(name[i]) && i >= 2 && name[i - 2] !== '_' && !SYMBOL_LETTERS.has(name[i - 2])) return false;
     const c = name.charCodeAt(i);
     if (c >= 128 && !SYMBOL_LETTERS.has(name[i])) return false;
   }
@@ -63,6 +74,7 @@ export function isDrawableName(name: string): boolean {
 }
 
 function hasSymbol(name: string): boolean {
+  name = name.normalize('NFD');
   for (let i = 0; i < name.length; i++) {
     if (name.charCodeAt(i) >= 128 && SYMBOL_LETTERS.has(name[i])) return true;
   }
@@ -75,12 +87,28 @@ function hasSymbol(name: string): boolean {
  * a `_` run straight after a symbol is its subscript.
  */
 function latexSymbolIdent(name: string): string {
+  name = name.normalize('NFD');
   const parts: string[] = [];
   let afterSymbol = false;
   let i = 0;
   while (i < name.length) {
     const symbol = SYMBOL_LETTERS.get(name[i]);
     if (symbol) {
+      if (COMBINING_ACCENTS.has(name[i]) && parts.length > 0) {
+        // Over one letter (see isDrawableName): `x̂` is \hat{x}.
+        parts[parts.length - 1] = `${symbol}{${parts[parts.length - 1]}}`;
+        i++;
+        continue;
+      }
+      if (symbol.startsWith('^') && parts.length > 0) {
+        // One group, so a power of it stays valid: `σ²^2` is {{σ}^{2}}^{2}.
+        let digits = symbol.slice(1);
+        while (i + 1 < name.length && SYMBOL_LETTERS.get(name[i + 1])?.startsWith('^')) digits += SYMBOL_LETTERS.get(name[++i])!.slice(1);
+        parts[parts.length - 1] = `{{${parts[parts.length - 1]}}^{${digits}}}`;
+        afterSymbol = false;
+        i++;
+        continue;
+      }
       if (symbol.startsWith('_') && parts.length > 0) parts[parts.length - 1] = `{${parts[parts.length - 1]}}${symbol}`;
       else if (symbol === "'" && parts.length > 0) parts[parts.length - 1] += "'";
       else if (!symbol.startsWith('_') && symbol !== "'") parts.push(symbol);

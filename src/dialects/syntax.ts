@@ -755,7 +755,8 @@ const julia: SyntaxSpec = {
   // `im` is the imaginary unit itself.
   imagNames: ['im'],
   expLetters: 'f',
-  identExtra: 'αβγδεζηθικλμνξπρσςτυφχψωΓΔΘΛΞΠΣΦΨΩ∇ℯ∂′₀₁₂₃₄₅₆₇₈₉',
+  // Superscript digits and the combining hat, bar, dot, double dot, tilde and arrow.
+  identExtra: 'αβγδεζηθικλμνξπρσςτυφχψωΓΔΘΛΞΠΣΦΨΩ∇ℯ∂′₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹\u0302\u0304\u0305\u0307\u0308\u0303\u20D7',
   chainsComparisons: true,
   juxtapose: true,
   quotePostfix: true,
