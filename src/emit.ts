@@ -577,8 +577,7 @@ function isFactorization(node: Node, dialect: Dialect): boolean {
 
 /**
  * The language inside a subscript. A subscript is a number: in a shading
- * language, a product there is one of numbers. And an index is an integer,
- * never the imaginary unit or Euler's number: MATLAB's `x(i)`.
+ * language, a product there is one of numbers.
  */
 export function subscriptDialect(dialect: Dialect): Dialect {
   let within = dialect.infix['*']?.sem === 'vmul' && !dialect.scalarResult ? { ...dialect, scalarResult: true } : dialect;
@@ -927,10 +926,22 @@ function refusedCall(recvName: string, sep: string, last: string, arity: number,
   }
 }
 
+/**
+ * Throw for a name of {@link SyntaxSpec.unclearNames} the line does not show
+ * to be a variable, wherever it stands: called or indexed (Octave's `e(2)`,
+ * Sage's `e[0]`) or a keyword argument's label (`g(x, i=3)`).
+ */
+function unclearUse(names: ReadonlyArray<string>, dialect: Dialect): void {
+  for (const name of names) {
+    if (dialect.unclearNames?.includes(name) && dialect.variables?.has(foldCase(name, dialect)) !== true) throw syntaxError('a name whose meaning depends on the implementation');
+  }
+}
+
 function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined, dialect: Dialect, written = args.length): Emitted {
   // A string first is the value itself (`float('inf')`, `Math.sqrt("4")`).
   if (args[0]?.t === 'str') throw syntaxError('string');
   name = constructorName(name);
+  unclearUse([name, ...(named ?? []).map((kw) => kw.name)], dialect);
   // A number from a vector (`float y = length(a * b)`): the declared number
   // says nothing of the argument, which is a vector.
   if (dialect.scalarResult && VECTOR_REDUCERS.has(splitPath(name, dialect).last)) dialect = { ...dialect, scalarResult: undefined };
@@ -1013,7 +1024,7 @@ function emitCallNode(name: string, args: Node[], named: NamedArg[] | undefined,
 
   const emittedNamed = (named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
   // `vals(i)` where parentheses also index: an element or a call, the
-  // argument sits where an index may, so `i` there is a loop variable.
+  // argument sits where an index may (see `subscriptDialect`).
   const argDialect = dialect.indexParens && path.length === 0 && !named?.length && !isMathWord(last, dialect) && args.length > 0 && args.every(isIndexLike) ? subscriptDialect(dialect) : dialect;
   const emittedArgs = typed.map((a) => emitNode(a, argDialect));
   if (surelyValue) {
@@ -1157,6 +1168,7 @@ function emitMethodNode(node: Extract<Node, { t: 'method' }>, dialect: Dialect):
     }
   }
   stringsInGeneric(node.name, node.args, node.named, dialect);
+  unclearUse((node.named ?? []).map((kw) => kw.name), dialect);
   const named = (node.named ?? []).map((kw) => ({ name: kw.name, value: emitNode(kw.value, dialect) }));
   return emitGeneric(headOf(node.name), [recv, ...node.args.map((a) => emitNode(a, dialect))], named);
 }
@@ -1554,7 +1566,9 @@ export function emitNode(node: Node, dialect: Dialect): Emitted {
       return { tex: `\\text{\u201c${node.v}\u201d}`, prec: 100 };
 
     case 'index': {
-      // An indexed name is an array: `pi[k]` is not the constant.
+      // An indexed name is an array: `pi[k]` is not the constant. One whose
+      // meaning is unclear is not drawn (Octave's `e(2)` builds a matrix of e).
+      if (node.target.t === 'name') unclearUse([node.target.v], dialect);
       const target = node.target.t === 'name' ? emitName(node.target.v, dialect, true) : emitNode(node.target, dialect);
       const within = subscriptDialect(dialect);
       const subscript = node.args.map((arg) => emitNode(arg, within).tex).join(',');

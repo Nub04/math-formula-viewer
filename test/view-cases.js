@@ -115,7 +115,14 @@ const FORMS = {
 };
 FORMS.octave = FORMS.matlab;
 
-/** How each language writes a function, a use, a filler line, a comment and a string. */
+/** A field of the name, the one use the line alone shows to be of a variable. */
+const FIELD_USE = { sage: (n) => `y = ${n}.real*x`, matlab: (n) => `y = ${n}.Value*x;`, octave: (n) => `y = ${n}.Value*x;` };
+
+/**
+ * How each language writes a function, a use, a filler line, a comment and
+ * a string. `use` is the plain use; `uses` the other places a name may
+ * stand (called, indexed, a method's receiver, a keyword's label).
+ */
 const SHAPE = {
   sage: {
     open: (header) => [].concat(header ?? 'def g(x):'),
@@ -123,6 +130,7 @@ const SHAPE = {
     close: [],
     later: ['def h(x):'],
     use: (n) => `y = x*${n} + 1`,
+    uses: [(n) => `y = ${n}[0]*x`, (n) => `y = ${n}.n()*x`, (n) => `y = g(x, ${n}=3)`, (n) => `y = ${n}(2)*x`],
     filler: 'z = 2',
     comment: (lines) => ['"""', ...lines, '"""'],
     string: (line) => `s = "${line}"`
@@ -133,9 +141,11 @@ const SHAPE = {
     close: ['end'],
     later: ['function r = h(x)'],
     use: (n) => `y = x*${n} + 1;`,
+    uses: [(n) => `y = ${n}(2)*x;`, (n) => `y = g(x, ${n});`, (n) => `y = ${n}(k) + 1;`],
     filler: 'z = 2;',
-    // MATLAB's block comments nest.
-    comment: (lines) => ['%{', '%{', ...lines, '%}', '%}'],
+    comment: (lines) => ['%{', ...lines, '%}'],
+    // Block comments that may nest: the use line is outside both.
+    nested: (lines) => ['%{', '%{', ...lines, '%}', '%}'],
     string: (line) => `s = '${line}';`
   },
   hpppl: {
@@ -144,6 +154,7 @@ const SHAPE = {
     close: ['END;'],
     later: ['EXPORT H(X)', 'BEGIN'],
     use: (n) => `Y:=X*${n}+1;`,
+    uses: [(n) => `Y:=${n}(2)*X;`, (n) => `Y:=G(X,${n});`],
     filler: 'Z:=2;',
     comment: (lines) => ['/*', ...lines, '*/'],
     string: (line) => `S:="${line}";`
@@ -165,10 +176,13 @@ function viewCases() {
       for (const name of NAMES) {
         const predefined = PREDEFINED[lang].includes(name);
         for (const d of DISTANCES) {
-          const add = (place, lines, proof = false) => {
+          const push = (place, lines, proof = false) => {
             cases.push({ id: `${lang}/${form.id}/${name}/${d}/${place}`, lang, lines, use: lines.length - 1, name, predefined, proof });
           };
-          const use = s.use(name);
+          for (const [u, shape] of [s.use, ...s.uses, ...(FIELD_USE[lang] ? [FIELD_USE[lang]] : [])].entries()) {
+          const use = shape(name);
+          const field = u === s.uses.length + 1;
+          const add = (place, lines, proof = false) => push(`${place}/use${u}`, lines, proof || (field && place !== 'self'));
           if (form.header) {
             const head = s.open(form.header(name));
             add('inside', [...head, ...fill(d - 1, s.indent), s.indent + use]);
@@ -181,7 +195,7 @@ function viewCases() {
           const step = lang === 'sage' ? s.indent : '  ';
           const deeper = form.deep ? step + step : form.opens || form.catch ? step : '';
           // The binding line alone.
-          if (d === 1 && bind.length === 1) add('self', bind, form.proof === true);
+          if (d === 1 && u === 0 && bind.length === 1) add('self', bind, form.proof === true);
           if (form.control) {
             add('top', [...bind, ...fill(d - 1, ''), use]);
             add('inside', [...s.open(), ...bind.map((l) => s.indent + l), ...fill(d - 1, s.indent), s.indent + use]);
@@ -199,9 +213,11 @@ function viewCases() {
           const earlier = [...head, ...pre.map(inFn), ...bind.map(inFn), ...fill(d - 1, s.indent + deeper), ...after.map(inFn), ...(form.catch ? [inFn('end')] : []), ...s.close];
           add('earlier', [...earlier, use]);
           add('later', [...earlier, ...s.later, s.indent + use]);
-          // In a comment or a string.
+          // In a comment (nested where comments may nest) or a string.
           add('comment', [...s.comment(bind), ...fill(d - 1, ''), use]);
+          if (s.nested) add('nested', [...s.nested(bind), ...fill(d - 1, ''), use]);
           add('string', [...bind.map((l) => s.string(l.split('"').join('').split("'").join(''))), ...fill(d - 1, ''), use]);
+          }
         }
       }
     }

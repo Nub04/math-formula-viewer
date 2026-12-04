@@ -1954,6 +1954,18 @@ line('octave a field of e', 'octave', 'd = e.Value * 2;', R`d = e_{\mathit{Value
 line('sage sp.I stays the imaginary unit', 'sage', 'z = sp.exp(sp.I*x)', R`z = \mathrm{e}^{\mathrm{i} \cdot x}`);
 silent('sage a parameter above proves nothing', 'sage', 'def f(x, e):\n    y = x*e');
 
+console.log('unclear names called, indexed or as labels');
+// Called, indexed or a keyword's label, an unclear name is still not drawn.
+silent('octave e(2) builds a matrix of e', 'octave', 'y = e(2)*x;');
+silent('matlab i(2)', 'matlab', 'y = i(2) + x;');
+silent('hpppl e(2)', 'hpppl', 'Y:=e(2)*X;');
+silent('sage e[0]', 'sage', 'y = e[0]*x');
+silent('sage a keyword named i', 'sage', 'y = g(x, i=3)');
+line('matlab I(2) is an element of a variable', 'matlab', 'y = I(2)*x;', R`y = I_{2} \cdot x`);
+line('matlab x(i) = 2*i', 'matlab', 'x(i) = 2*i;', R`x_{i} = 2 \cdot i`);
+silent('matlab nested block comments', 'matlab', '%{\n%{\nnote\n%}\ny = a*b;');
+line('matlab after a block comment', 'matlab', '%{\nnote\n%}\ny = a*b;', R`y = a \cdot b`);
+
 console.log('');
 if (failures.length) {
   console.log(`dialects: ${passed} passed, ${failures.length} FAILED`);

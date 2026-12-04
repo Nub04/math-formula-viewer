@@ -778,9 +778,11 @@ const matlab: SyntaxSpec = {
   roundedIntTypes: ['int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'],
   languages: ['matlab'],
   lineComment: ['%', '#'],
-  // `%{ ... %}` on lines of their own.
+  // `%{ ... %}` on lines of their own. Whether they nest is not documented;
+  // read as nesting, a line after an inner `%}` is not drawn either way.
   blockComment: [['%{', '%}']],
   blockCommentLines: true,
+  nestedComments: true,
   stringDelims: ['"'],
   docMarkers: [],
   infix: {
