@@ -1,12 +1,15 @@
 'use strict';
 
-// Four bundles, deliberately.
+// Five bundles, deliberately.
 //
 //   dist/extension.js  the activation path: settings, providers, the
 //                      { languageId: dialectId } manifest
 //   dist/engine.js     lexer, parser, emitter, shared vocabulary and the
 //                      syntax loader, loaded by a runtime require the first
 //                      time a code document is hovered or scanned
+//   dist/terms.js      the term chunk for proof languages (Lean 4), loaded
+//                      by a runtime require from the engine the first time
+//                      such a document needs it
 //   dist/docs.js       math in LaTeX and Markdown documents (settings and
 //                      the scanner), loaded by a runtime require the first
 //                      time such a document is hovered or scanned
@@ -58,7 +61,15 @@ const extensionConfig = {
 const engineConfig = {
   ...common,
   entryPoints: ['src/engine.ts'],
-  outfile: 'dist/engine.js'
+  outfile: 'dist/engine.js',
+  external: ['./terms']
+};
+
+/** @type {import('esbuild').BuildOptions} */
+const termsConfig = {
+  ...common,
+  entryPoints: ['src/terms/index.ts'],
+  outfile: 'dist/terms.js'
 };
 
 /** @type {import('esbuild').BuildOptions} */
@@ -136,6 +147,7 @@ function reportAll() {
   console.log(production ? 'build (production):' : 'build (development):');
   report(extensionConfig.outfile);
   report(engineConfig.outfile);
+  report(termsConfig.outfile);
   report(docsConfig.outfile);
   report(rendererConfig.outfile);
   if (production && !inlineDialects) {
@@ -159,6 +171,7 @@ async function main() {
       define: inlineDialects ? { ...define, MFV_JSON_DIALECTS: 'false' } : define
     });
     if (inlineDialects) fs.rmSync(path.join(__dirname, 'dist', 'dialects'), { recursive: true, force: true });
+    await esbuild.build(termsConfig);
     await esbuild.build(docsConfig);
     await esbuild.build(rendererConfig);
     reportAll();
@@ -168,6 +181,7 @@ async function main() {
   const contexts = await Promise.all([
     esbuild.context(extensionConfig),
     esbuild.context(engineConfig),
+    esbuild.context(termsConfig),
     esbuild.context(docsConfig),
     esbuild.context(rendererConfig)
   ]);

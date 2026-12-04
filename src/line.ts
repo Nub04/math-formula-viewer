@@ -15,6 +15,7 @@ import { splitLineComment } from './extract';
 import { splitPath } from './names';
 import { Parser } from './parser';
 import { lineStatements, type Statement } from './statement';
+import { termEngine } from './termload';
 import { DEFAULT_LIMITS, type Dialect, type Limits, type Node } from './types';
 
 /** Split `text` at commas outside brackets. */
@@ -531,6 +532,8 @@ function namesShown(names: string[], dialect: Dialect, seed?: ReadonlySet<string
 }
 
 export function formulasInCode(code: string, dialect: Dialect, limits: Limits = DEFAULT_LIMITS): string[] {
+  // A term language's formulas are its declarations' statements, read by the term chunk.
+  if (dialect.terms) return termEngine().formulasInLines([code], dialect, limits);
   const statements = lineStatements(code, dialect, limits);
   // A name any statement on the line assigns is a variable in all of them
   // (`pi = 2; c = pi * r`), whichever comes first.
@@ -598,6 +601,8 @@ export function expressionLatex(text: string, dialect: Dialect, limits: Limits =
 export function lineFormulas(languageId: string, line: string, limits: Limits = DEFAULT_LIMITS): string[] {
   const dialect = dialectFor(languageId);
   if (!dialect) return [];
+  // A term language reads several lines at once and strips its own comments.
+  if (dialect.terms) return termEngine().formulasInLines(line.split('\n'), dialect, limits);
   const code = codeOf(line, dialect);
   if (!code) return [];
   return formulasInCode(code, dialect, limits);

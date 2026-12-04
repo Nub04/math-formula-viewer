@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 
 import { syntaxes } from '../../src/dialects/syntax';
 import { MAX_TABLE_CHARS, parseSyntax } from '../../src/dialects/validate';
+import { compileGrammar } from '../../src/terms/parse';
 
 const c = syntaxes.find((s) => s.id === 'c')!;
 const json = (value: unknown) => JSON.stringify(value);
@@ -96,3 +97,18 @@ test('a table is bounded before it is parsed', () => {
   assert.throws(() => parseSyntax(withField('identExtra', 'x'.repeat(1000)), 'c'));
 });
 
+test('a term grammar whose meanings the term chunk does not know is refused when it is read', () => {
+  const lean = syntaxes.find((s) => s.terms)!;
+  assert.doesNotThrow(() => compileGrammar(lean.terms!));
+  const g = lean.terms!;
+  for (const broken of [
+    { ...g, infix: { ...g.infix, '+': [65, 'append', 'L'] } },
+    { ...g, prefix: { ...g.prefix, '-': [75, 'neg'] } },
+    { ...g, binders: { ...g.binders, '∑': 'integral' } },
+    { ...g, types: { ...g.types, ℝ: ['R', 'real'] } },
+    { ...g, functions: { ...g.functions, 'max/x': ['max', 'U', 'U'] } },
+    { ...g, values: { ...g.values, π: 'tau' } }
+  ]) {
+    assert.throws(() => compileGrammar(broken as never));
+  }
+});

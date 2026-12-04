@@ -402,6 +402,7 @@ function releaseOnDemandModules(): void {
   docsModule = undefined;
   unload('./render.js');
   unload('./engine');
+  unload('./terms');
   unload('./docs');
 }
 
@@ -484,6 +485,11 @@ function latexAt(
   config: ViewerConfig
 ): string | undefined {
   const limits = limitsFor(config.maxLength);
+  // A proof language: the statement of the declaration under the cursor,
+  // which may span several lines. Its comments are its own.
+  if (dialect.terms) {
+    return engine().termEngine().formulaAt((n) => document.lineAt(n).text, document.lineCount, position.line, dialect, limits);
+  }
   const lineText = document.lineAt(position.line).text;
 
   // Two candidates, widest first.
@@ -606,6 +612,23 @@ function scanVisibleFormulas(
   const document = editor.document;
   const found: LineFormula[] = [];
   const seen = new Set<number>();
+
+  if (dialect.terms) {
+    // Each statement once, on the line that ends it.
+    const terms = engine().termEngine();
+    for (const range of editor.visibleRanges) {
+      const last = Math.min(range.end.line, document.lineCount - 1);
+      const room = config.maxInline - found.length;
+      if (room <= 0) break;
+      for (const item of terms.formulasIn((n) => document.lineAt(n).text, document.lineCount, range.start.line, last, dialect, limits, room)) {
+        if (!seen.has(item.line)) {
+          seen.add(item.line);
+          found.push(item);
+        }
+      }
+    }
+    return found;
+  }
 
   for (const range of editor.visibleRanges) {
     let inBlock: BlockState = false;

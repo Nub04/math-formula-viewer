@@ -18,7 +18,8 @@
  * `conventions` is the one field that is not syntax: where a language's
  * standard library reads a shared name differently (Julia's `log(b, x)` puts
  * the base first, Fortran's `mod` truncates). It is kept apart and counted
- * apart.
+ * apart. Lean's `terms.functions` and `terms.values` are the same kind of
+ * override, for a term language, and are counted with it.
  */
 
 import type { OpEntry, SyntaxSpec } from '../types';
@@ -1009,6 +1010,65 @@ const metal: SyntaxSpec = {
   directiveLeads: ['#']
 };
 
+/**
+ * Lean 4. A formula here is a declaration's statement, read by the term
+ * chunk (`src/terms/`): application is juxtaposition, binders bind to the
+ * end, and whether `-`, `/` and `%` truncate depends on the number type the
+ * elaborator picks, which the chunk works out or refuses. The shared tables
+ * above are empty; `terms` holds the spellings, with Lean's own precedences
+ * (Init/Notation.lean, Mathlib's big operators and integrals).
+ */
+const lean: SyntaxSpec = {
+  id: 'lean',
+  languages: ['lean4'],
+  lineComment: ['--'],
+  blockComment: [['/-', '-/']],
+  stringDelims: ['"'],
+  docMarkers: ['/--', '/-!'],
+  infix: {},
+  prefix: {},
+  assign: [],
+  compound: [],
+  member: ['.'],
+  numSuffix: [],
+  terms: {
+    infix: {
+      '+': [65, 'add', 'L'], '-': [65, 'sub', 'L'], '*': [70, 'mul', 'L'], '/': [70, 'div', 'L'], '%': [70, 'mod', 'L'],
+      '^': [80, 'pow', 'R'], '•': [73, 'smul', 'R'], '∘': [90, 'comp', 'R'],
+      '=': [50, 'eq', 'N'], '≠': [50, 'ne', 'N'], '<': [50, 'lt', 'N'], '>': [50, 'gt', 'N'],
+      '≤': [50, 'le', 'N'], '≥': [50, 'ge', 'N'], '<=': [50, 'le', 'N'], '>=': [50, 'ge', 'N'],
+      '∣': [50, 'dvd', 'N'], '∈': [50, 'mem', 'N'], '∉': [50, 'notmem', 'N'], '⊆': [50, 'subseteq', 'N'], '⊂': [50, 'subset', 'N'],
+      '∧': [35, 'and', 'R'], '/\\': [35, 'and', 'R'], '∨': [30, 'or', 'R'], '\\/': [30, 'or', 'R'],
+      '→': [25, 'imp', 'R'], '->': [25, 'imp', 'R'], '↔': [20, 'iff', 'N'], '<->': [20, 'iff', 'N']
+    },
+    prefix: { '-': [75, 'neg', 75], '¬': [1024, 'not', 40], '√': [1024, 'sqrt', 1024], '↑': [1024, 'coe', 1024] },
+    postfix: { '⁻¹': [1024, 'inv'], '!': [10000, 'factorial'] },
+    binders: { '∀': 'forall', '∃': 'exists', '∑': 'sum', '∏': 'prod', '∫': 'int', fun: 'fun', 'λ': 'fun' },
+    delims: { '|': ['|', 'abs', 'tight'], '‖': ['‖', 'norm'], '⌊': ['⌋', 'floor'], '⌈': ['⌉', 'ceil'] },
+    types: {
+      'ℕ': ['N', 'nat'], Nat: ['N', 'nat'], 'ℤ': ['Z', 'int'], Int: ['Z', 'int'], 'ℚ': ['F', 'rat'], Rat: ['F', 'rat'],
+      'ℝ': ['F', 'real'], Real: ['F', 'real'], 'ℂ': ['F', 'complex'], Complex: ['F', 'complex']
+    },
+    values: { 'π': 'pi', 'Real.pi': 'pi' },
+    // Overrides: library names whose reading is fixed, [meaning, argument class, result class].
+    functions: {
+      'max/2': ['max', 'U', 'U'], 'min/2': ['min', 'U', 'U'], 'abs/1': ['abs', 'U', 'U'],
+      'Nat.choose/2': ['binomial', 'N', 'N'], 'Nat.factorial/1': ['factorial', 'N', 'N'],
+      'Nat.gcd/2': ['gcd', 'N', 'N'], 'Nat.lcm/2': ['lcm', 'N', 'N'],
+      'Real.logb/2': ['generic', 'F', 'F'],
+      'Finset.range/1': ['range', 'N', 'U'], 'range/1': ['range', 'N', 'U'],
+      'Finset.Icc/2': ['Icc', 'U', 'U'], 'Finset.Ico/2': ['Ico', 'U', 'U']
+    },
+    fieldNamespaces: ['Real', 'Complex'],
+    declarations: ['theorem', 'lemma', 'def', 'example', 'abbrev'],
+    modifiers: ['private', 'protected', 'noncomputable', 'nonrec', 'scoped', 'local', 'unsafe', 'partial'],
+    reserved: [
+      'by', 'match', 'with', 'if', 'then', 'else', 'let', 'have', 'show', 'from', 'do', 'calc', 'where',
+      'at', 'this', 'Type', 'Sort', 'Prop', 'open', 'in', 'using', 'suffices', 'obtain', 'return', 'mut'
+    ]
+  }
+};
+
 /** Every language, in registration order. */
 export const syntaxes: SyntaxSpec[] = [
   c,
@@ -1033,5 +1093,6 @@ export const syntaxes: SyntaxSpec[] = [
   glsl,
   hlsl,
   wgsl,
-  metal
+  metal,
+  lean
 ];

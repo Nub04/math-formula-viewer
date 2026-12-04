@@ -766,14 +766,21 @@ async function main() {
     csharp: '    double y = Math.Sqrt(a * a + b * b);',
     javascript: '    const y = Math.sqrt(a * a + b * b);',
     hpppl: '  Y:=SQRT(A*A+B*B);',
+    lean4: 'theorem hyp (a b : ℝ) : √(a * a + b * b) ≥ 0 := by',
   };
+  // Lean's term chunk is loaded by the first Lean document, and by nothing else.
+  const termsFile = path.join(DIST, 'terms.js');
+  check('dist/terms.js exists', fs.existsSync(termsFile));
+  check('hovers in other languages do not load the term chunk', !require.cache[termsFile]);
   const linesBefore = outputLines.length;
   for (const lang of langs) {
+    if (lang === 'lean4') check('every language before Lean leaves the term chunk unloaded', !require.cache[termsFile]);
     const line = SAMPLE[lang] || '    double y = sqrt(a * a + b * b);';
-    const col = line.toLowerCase().indexOf('sqrt');
+    const col = Math.max(0, line.toLowerCase().indexOf('sqrt'));
     const h = await provider0.provideHover(makeDoc(lang, [line]), new Position(0, col), liveToken);
     if (lang in SAMPLE) check(`a ${lang} hover renders from its JSON table`, !!imageUri(h));
   }
+  check('a Lean hover loads the term chunk', !!require.cache[termsFile]);
   const readOnce = dialectFiles.every((f) => dialectReads.filter((r) => r === f).length === 1);
   check(
     'every dialect table is read exactly once across all languages',
@@ -821,8 +828,8 @@ async function main() {
   check('the idle-release timer is armed and does not hold the process open', idleTimers.length === 1 && idleTimers[0].unrefd);
   for (let n = 0; n < 3 && idleTimers.length > 0 && require.cache[renderFile]; n++) idleTimers.shift().fn();
   check(
-    'an idle release drops the renderer, the engine and the document scanner',
-    !require.cache[renderFile] && !require.cache[engineFile] && !require.cache[path.join(DIST, 'docs.js')]
+    'an idle release drops the renderer, the engine, the term chunk and the document scanner',
+    !require.cache[renderFile] && !require.cache[engineFile] && !require.cache[termsFile] && !require.cache[path.join(DIST, 'docs.js')]
   );
   check('nothing re-arms the timer until the next use', idleTimers.length === 0);
   const readsBeforeRepeat = dialectReads.length;
