@@ -110,6 +110,8 @@ const RULES: Record<keyof SyntaxSpec, string> = {
   newlineEnds: 'b',
   parenlessCalls: 'b',
   arrayTransposes: 'b',
+  viewConstants: 'l',
+  functionScope: 's',
   intBits: 'n',
   colonsAnnotate: 'b',
   macroCalls: 'b',

@@ -568,32 +568,38 @@ test('the hover applies the rules of the whole line: scalar names, reassignment,
   assert.equal(await hoverIn('julia', ['m = 0xFF', 'y = a * b + 1', 'k = 0b101'], 1, 6), 'y = a \\cdot b + 1');
 });
 
-test('a loop or an assignment above makes i, j and e variables, by hover and inline', async () => {
+test('e, i and j: the constant only where nothing in view binds them, a variable only in scope, by hover and inline', async () => {
   setSettings({});
   assert.equal(await hoverIn('matlab', ['for i = 1:n', '  z = a*i;', 'end'], 1, 4), 'z = a \\cdot i');
   assert.equal(await hoverIn('matlab', ['for j = 1:n', '  % the column', '  c = a * j;', 'end'], 2, 4), 'c = a \\cdot j');
-  assert.equal(await hoverIn('matlab', ['y = exp(i*w*t);'], 0, 4), undefined);
+  assert.equal(await hoverIn('matlab', ['y = exp(i*w*t);'], 0, 4), 'y = \\mathrm{e}^{\\mathrm{i} \\cdot w \\cdot t}');
+  // A loop in an earlier function: neither the constant nor a variable.
+  const earlier = ['function a = f(n)', '  for i = 1:n', '    a = i;', '  end', 'end', 'function z = g(w, t)', '  z = exp(i*w*t);'];
+  assert.equal(await hoverIn('matlab', earlier, 6, 6), undefined);
+  // Inside %{ %} a loop is a comment.
+  assert.equal(await hoverIn('matlab', ['%{', 'for i = 1:n', '%}', 'y = exp(i*w*t);'], 3, 4), 'y = \\mathrm{e}^{\\mathrm{i} \\cdot w \\cdot t}');
   assert.equal(await hoverIn('sage', ['for i in range(n):', '    y = x^2 + i'], 1, 6), 'y = x^{2} + i');
   assert.equal(await hoverIn('sage', ['y = x^2 + i'], 0, 2), 'y = x^{2} + \\mathrm{i}');
+  assert.equal(await hoverIn('sage', ['def f():', '    e = 3', '    return e', 'y = x^e'], 3, 2), undefined);
   assert.equal(await hoverIn('octave', ['e = 0.1;', 'y = x*e;'], 1, 2), 'y = x \\cdot e');
   assert.equal(await hoverIn('octave', ['y = x*e;'], 0, 2), 'y = x \\cdot \\mathrm{e}');
-  // A loop inside a block comment makes nothing a variable.
+  // A loop inside a string makes nothing a variable.
   assert.equal(await hoverIn('sage', ['"""', 'for i in range(n):', '"""', 'y = x^2 + i'], 3, 2), 'y = x^{2} + \\mathrm{i}');
 
   setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
-  const editor = makeEditor(['for i = 1:n', '  z = a*i;', 'end', 'y = exp(i*w*t);']);
+  const editor = makeEditor(['for i = 1:n', '  z = a*i;', 'end', 'function z = g(w, t)', '  z = exp(i*w*t);']);
   editor.document.languageId = 'matlab';
   vscode.window.activeTextEditor = editor;
   fire('visible', { textEditor: editor });
   await settle();
-  // Below the loop, `i` stays the loop's: both lines are drawn.
-  assert.equal(editor.decorations.at(-1)?.length, 2);
-  const bare = makeEditor(['y = exp(i*w*t);', 'for i = 1:n', '  z = a*i;', 'end']);
+  // In the loop, i is the loop's; in the function after it, i is bound in view but not in scope.
+  assert.equal(editor.decorations.at(-1)?.length, 1);
+  const bare = makeEditor(['y = exp(i*w*t);', 'z = 2*x;']);
   bare.document.languageId = 'matlab';
   vscode.window.activeTextEditor = bare;
   fire('visible', { textEditor: bare });
   await settle();
-  assert.equal(bare.decorations.at(-1)?.length, 1);
+  assert.equal(bare.decorations.at(-1)?.length, 2);
   setSettings({});
 });
 

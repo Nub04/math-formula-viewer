@@ -328,9 +328,11 @@ const python: SyntaxSpec = {
 
 const hpppl: SyntaxSpec = {
   id: 'hpppl',
-  // `e` and `i` are Euler's number and the imaginary unit unless the lines
-  // in view assign them.
+  // `e` and `i` are Euler's number and the imaginary unit where nothing in
+  // view binds them (see `viewConstants`).
   imagNames: ['i'],
+  viewConstants: ['e', 'i'],
+  functionScope: 'begin',
   languages: ['hpppl', 'hp-ppl', 'hpprime', 'hpprgm'],
   ...C_COMMENTS,
   stringDelims: ['"'],
@@ -776,7 +778,8 @@ const matlab: SyntaxSpec = {
   roundedIntTypes: ['int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'],
   languages: ['matlab'],
   lineComment: ['%', '#'],
-  blockComment: [],
+  // `%{ ... %}` on lines of their own.
+  blockComment: [['%{', '%}']],
   stringDelims: ['"'],
   docMarkers: [],
   infix: {
@@ -816,10 +819,12 @@ const matlab: SyntaxSpec = {
   numSuffix: [],
   imagSuffix: ['i', 'j', 'I', 'J'],
   // MATLAB predefines i and j as the imaginary unit, yet programs reuse them
-  // as loop variables: unless the line or the lines above show a variable
-  // (an index, an assignment, a `for i`), which reading holds is not known.
+  // as loop variables: the constant only where nothing in view binds them,
+  // a variable where the line or its function does (see `viewConstants`).
   // `e`, `I` and `J` are plain variables: MATLAB defines no such constant.
-  unclearNames: ['i', 'j'],
+  imagNames: ['i', 'j'],
+  viewConstants: ['i', 'j'],
+  functionScope: 'end',
   indexParens: true,
   quotePostfix: true,
   conditionWords: ['if', 'elseif', 'while', 'until'],
@@ -837,7 +842,9 @@ const octave: SyntaxSpec = {
   ...matlab,
   id: 'octave',
   languages: ['octave'],
-  unclearNames: ['i', 'j', 'I', 'J'],
+  imagNames: ['i', 'j', 'I', 'J'],
+  viewConstants: ['e', 'i', 'j', 'I', 'J'],
+  blockComment: [['%{', '%}'], ['#{', '#}']],
   conventions: { ...matlab.conventions, e: 'constant' }
 };
 
@@ -1269,9 +1276,11 @@ const sage: SyntaxSpec = {
   infix: { ...python.infix, '^': [60, 'pow', 'R'], '^^': [18, 'xor'] },
   compound: [...python.compound, '^^='],
   callTargets: true,
-  // `I` and `i` are Sage's imaginary unit and `e` Euler's number, unless the
-  // lines in view assign them.
+  // `I` and `i` are Sage's imaginary unit and `e` Euler's number where
+  // nothing in view binds them (see `viewConstants`).
   imagNames: ['I', 'i', ...(python.imagNames ?? [])],
+  viewConstants: ['e', 'i', 'I'],
+  functionScope: 'indent',
   // `oo` is Sage's infinity; `euler_gamma` and `golden_ratio` its γ and φ.
   conventions: { ...python.conventions, e: 'constant', oo: 'constant', euler_gamma: 'constant', golden_ratio: 'constant' }
 };

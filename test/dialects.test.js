@@ -1351,7 +1351,7 @@ line('python an imaginary literal is upright', 'python', 'y = 2 + 3j', R`y = 2 +
 line('sage I is the imaginary unit', 'sage', 'y = I*x', R`y = \mathrm{i} \cdot x`);
 line('sage euler_gamma is gamma', 'sage', 'y = euler_gamma + x', R`y = \gamma + x`);
 line('sage golden_ratio is phi', 'sage', 'y = golden_ratio * x', R`y = \varphi \cdot x`);
-silent('octave I may be the imaginary unit', 'octave', 'y = I * x;');
+line('octave I is the imaginary unit where nothing binds it', 'octave', 'y = I * x;', R`y = \mathrm{i} \cdot x`);
 line('matlab an assigned I is a variable', 'matlab', 'I = eye(3) * 2;', R`I = \operatorname{eye}\left(3\right) \cdot 2`);
 
 console.log('bare infinity');
@@ -1648,7 +1648,7 @@ console.log('predefined e and i');
 line('sage e^x', 'sage', 'y = e^x', R`y = \mathrm{e}^{x}`);
 line('sage i*x', 'sage', 'y = i*x', R`y = \mathrm{i} \cdot x`);
 line('octave e^x', 'octave', 'y = e^x;', R`y = \mathrm{e}^{x}`);
-silent('matlab i*x', 'matlab', 'y = i*x;');
+line('matlab i*x', 'matlab', 'y = i*x;', R`y = \mathrm{i} \cdot x`);
 line('hpppl e^X', 'hpppl', 'Y := e^X;', R`Y = \mathrm{e}^{X}`);
 line('hpppl i*X', 'hpppl', 'Y := i*X;', R`Y = \mathrm{i} \cdot X`);
 eq('sage e assigned on the line is a variable', lineFormulas('sage', 'e = 2; y = e^x', DEFAULT_LIMITS).join(' | '), R`y = e^{x}`);
@@ -1720,7 +1720,7 @@ line('cpp std::int64_t remainder', 'cpp', 'std::int64_t r = a % b;', R`r = \oper
 console.log('matlab index argument');
 // Where parentheses also index, the argument of an unknown name is an index position.
 line('matlab vals(i) in a sum', 'matlab', 's = s + vals(i);', R`s \leftarrow s + \operatorname{vals}\left(i\right)`);
-silent('matlab i alone is still unclear', 'matlab', 't = i * dt;');
+line('matlab i alone is the imaginary unit', 'matlab', 't = i * dt;', R`t = \mathrm{i} \cdot \mathit{dt}`);
 
 console.log('e and i by evidence');
 // MATLAB has no e, I or J constant: they are variables.
@@ -1732,12 +1732,13 @@ line('matlab e.Line', 'matlab', 'first = max(1, e.Line - 3);', R`\mathit{first} 
 line('matlab i indexes the target', 'matlab', 'g1(i) = abs(det(J));', R`{g_{1}}_{i} = \left|\det\left(J\right)\right|`);
 line('matlab i inside an index', 'matlab', 'X(i + 1) = x(floor(i / 2) + 1);', R`X_{i + 1} = x\left(\left\lfloor \frac{i}{2} \right\rfloor + 1\right)`);
 line('matlab i and j index the target', 'matlab', 'A(i,j) = 1/(i + j - 1);', R`A_{i,j} = \frac{1}{i + j - 1}`);
-line('matlab i assigned on the line', 'matlab', 'i = mod(j - 1, 4) + 1;', R`i = \left(\left(j - 1\right)\bmod 4\right) + 1`);
+silent('matlab i assigned on the line, j with no evidence', 'matlab', 'i = mod(j - 1, 4) + 1;');
+line('matlab i and j both in loops', 'matlab', 'for j = 1:4\n  i = mod(j - 1, 4) + 1;', R`i = \left(\left(j - 1\right)\bmod 4\right) + 1`);
 line('matlab for i above', 'matlab', 'for i = 1:n\n  z = a*i;', R`z = a \cdot i`);
 line('matlab for i above, i + 1', 'matlab', 'for i = 1:n\n  k = i + 1;', R`k = i + 1`);
 line('matlab for j above', 'matlab', 'for j = 1:n\n  c = a * j;', R`c = a \cdot j`);
 line('matlab i in a field call', 'matlab', 'hi = max(br.Alpha(max(i - 1, 1)), br.Alpha(i));', R`\mathit{hi} = \max\left(\operatorname{br.Alpha}\left(\max\left(i - 1,\;1\right)\right),\;\operatorname{br.Alpha}\left(i\right)\right)`);
-silent('matlab i with no evidence', 'matlab', 'y = exp(i*w*t);');
+line('matlab i with nothing in view is the imaginary unit', 'matlab', 'y = exp(i*w*t);', R`y = \mathrm{e}^{\mathrm{i} \cdot w \cdot t}`);
 // Octave, Sage and HP PPL: e (and Sage's and HP PPL's i) are the constants unless assigned in view.
 line('octave e is Euler', 'octave', 'y = pi * e;', R`y = \pi \cdot \mathrm{e}`);
 line('octave e assigned above', 'octave', 'e = 0.1;\ny = x*e;', R`y = x \cdot e`);
@@ -1823,6 +1824,42 @@ console.log('member of a constant name');
 // A name with a member is a variable: Octave's e.Line is no Euler's number.
 line('octave e.Line', 'octave', 'first = max(1, e.Line - 3);', R`\mathit{first} = \max\left(1,\;e_{\mathit{Line}} - 3\right)`);
 line('sage i.real', 'sage', 'y = i.real + 1', R`y = i_{\mathit{real}} + 1`);
+
+console.log('e and i: constant only where unbound, variable only in scope');
+// A: the constant only where nothing in view binds the name.
+line('sage e a parameter: the variable, never the constant', 'sage', 'def encrypt(m, e, n):\n    c = m^e % n', R`c = m^{e} \bmod n`);
+silent('sage power_mod under a parameter e', 'sage', 'def encrypt(m, e, n):\n    c = power_mod(m, e, n)');
+line('sage e a parameter, in its function', 'sage', 'def f(e):\n    y = e^2 + 1', R`y = e^{2} + 1`);
+line('sage e a defaulted parameter', 'sage', 'def f(x, e=2):\n    y = x*e', R`y = x \cdot e`);
+line('sage a parenthesised loop target, top of the file', 'sage', 'for (k, e) in enumerate(L):\n    y = x*e', R`y = x \cdot e`);
+line('sage var(e) declares a variable', 'sage', "var('e')\ny = x*e", R`y = x \cdot e`);
+line('octave e a parameter, in its function', 'octave', 'function r = scale(x, e)\n  r = x*e;', R`r = x \cdot e`);
+line('octave function y = f(e)', 'octave', 'function y = f(e)\n  y = e^2;', R`y = e^{2}`);
+line('octave global e at the top of a script', 'octave', 'global e\ny = x*e;', R`y = x \cdot e`);
+line('octave persistent e', 'octave', 'persistent e\ny = x*e;', R`y = x \cdot e`);
+line('octave syms e', 'octave', 'syms e\ny = x*e;', R`y = x \cdot e`);
+line('octave catch e', 'octave', 'try\n  z = 1;\ncatch e\nend\ny = x*e;', R`y = x \cdot e`);
+silent('hpppl a sum over i', 'hpppl', 'S:=Σ(X*i,i,1,N);');
+silent('hpppl SUM', 'hpppl', 'S:=SUM(X*i,i,1,N);');
+line('hpppl LOCAL e at the top', 'hpppl', 'LOCAL e;\nY:=X*e;', R`Y = X \cdot e`);
+line('hpppl LOCAL e in its function', 'hpppl', 'EXPORT F(X)\nBEGIN\n  LOCAL e;\n  Y:=X*e;', R`Y = X \cdot e`);
+line('hpppl EXPORT F(X,i)', 'hpppl', 'EXPORT F(X,i)\nBEGIN\n  Y:=X*i;', R`Y = X \cdot i`);
+line('hpppl a list index', 'hpppl', 'Y:=L1(i)*2;', R`Y = L_{1}\left(i\right) \cdot 2`);
+// B: a variable only with evidence in scope; j has its own.
+// Bound in view but outside the line's function, or with no certain scope: not drawn.
+silent('sage e a parameter of an earlier function', 'sage', 'def encrypt(m, e, n):\n    return m\nc = m^e % n');
+silent('octave global e in an earlier function', 'octave', 'function f()\n  global e\nend\nfunction g(x)\n  y = x*e;');
+silent('hpppl LOCAL e in an earlier function', 'hpppl', 'EXPORT F(X)\nBEGIN\n  LOCAL e;\nEND;\nEXPORT G(X)\nBEGIN\n  Y:=X*e;');
+silent('matlab j in a loop over i', 'matlab', 'for i = 1:n; z(i) = exp(j*w(i)); end');
+silent('matlab j beside an index i', 'matlab', 'H(i) = 1/(1 + j*w(i)*R*C);');
+silent('matlab j beside x(i)', 'matlab', 'x(i) = r*cos(t) + j*r*sin(t);');
+silent('matlab a loop in an earlier function', 'matlab', 'function a = f(n)\n  for i = 1:n\n    a = i;\n  end\nend\nfunction z = g(w, t)\n  z = exp(i*w*t);');
+silent('sage e assigned in an earlier function', 'sage', 'def f():\n    e = 3\n    return e\ny = x^e');
+silent('hpppl e assigned in an earlier function', 'hpppl', 'EXPORT F()\nBEGIN\n  e:=3;\nEND;\nY:=X^e;');
+line('matlab %{ %} hides the loop: i is the constant', 'matlab', '%{\nfor i = 1:n\n%}\ny = exp(i*w*t);', R`y = \mathrm{e}^{\mathrm{i} \cdot w \cdot t}`);
+line('matlab A(i,j) in loops over both', 'matlab', 'function A = hilb2(n)\n  for i = 1:n\n    for j = 1:n\n      A(i,j) = 1/(i + j - 1);', R`A_{i,j} = \frac{1}{i + j - 1}`);
+line('sage f with no binding of e', 'sage', 'f(x) = x^2 + e^x', R`f\left(x\right) = x^{2} + \mathrm{e}^{x}`);
+line('hpppl e with nothing binding it', 'hpppl', 'Y:=e^(-X);', R`Y = \mathrm{e}^{-X}`);
 
 console.log('');
 if (failures.length) {
