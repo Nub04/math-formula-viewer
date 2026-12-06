@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- The extension's details page links to its GitHub repository and issue tracker.
+
 ## 0.4.0
 
 ### Engine
