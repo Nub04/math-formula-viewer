@@ -591,8 +591,9 @@ activation bundle from 13,235 to 13,860 bytes (5,374 to 5,648 gzipped) and
 the heap after one C++ hover from 934 KB to 937 KB, on the same bench with
 5 runs. The later 0.4.2 fixes (the limit enforced while a render runs, the
 short first try, the order of slow formulas, the cancelling of passes) took
-the activation bundle to 15,317 bytes (6,233 gzipped) and that heap to
-933 KB.
+the activation bundle to 15,638 bytes (6,351 gzipped). That heap measured
+933 KB in one session, and 941 KB in a later one, in which the build before
+the last of these fixes measured 940 KB.
 
 The limit on one render costs about 0.3 ms a render, for the watchdog Node
 starts for each timed call: the 1,276 formulas of the test corpus took
@@ -603,6 +604,20 @@ stop a render: it keeps the extension host free while a render runs, but
 it used 13 to 15 MB more memory, took about 90 ms to start again after each
 stop, and cost about the same per render (the corpus took 1,056 ms against
 678 ms in process, in that measurement). It is not used.
+
+The short first try has a cost for a screen whose formulas all draw. Once
+one formula on screen has run into the 250 ms limit, every other formula
+that takes more than 20 ms is drawn after the ones that take less. One slow
+formula above 60 matrices of about 1,400 characters (about 30 ms each
+here): the first request drew the matrices from the thirteenth on, the
+first of them after about 0.61 s, and left the twelve just below the slow
+formula for the next request. The build without the short first try drew
+the top ones first, after about 0.41 s. A slow formula, five matrices of
+about 2,800 characters, a slow formula and five more: the first matrices
+were drawn after about 0.66 s against 0.47 s, and all ten in the first
+request against eight of them. With the test suite's stand-in renderer and
+formulas of 40 ms in the same order, the first ones were painted after
+about 0.69 s against 0.42 s, and all ten after about 1.2 s against 0.92 s.
 
 What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
 them, against the Lean build (same bench, 7 runs): 372 bytes of activation
@@ -1137,13 +1152,22 @@ approximation of intent, not a proof.
   each. Once a request has run into the limit, each formula it has not
   tried before gets a short first try, stopped at 20 ms, for at most 12
   such stops a request; a formula stopped there gets the full limit after
-  the others. A formula known to be slow is rendered only in a
-  pass that rendered no new formula, so what that pass drew is painted
-  first. `test/freeze.js` draws ten nested `\xrightarrow` above two
-  ordinary formulas: these are painted in the first request, after one full
-  stop and nine short ones (about 0.45 s here); before, only in the third.
-  With more than 18 slow formulas above them they wait for a later request.
-  The timer costs about 0.3 ms a render (see Measured).
+  the others, in screen order. A formula known to be slow is rendered only
+  in a pass that rendered no new formula, so what that pass drew is painted
+  first. Nothing tells a slow formula from one that takes 50 ms before it
+  has run, so the request goes on past the first two deferred formulas
+  that run into the full limit; after that, each deferred formula left gets
+  one more short try, and one stopped again waits for a later request.
+  `test/freeze.js` draws two nested `\xrightarrow` above ten matrices of
+  about 2,800 characters, about 50 ms each here: all ten are drawn in the
+  first request. It also draws ten nested `\xrightarrow` above two ordinary
+  formulas: these are painted in the first request, after one full stop and
+  nine short ones (about 0.46 s here); before, only in the third. That
+  request then stops two more of the slow ones at the full limit, and later
+  requests go on through the rest. With more than 18 slow formulas above
+  them the ordinary ones wait for a later request. The timer costs about
+  0.3 ms a render, and the short first try delays formulas that take more
+  than 20 ms on a screen with a slow one (see Measured).
 - An inline pass spends at most about 150 ms rendering, and yields to the
   event loop before each render, so other work and a newer pass can run in
   between. A scroll, an edit or a change of settings or theme stops a pass
