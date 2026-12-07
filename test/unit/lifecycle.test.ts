@@ -63,17 +63,45 @@ async function stopAtSecondRender(tag: string, stop: (editor: ReturnType<typeof 
   return { editor, renders: counts.renders - renders0, paints: counts.setDecorations - paints0 };
 }
 
-test('the active editor going away stops the pass and the passes after it', async () => {
+test('the active editor going away, and its editor with it, stops the pass and the passes after it', async () => {
   const { editor, renders, paints } = await stopAtSecondRender('ga', () => {
     vscode.window.activeTextEditor = undefined;
+    vscode.window.visibleTextEditors = [];
     fire('active', undefined);
   });
   assert.deepEqual([renders, paints], [2, 0]);
   // The editor is drawn when it comes back.
   vscode.window.activeTextEditor = editor;
+  vscode.window.visibleTextEditors = [editor];
   fire('active', editor);
   await waitFor(() => editor.decorations.at(-1)?.length === 12);
   assert.equal(editor.decorations.at(-1)?.length, 12);
+});
+
+test('focus moving to a webview while the editor stays on screen keeps the pass and the redraw after an edit', async () => {
+  // A pass under way goes on.
+  const { editor, renders, paints } = await stopAtSecondRender('gv', () => {
+    vscode.window.activeTextEditor = undefined;
+    fire('active', undefined);
+  });
+  assert.ok(renders > 2 && paints > 0, `${renders} renders, ${paints} paints`);
+  await waitFor(() => editor.decorations.at(-1)?.length === 12);
+  assert.equal(editor.decorations.at(-1)?.length, 12);
+
+  // An edit, then the focus moves to a webview before the redraw is due.
+  changeSettings({ inlinePreview: true, inlineScope: 'visibleRange', debounceMs: 100 });
+  try {
+    vscode.window.activeTextEditor = editor;
+    const before = editor.decorations.length;
+    editor.document.version++;
+    fire('document', { document: editor.document, contentChanges: [] });
+    vscode.window.activeTextEditor = undefined;
+    fire('active', undefined);
+    await waitFor(() => editor.decorations.length > before, 2_000);
+    assert.ok(editor.decorations.length > before, 'the edited editor was not redrawn');
+  } finally {
+    changeSettings({ inlinePreview: true, inlineScope: 'visibleRange', debounceMs: 0 });
+  }
 });
 
 test('switching to an editor the extension does not read stops the pass and the passes after it', async () => {

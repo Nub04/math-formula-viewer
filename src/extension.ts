@@ -1430,8 +1430,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),
     vscode.window.onDidChangeActiveTextEditor((e) => {
       // With no editor, or one the extension does not read, in front, the
-      // pass under way and the passes it would chain are of no use.
-      if (!e || !supports(languageOf(e.document))) cancelPasses();
+      // pass under way and the passes it would chain are of no use, unless
+      // their editor is still on screen in another split (a webview or an
+      // output panel took the focus).
+      if ((!e || !supports(languageOf(e.document))) && passEditor && !(vscode.window.visibleTextEditors ?? []).includes(passEditor)) {
+        cancelPasses();
+      }
       scheduleUpdate(e);
     }),
     vscode.window.onDidChangeVisibleTextEditors((editors) => {
