@@ -585,7 +585,11 @@ to 91.4 KB, the document chunk from 28.9 KB to 31.0 KB and the heap after
 one C++ hover from 803 KB to 853 KB, on the same bench. The second round
 (the refusals of distributions, overflow, radix literals, pointers and
 macros, the declared-type and whole-line rules) took the engine to 99.7 KB
-and that heap to 911 KB.
+and that heap to 911 KB. The 0.4.2 fixes (the inline pass budget, the
+check of numeric settings and the size limit in the renderer) took the
+activation bundle from 13,235 to 13,860 bytes (5,374 to 5,648 gzipped) and
+the heap after one C++ hover from 934 KB to 937 KB, on the same bench with
+5 runs.
 
 What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
 them, against the Lean build (same bench, 7 runs): 372 bytes of activation
@@ -1099,7 +1103,19 @@ approximation of intent, not a proof.
   reader in `src/terms/` uses no regular expression at all, and checks
   every meaning in its table against a closed list when it first reads it.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
-  node count, LaTeX length, and output size.
+  node count, LaTeX length, and output size. A formula drawn wider or taller
+  than 4096 px is refused like any formula that cannot be drawn
+  (`\hspace{1000000em}x` was drawn 15,837,113 px wide). A numeric setting
+  whose value is not a number takes its default.
+- An inline pass spends at most about 150 ms rendering, and yields to the
+  event loop before each render, so other work and a newer pass can run in
+  between. A scroll, an edit or a change of settings or theme stops a pass
+  that is still rendering. A pass that runs out of time paints what it has,
+  and the next pass of the same request goes on from there, as long as each
+  gets further than the last and for at most eight passes. `test/freeze.js`
+  draws a file of 60 display formulas of about 2,800 characters each. One
+  pass used to hold the extension host for about 2.9 s; now no stretch
+  without a yield is longer than one render, about 100 ms here.
 - Identifiers reach LaTeX only through three functions that drop anything
   outside `[A-Za-z0-9_]` (and `.` in an operator name), after a fixed table
   turns Greek letters into their control sequences, so source text cannot
@@ -1147,9 +1163,12 @@ approximation of intent, not a proof.
   no external URLs beyond the two XML namespace declarations.
 - `MarkdownString.isTrusted` is left false, so no `command:` link can be
   embedded in a hover.
-- `capabilities.untrustedWorkspaces` is `supported`. The extension's own
-  settings take no TeX or code: they are switches, a scope name and three
-  numeric limits. It also reads VS Code's `markdown.math.macros`, which takes
+- `capabilities.untrustedWorkspaces` is `limited`: in Restricted Mode,
+  `mathViewer.inlinePreview` and `mathViewer.maxInlineFormulas` take the
+  user's settings only (`restrictedConfigurations`), so a workspace cannot
+  turn the inline preview on or raise how many formulas a pass draws. The
+  extension's own settings take no TeX or code: they are switches, a scope
+  name and three numeric limits. It also reads VS Code's `markdown.math.macros`, which takes
   TeX and is read from workspace settings even in an untrusted workspace, as
   the Markdown preview reads it. It is bounded and inert: at most 200 entries
   and 1,000 characters a body, expanded by this scanner's own bounded

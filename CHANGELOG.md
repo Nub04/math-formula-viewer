@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2
+
+Fixes for the findings of a security review. A file in a workspace could
+hold the extension host for seconds at a time.
+
+- An inline pass spends at most about 150 ms rendering, and yields to the event loop before each render, so other work and a newer pass can run in between. A pass that runs out of time paints what it has, and the next pass goes on from there, for at most eight passes per cursor move, scroll or edit. A scroll, an edit or a change of settings or theme stops a pass that is still rendering. A file of 60 display formulas of about 2,800 characters each held the extension host for about 2.9 s in one pass; now no stretch without a yield is longer than one render, about 100 ms on the machine it was measured on.
+- In Restricted Mode, `mathViewer.inlinePreview` and `mathViewer.maxInlineFormulas` take only your user settings, not the workspace's. The extension now declares limited support for untrusted workspaces.
+- A formula drawn wider or taller than 4096 px is refused, like any formula that cannot be drawn: a document hover shows nothing, a code hover shows the LaTeX as text, and the inline preview leaves the line undrawn. `\hspace{1000000em}x` was drawn 15,837,113 px wide. With the default `maxExpressionLength` of 400, the widest code formula found was about 2,650 px.
+- A numeric setting whose value is not a number uses its default. A string gave NaN, which turned off the formula cap and the length limit.
+- The packaging ignore list no longer names files from old hand-unpacked builds. The package holds the same files.
+- A CI workflow builds and tests the extension on Linux, Windows on x64 and Arm, and macOS, and packages it.
+
 ## 0.4.1
 
 - The extension's details page links to its GitHub repository and issue tracker.
