@@ -13,6 +13,7 @@ hold the extension host for seconds at a time.
 - A numeric setting whose value is not a number uses its default. A string gave NaN, which turned off the formula cap and the length limit.
 - The packaging ignore list no longer names files from old hand-unpacked builds. The package holds the same files.
 - A CI workflow builds and tests the extension on Linux, Windows on x64 and Arm, and macOS, and packages it.
+- `npm run soak` (`scripts/soak.js`, not in the package) replays a simulated day with the unit tests' vscode stand-in, in Node, and fails when a measure grows. Median of 5 runs on Node 26.3.1, Linux x64: over 200 rounds (23,477 hovers, 21,538 renders) and 192 rounds with an idle release after each, no listener, timer, handle, child process or closed editor was left, every cache and table stayed at or under its cap, and the heap outside V8's code spaces grew 0.41 KB a round (1.39 KB with idle gaps, of it 1.04 KB the render cache's weight rising under its cap). V8's code spaces grew 4.48 KB a round as V8 optimized more functions, levelling off over 400 rounds. Heap above its level before activation: 97 KB after activation, 6.41 MB after the first hover, 3.79 MB after the day with everything closed and the idle delays passed (2.71 MB of it the result caches). After an idle release it stays at 6.5 to 8.7 MB, most of it V8's compilation cache, which only a last-resort GC frees. Nothing in the extension changed; the numbers and what the script cannot see are in the readme under Measured.
 
 ## 0.4.1
 

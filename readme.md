@@ -873,6 +873,106 @@ with an array selector.
 `scripts/memory-bench.js` measures all of this against the built `dist/`:
 run `node esbuild.js --production`, then `node scripts/memory-bench.js`.
 
+`scripts/soak.js` (`npm run soak`) replays a simulated day in rounds, to
+find memory that grows with use or stays held after it. It builds the
+extension, then runs it in Node with the unit tests' vscode stand-in
+(`test/unit/fake-vscode.ts`) and the real renderer, not in VS Code. A
+round opens a code document in one language, the formula lines of
+`test/dialects.test.js` for another, a Markdown or LaTeX document and 32
+Lean statements, with names numbered by round so that every round brings
+new formulas, and one of the `test/math_test.*` files, which stays open all
+day. It hovers each formula line, scrolls, moves the cursor, edits, shows
+two editors side by side, switches and closes. Every 16 rounds it changes
+the colour theme, the settings four times and `markdown.math.macros` twice,
+and opens two notebooks. Every round has formulas that stop at the 250 ms
+and 20 ms limits: one real one every 16 rounds (`\xrightarrow` nested 20
+deep), the others simulated by a wrapper around the renderer that answers
+with the renderer's own error at once. After each round the script forces
+GCs and records the heap, external memory and array buffers, live handles,
+pending timers, child processes, listeners and objects not disposed, the
+extension's files in `require.cache`, and the entries of every cache and
+table (read from a copy built from `src/`, with one line per table that
+hands it to the script; `--plain` runs `dist/` itself, and in one run
+measured the same heap within 0.01 MB). A second variant closes everything after each round
+and moves a fake clock on 11 minutes, so the idle release and a reload
+happen every round. The slope is least squares over the second half. The
+script exits with 1 when a measure grows faster than its threshold or a
+table goes over its cap, and does so when told to keep 4 KB more each
+round. The default, 5 runs of each variant, takes about 8 minutes here.
+
+Median of 5 runs, this machine, Node 26.3.1, Linux x64:
+
+| | Ordinary use, 200 rounds | Idle release after each round, 192 rounds |
+|---|---|---|
+| Work | 23,477 hovers, 21,538 renders, 2,528 stops at 250 ms (24 real), 3,876 at 20 ms | 22,243 hovers, 25,191 renders, 192 releases and reloads |
+| Heap outside V8's code spaces | 9.64 MB after round 1, 11.64 MB after the last; +0.41 KB a round | 3.81 MB, 5.62 MB; +1.39 KB a round |
+| V8's code spaces | 3.40 MB, 5.73 MB; +4.48 KB a round | 2.72 MB, 3.09 MB; +1.45 KB a round |
+| External memory, array buffers | 1.86 MB and 74 KB, flat | 1.86 MB and 70 KB, flat |
+| Handles, child processes | 0 | 0 |
+| Timers pending | 1, the idle release check | 0 |
+| Listeners and objects not disposed | 10 and 2 in every round; 0 after deactivation | the same |
+| Extension files in `require.cache` | 5 | 1 after each release |
+| Closed editors, released modules still reachable | 0 | 0 and 0 |
+| Render cache, 192 entries and 2 MB | full from round 3, weight at the cap from round 8 | round 3, round 139 |
+| LaTeX 2,048, hover 512, screen 32 | full from rounds 96, 5 and 3 | rounds 99, 5 and 3 |
+| Time-limit strikes 512, short-try stops 512 | full from rounds 64 and 83 | rounds 64 and 43 |
+| Lean statements 512 | full from round 16, emptied whole when full | released with the chunk |
+
+No listener, timer, handle, child process or editor is left behind, no
+cache or table goes over its cap, and nothing in the extension was changed.
+The heap does grow, 4.86 KB a round over rounds 105 to 200. Of that, 4.48
+KB is V8's code spaces. A diff of heap snapshots after rounds 104 and 200
+shows machine code, deoptimization data and inline-cache handlers for
+functions V8 optimized in between: the extension's, MathJax's and the
+script's own. It levels off: in one run of 400 rounds, 3.9, 2.5 and 0.6 KB
+a round over rounds 97 to 192, 193 to 288 and 289 to 400. The rest of the
+heap grows 0.37 to 0.44 KB a round in two sets of five runs; the script
+alone, with the extension turned off, 0.10 KB. With idle gaps it grows 1.39 KB a
+round, 1.04 KB of it the render cache's weight, still rising under its 2 MB
+cap as larger formulas replace smaller ones. In one run of 384 rounds with
+idle gaps, the heap outside the code spaces less that weight grew 0.01 KB a
+round over rounds 193 to 384.
+
+Idle and after use, heap above its level before activation, same runs:
+
+| | |
+|---|---|
+| After activation | 97 KB (memory-bench, with its own stand-in: 77 KB) |
+| After the first hover, drawn by MathJax | 6.41 MB |
+| Round 1, everything open | 13.06 MB |
+| A day of 200 rounds, then everything closed and the idle delays passed | 3.79 MB: the result caches 2.71 MB, V8's compilation cache 20 KB, the rest 0.99 MB above activation |
+| After each idle release, with idle gaps | 6.53 MB after round 1, 8.56 MB median, 8.71 MB after round 192 |
+| Of those 8.71 MB | the result caches 2.27 MB, V8's compilation cache 5.19 MB (5.81 MB in an earlier set of 5 runs), the rest 1.16 MB above activation |
+
+The heap does not go back to its level at activation after an idle
+release. The result caches stay on purpose (see Memory above). Most of the
+rest is V8's compilation cache: the compiled code of the modules just
+released, which V8 keeps for the next load of the same file. Forced GCs
+leave it, however many; a last-resort GC takes it; with
+`--no-compilation-cache` it is not there. It is one copy per module: 5.4
+MB after one release, 5.2 to 5.8 MB after 192. At the end of the 200-round
+day only 20 KB of it was left. The 3.97 MB after an idle release in the
+table above, where memory-bench draws a single formula, is the same: a
+last-resort GC takes it. Of the 1.16 MB that neither emptying the caches
+nor a last-resort GC takes, 0.53 MB is V8's code spaces; the same steps
+with the extension turned off leave 0.07 MB.
+
+Two things in the script itself held memory and had to be fixed before
+these numbers meant anything. With the fake clock an idle gap passes in no
+real time, so a function V8 was still optimizing on a background thread
+when the release ran kept the modules just released (about 6 MB, at times
+12 MB, in 19 of 48 rounds); the script now gives V8 20 ms of real time
+before it measures. In VS Code the release comes after minutes of quiet.
+And it counts released modules with a `FinalizationRegistry`, not a
+`WeakRef`, whose `deref()` keeps its target alive until the current job
+ends.
+
+What the script cannot see: Electron's V8 and VS Code's own memory (it
+runs in Node with a stand-in), webviews, and anything that runs only on
+Windows; those are measured separately in the Windows Sandbox. Its stops
+at 250 ms are simulated except one every 16 rounds. It never causes a
+fault, so the cap of 64 on faults reported is not tested.
+
 ## How it works
 
 ```
