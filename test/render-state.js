@@ -37,9 +37,9 @@ function freshRenderer() {
  * the glyph ids of each formula it draws (`MJX-1-...`, `MJX-2-...`), so the
  * number is taken out before two drawings are compared.
  */
-async function outcome(renderer, latex) {
+async function outcome(renderer, latex, options) {
   try {
-    const { dataUri } = await renderer.renderToDataUri(latex, COLOR);
+    const { dataUri } = await renderer.renderToDataUri(latex, COLOR, options);
     const svg = Buffer.from(dataUri.slice(dataUri.indexOf(',') + 1), 'base64').toString('utf8');
     return svg.replace(/MJX-\d+-/g, 'MJX-n-');
   } catch (err) {
@@ -91,6 +91,9 @@ const ATTACKS = [
  * also attacks: after each, every canary must render as in a fresh renderer.
  */
 const LIMIT_MS = 250;
+/** The limit of a short first try (`{ quick: true }`), and its message. */
+const QUICK_LIMIT_MS = 20;
+const QUICK_MESSAGE = 'render exceeded the short time limit';
 /** How far past the limit a stopped render may run before it throws. */
 const MARGIN_MS = 100;
 const arrows = (n, inner = 'x') => (n === 0 ? inner : `\\xrightarrow{${arrows(n - 1, inner)}}`);
@@ -136,6 +139,30 @@ async function main() {
       if ((await outcome(renderer, CANARIES[i])) !== baseline[i]) changed.push(CANARIES[i]);
     }
     check(`after ${what} every canary renders as in a fresh renderer`, changed.length === 0, `changed: ${changed.join(' | ')}`);
+  }
+
+  // A short first try stops a slow formula at QUICK_LIMIT_MS, at another
+  // point inside MathJax than the full limit does. The same holds after it.
+  for (const [what, latex] of SLOW) {
+    const started = Date.now();
+    const result = await outcome(renderer, latex, { quick: true });
+    const ms = Date.now() - started;
+    check(
+      `on a short first try, ${what} is stopped within ${QUICK_LIMIT_MS + MARGIN_MS} ms, with its own message`,
+      result === `error: ${QUICK_MESSAGE}` && ms <= QUICK_LIMIT_MS + MARGIN_MS,
+      `${ms} ms: ${result.slice(0, 60)}`
+    );
+    const changed = [];
+    for (let i = 0; i < CANARIES.length; i++) {
+      if (i > 0) await outcome(renderer, latex, { quick: true });
+      if ((await outcome(renderer, CANARIES[i])) !== baseline[i]) changed.push(CANARIES[i]);
+    }
+    check(`after a short first try of ${what} every canary renders as in a fresh renderer`, changed.length === 0, `changed: ${changed.join(' | ')}`);
+  }
+  // An ordinary formula passes its short first try, drawn as it is without one.
+  for (let i = 0; i < CANARIES.length; i++) {
+    const quick = await outcome(renderer, CANARIES[i], { quick: true });
+    check(`${JSON.stringify(CANARIES[i])} draws the same on a short first try`, quick === baseline[i], quick.slice(0, 60));
   }
 
   // A label is not a definition the user can see, but MathJax remembers it:

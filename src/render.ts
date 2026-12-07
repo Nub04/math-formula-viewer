@@ -39,8 +39,8 @@ import type { RenderResult } from './types';
  * serialized HTML (containing the `<svg>`) out.
  */
 interface RenderEngine {
-  /** Throws {@link RenderStopped} when the render runs into RENDER_LIMIT_MS. */
-  convert(latex: string): string;
+  /** Throws {@link RenderStopped} when the render runs into `limitMs`. */
+  convert(latex: string, limitMs: number): string;
 }
 
 /**
@@ -80,11 +80,26 @@ const RENDER_LIMIT_MS = 250;
 /** The message of a render stopped at RENDER_LIMIT_MS; `extension.ts` matches it. */
 const TIME_LIMIT_MESSAGE = 'render exceeded time budget';
 
-/** A render stopped at {@link RENDER_LIMIT_MS}. */
-class RenderStopped extends Error {
-  constructor() {
-    super(TIME_LIMIT_MESSAGE);
-  }
+/**
+ * The limit of a short first try (`{ quick: true }`). Once one formula in a
+ * redraw has run into RENDER_LIMIT_MS, `extension.ts` tries each formula it
+ * has not tried before under this limit first, and defers the ones it stops,
+ * so that formulas which draw in a few milliseconds are not left behind ten
+ * slow ones at 250 ms each. A stop here says only that the formula takes
+ * longer than this; the deferred formula gets RENDER_LIMIT_MS later.
+ */
+const QUICK_LIMIT_MS = 20;
+
+/** The message of a render stopped at QUICK_LIMIT_MS; `extension.ts` matches it. */
+const QUICK_LIMIT_MESSAGE = 'render exceeded the short time limit';
+
+/** A render stopped at its limit. */
+class RenderStopped extends Error {}
+
+/** How one render is to be run. */
+export interface RenderOptions {
+  /** A short first try: stop at QUICK_LIMIT_MS instead of RENDER_LIMIT_MS. */
+  quick?: boolean;
 }
 
 /**
@@ -102,14 +117,16 @@ const BOUNDED_WORK = Symbol.for('mathFormulaViewer.boundedRender');
  */
 const boundedScript = new Script("globalThis[Symbol.for('mathFormulaViewer.boundedRender')]()");
 
-/** Run `work`, synchronous, and stop it after RENDER_LIMIT_MS. */
-function runBounded<T>(work: () => T): T {
+/** Run `work`, synchronous, and stop it after `limitMs` (a whole number of ms). */
+function runBounded<T>(work: () => T, limitMs: number): T {
   const scope = globalThis as unknown as Record<symbol, unknown>;
   scope[BOUNDED_WORK] = work;
   try {
-    return boundedScript.runInThisContext({ timeout: RENDER_LIMIT_MS }) as T;
+    return boundedScript.runInThisContext({ timeout: limitMs }) as T;
   } catch (err) {
-    if ((err as { code?: unknown } | null)?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw new RenderStopped();
+    if ((err as { code?: unknown } | null)?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
+      throw new RenderStopped(limitMs === RENDER_LIMIT_MS ? TIME_LIMIT_MESSAGE : QUICK_LIMIT_MESSAGE);
+    }
     throw err;
   } finally {
     delete scope[BOUNDED_WORK];
@@ -197,7 +214,7 @@ async function getEngine(): Promise<RenderEngine> {
   // each stop).
 
   const built: RenderEngine = {
-    convert(latex: string): string {
+    convert(latex: string, limitMs: number): string {
       let stopped = false;
       try {
         return runBounded(() => {
@@ -208,7 +225,7 @@ async function getEngine(): Promise<RenderEngine> {
             containerWidth: 640
           });
           return adaptor.outerHTML(node);
-        });
+        }, limitMs);
       } catch (err) {
         stopped = err instanceof RenderStopped;
         throw err;
@@ -353,14 +370,15 @@ function rootSizeAllowed(root: string): boolean {
  *
  * @param latex the formula, already emitted by `emit.ts`
  * @param color a `#rrggbb` (or `#rgb`/`#rrggbbaa`) colour for the glyphs
+ * @param options `quick` for a short first try (see QUICK_LIMIT_MS)
  */
-export async function renderToDataUri(latex: string, color: string): Promise<RenderResult> {
+export async function renderToDataUri(latex: string, color: string, options?: RenderOptions): Promise<RenderResult> {
   if (latex.length > 4000) {
     throw new Error('formula too long');
   }
   const active = await getEngine();
   const started = Date.now();
-  const html = active.convert(latex);
+  const html = active.convert(latex, options?.quick === true ? QUICK_LIMIT_MS : RENDER_LIMIT_MS);
   // Kept behind the limit enforced while the render runs (runBounded).
   if (Date.now() - started > RENDER_LIMIT_MS) {
     throw new Error(TIME_LIMIT_MESSAGE);
