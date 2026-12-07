@@ -589,7 +589,20 @@ and that heap to 911 KB. The 0.4.2 fixes (the inline pass budget, the
 check of numeric settings and the size limit in the renderer) took the
 activation bundle from 13,235 to 13,860 bytes (5,374 to 5,648 gzipped) and
 the heap after one C++ hover from 934 KB to 937 KB, on the same bench with
-5 runs.
+5 runs. The later 0.4.2 fixes (the limit enforced while a render runs, the
+short first try, the order of slow formulas, the cancelling of passes) took
+the activation bundle to 15,233 bytes (6,219 gzipped) and that heap to
+933 KB.
+
+The limit on one render costs about 0.3 ms a render, for the watchdog Node
+starts for each timed call: the 1,276 formulas of the test corpus took
+1,454 ms instead of 1,037 ms, the median formula 0.97 ms instead of 0.64 ms
+(`dist/render.js` alone, 5 fresh processes each, median). This is accepted.
+A worker thread terminated at the limit was measured as the other way to
+stop a render: it keeps the extension host free while a render runs, but
+it used 13 to 15 MB more memory, took about 90 ms to start again after each
+stop, and cost about the same per render (the corpus took 1,056 ms against
+678 ms in process, in that measurement). It is not used.
 
 What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
 them, against the Lean build (same bench, 7 runs): 372 bytes of activation
@@ -1118,9 +1131,19 @@ approximation of intent, not a proof.
   renderer is not counted. Nested `\xrightarrow` 22 deep, 309 characters,
   took about 18 s; it is stopped after about 252 ms. A formula stopped this
   way is skipped for the rest of the request and the formulas after it are
-  drawn; the second time it runs into the limit its failure is cached like
-  any other, so hovers stop paying for it. The timer costs about 0.3 ms a
-  render (the 1,276-formula test corpus: 1,427 ms instead of 1,023 ms).
+  drawn; later requests render it after all other formulas, and the second
+  time it runs into the limit its failure is cached like any other, so
+  hovers stop paying for it. That table holds 512 formulas, by a hash of
+  each. Once a request has run into the limit, each formula it has not
+  tried before gets a short first try, stopped at 20 ms, for at most
+  250 ms of such stops a request; a formula stopped there gets the full
+  limit after the others. A formula known to be slow is rendered only in a
+  pass that rendered no new formula, so what that pass drew is painted
+  first. `test/freeze.js` draws ten nested `\xrightarrow` above two
+  ordinary formulas: these are painted in the first request, after one full
+  stop and nine short ones (about 0.45 s here); before, only in the third.
+  With more than 18 slow formulas above them they wait for a later request.
+  The timer costs about 0.3 ms a render (see Measured).
 - An inline pass spends at most about 150 ms rendering, and yields to the
   event loop before each render, so other work and a newer pass can run in
   between. A scroll, an edit or a change of settings or theme stops a pass
@@ -1128,7 +1151,8 @@ approximation of intent, not a proof.
   switching to an editor the extension does not read, and deactivation. A
   pass that runs out of time paints what it has, and the next pass of the
   same request goes on from there, as long as each gets further than the
-  last and for at most eight passes. `test/freeze.js` draws a file of 60
+  last and for at most eight passes. An editor that stays on screen while a
+  webview or a panel takes the focus keeps its pass and its redraw. `test/freeze.js` draws a file of 60
   display matrices of about 1,400 characters each. Before 0.4.2 one pass
   rendered them all and held the extension host for about 1.2 s; now a
   timer runs between every two renders of a pass, and no stretch without
