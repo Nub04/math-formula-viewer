@@ -262,7 +262,8 @@ async function matrices() {
   }
   console.log(
     `  first pass: ${firstPass.length} renders, ${sum(firstPass).toFixed(0)} ms rendering, ` +
-      `${firstPaint ? firstPaint.count : 0} of ${lines.length} formulas painted after ${firstPaint ? (firstPaint.at - begun).toFixed(0) : '-'} ms`
+      `${firstPaint ? firstPaint.count : 0} of ${lines.length} formulas painted after ${firstPaint ? (firstPaint.at - begun).toFixed(0) : '-'} ms ` +
+      `(renders ${firstPass.map((r) => r.ms.toFixed(0)).join(', ')} ms)`
   );
   console.log(
     `  all passes: ${editor.paints.length} paints, ${renders.length} renders, ${sum(renders).toFixed(0)} ms rendering, ` +
@@ -350,12 +351,13 @@ async function main() {
   console.log('freeze: the inline preview of large and slow display formulas, dist/');
   require(path.join(DIST, 'extension.js')).activate({ subscriptions: [] });
 
-  // Load the document chunk and the renderer first, and draw one matrix like
-  // those below, so the passes measured are the ones that repeat on every
-  // scroll, not the first load.
-  const warm = makeEditor(['Let $x$ be.', `$$${matrix('w', 1400)}$$`], 'markdown');
-  await hoverProvider.provideHover(warm.document, new Position(0, 5), { isCancellationRequested: false });
-  await hoverProvider.provideHover(warm.document, new Position(1, 5), { isCancellationRequested: false });
+  // Load the document chunk and the renderer first, and draw three matrices
+  // like those below, so the passes measured are the ones that repeat on
+  // every scroll, not the first load and the first matrices compiled.
+  const warm = makeEditor(['Let $x$ be.', ...['u', 'v', 'w'].map((k) => `$$${matrix(k, 1400)}$$`)], 'markdown');
+  for (let line = 0; line < 4; line++) {
+    await hoverProvider.provideHover(warm.document, new Position(line, 5), { isCancellationRequested: false });
+  }
 
   // The settings first, with no editor open, so that each event below starts
   // the only request.
