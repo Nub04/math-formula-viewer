@@ -15,7 +15,7 @@ export class Range {
   constructor(public start: Position, public end: Position) {}
 }
 
-export const counts = { setDecorations: 0, renders: 0, lineAt: 0 };
+export const counts = { setDecorations: 0, renders: 0, lineAt: 0, decorationTypes: 0 };
 export const settings: Record<string, unknown> = {};
 /** What `activate` registered. */
 export const registered: { hover?: any } = {};
@@ -73,10 +73,14 @@ export const vscode: any = {
     activeColorTheme: { kind: 2 },
     activeTextEditor: undefined,
     visibleTextEditors: [],
-    createTextEditorDecorationType: () => ({ dispose() {} }),
+    createTextEditorDecorationType: () => {
+      counts.decorationTypes++;
+      return { dispose() {} };
+    },
     createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
     onDidChangeTextEditorSelection: on('selection'),
     onDidChangeActiveTextEditor: on('active'),
+    onDidChangeVisibleTextEditors: on('visibleEditors'),
     onDidChangeTextEditorVisibleRanges: on('visible'),
     onDidChangeActiveColorTheme: on('theme')
   },

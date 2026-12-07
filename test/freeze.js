@@ -100,6 +100,7 @@ const vscode = {
     createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
     onDidChangeTextEditorSelection: on('selection'),
     onDidChangeActiveTextEditor: on('active'),
+    onDidChangeVisibleTextEditors: on('visibleEditors'),
     onDidChangeTextEditorVisibleRanges: on('visible'),
     onDidChangeActiveColorTheme: on('theme')
   },

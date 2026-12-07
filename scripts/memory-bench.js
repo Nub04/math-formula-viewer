@@ -368,6 +368,7 @@ function child({ dir, languages }) {
       createOutputChannel: () => ({ appendLine() {}, append() {}, show() {}, clear() {}, dispose() {} }),
       onDidChangeTextEditorSelection: sub,
       onDidChangeActiveTextEditor: sub,
+      onDidChangeVisibleTextEditors: sub,
       onDidChangeTextEditorVisibleRanges: sub,
       onDidChangeActiveColorTheme: sub
     },
@@ -511,6 +512,7 @@ function idleHost(dir) {
       createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
       onDidChangeTextEditorSelection: sub,
       onDidChangeActiveTextEditor: sub,
+      onDidChangeVisibleTextEditors: sub,
       onDidChangeTextEditorVisibleRanges: sub,
       onDidChangeActiveColorTheme: sub
     },

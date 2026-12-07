@@ -64,6 +64,7 @@ const vscode: any = {
     createOutputChannel: () => ({ appendLine() { counts.logLines++; }, show() {}, dispose() {} }),
     onDidChangeTextEditorSelection: on('selection'),
     onDidChangeActiveTextEditor: on('active'),
+    onDidChangeVisibleTextEditors: on('visibleEditors'),
     onDidChangeTextEditorVisibleRanges: on('visible'),
     onDidChangeActiveColorTheme: on('theme')
   },
@@ -89,6 +90,11 @@ const fakeRenderer = {
   busyMs: 0,
   /** Called at the start of each render. */
   onRender: undefined as ((latex: string) => void) | undefined,
+  /**
+   * LaTeX that runs into the renderer's time limit: the render holds the
+   * thread for the limit, then fails, as the real one does.
+   */
+  slow: undefined as ((latex: string) => boolean) | undefined,
   async renderToDataUri(latex: string) {
     counts.renders++;
     this.onRender?.(latex);
@@ -98,6 +104,13 @@ const fakeRenderer = {
       while (performance.now() < end) {
         // MathJax renders synchronously: nothing else runs meanwhile.
       }
+    }
+    if (this.slow?.(latex)) {
+      const end = performance.now() + 250;
+      while (performance.now() < end) {
+        // Stopped at the limit.
+      }
+      throw new Error('render exceeded time budget');
     }
     if (this.budgetFailures > 0) {
       this.budgetFailures--;
@@ -934,4 +947,79 @@ test('an edit during an inline pass stops it, and the pass for the new text pain
   }
   assert.equal(editor.decorations.length, 1, 'the pass for the old text painted');
   assert.equal(editor.decorations.at(-1)?.length, 4);
+});
+
+test('a formula that runs into the time limit is skipped for the rest of the request, and the formulas after it are drawn', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['double sl0 = slz * slw + 1;', 'double sl1 = sla + slb;', 'double sl2 = slc * slc;']);
+  await openQuietly(editor);
+  fakeRenderer.slow = (latex) => latex.includes('slz');
+  try {
+    reset();
+    fire('visible', { textEditor: editor });
+    await quiet();
+    assert.equal(editor.decorations.at(-1)?.length, 2, 'the formulas after the slow one were not drawn in the same request');
+    assert.equal(counts.renders, 3, 'the slow formula was rendered twice in one request');
+
+    // The next request tries it once more; then it is remembered as failing.
+    editor.selection = { active: new Position(1, 2) };
+    fire('selection', { textEditor: editor });
+    await quiet();
+    assert.equal(counts.renders, 4);
+    reset();
+    for (let i = 0; i < 10; i++) {
+      editor.selection = { active: new Position(i % 3, 1) };
+      fire('selection', { textEditor: editor });
+    }
+    await quiet();
+    assert.deepEqual([counts.renders, counts.setDecorations], [0, 0]);
+  } finally {
+    fakeRenderer.slow = undefined;
+    vscode.window.visibleTextEditors = [];
+  }
+});
+
+test('a hover on a formula that runs into the time limit shows its LaTeX, and stops rendering it after the second time', async () => {
+  fakeRenderer.slow = (latex) => latex.includes('shz');
+  try {
+    const editor = makeEditor(['double sh0 = shz * shw + 1;']);
+    reset();
+    for (let i = 0; i < 3; i++) {
+      const hover = await hoverProvider.provideHover(editor.document, new Position(0, 14), { isCancellationRequested: false });
+      const value = String(hover?.contents.value ?? '');
+      assert.ok(!/base64,/.test(value) && value.includes('shz'), `hover ${i + 1}: ${value.slice(0, 60)}`);
+    }
+    assert.equal(counts.renders, 2, 'every hover rendered the formula again');
+  } finally {
+    fakeRenderer.slow = undefined;
+  }
+});
+
+test('a scroll stops an inline pass that is still rendering, before the pass for the scroll starts', async () => {
+  setSettings({ debounceMs: 300, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(Array.from({ length: 12 }, (_, i) => `double ss${i} = ss${i}a * ss${i}b + 1;`));
+  await openQuietly(editor);
+  fakeRenderer.busyMs = 40;
+  let scrolled = false;
+  fakeRenderer.onRender = () => {
+    if (counts.renders !== 2 || scrolled) return;
+    scrolled = true;
+    fire('visible', { textEditor: editor });
+  };
+  try {
+    reset();
+    fire('visible', { textEditor: editor });
+    await waitFor(() => scrolled);
+    // Well before the scroll's own pass starts (300 ms).
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(counts.renders, 2, 'the pass went on rendering after the scroll');
+    assert.equal(editor.decorations.length, 0, 'the stopped pass painted');
+    await waitFor(() => editor.decorations.at(-1)?.length === 12);
+    assert.equal(editor.decorations.at(-1)?.length, 12);
+  } finally {
+    fakeRenderer.busyMs = 0;
+    fakeRenderer.onRender = undefined;
+    vscode.window.visibleTextEditors = [];
+    setSettings({});
+  }
 });

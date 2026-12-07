@@ -214,6 +214,35 @@ interface PassChain {
   passes: number;
   /** Formulas the previous pass of the chain resolved: drawn, or known to fail. */
   resolved: number;
+  /**
+   * Render-cache keys whose render ran into the renderer's time limit in this
+   * request. Each is skipped, and counted as resolved, for the rest of the
+   * request, so the formulas after it are drawn; the next request tries it
+   * once more (see {@link timeLimitStrikes}).
+   */
+  skip: Set<string>;
+}
+
+/**
+ * Render-cache keys of formulas whose render ran into the renderer's time
+ * limit once. The second time one does, its failure is cached like any other
+ * (see renderAndCache), so later passes and hovers stop paying for it. Capped,
+ * since a file can hold any number of slow formulas.
+ */
+const timeLimitStrikes = new LruCache<true>(256, 64 * 1024);
+
+/** False before activation and after deactivation: nothing is scheduled, rendered or painted. */
+let active = false;
+
+/** The editor the waiting redraw or the running pass is for. */
+let passEditor: vscode.TextEditor | undefined;
+
+/** Stop the running pass, the passes its request would chain, and any redraw waiting to start. */
+function cancelPasses(): void {
+  decorationGeneration++;
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = undefined;
+  passEditor = undefined;
 }
 
 /** Let timers, other events and a newer pass run before the next render. */
@@ -221,7 +250,7 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-/** Render failures that are worth retrying, so far (the time budget). */
+/** Render failures that are worth retrying, so far (a first run into the time limit). */
 let transientRenderFailures = 0;
 
 /** What a finished pass was computed against. */
@@ -938,17 +967,20 @@ async function renderAndCache(latex: string, color: string, key: string): Promis
     // TeX error, an oversized SVG), and the visible-range preview asks for it
     // again on every scroll, so the failure is remembered. Without this the
     // render was retried and the failure logged on every pass, growing the
-    // log without bound. Only the time budget depends on load, so only that
-    // failure is left to be retried.
-    const transient = isTransientRenderFailure(err);
-    if (transient) transientRenderFailures++;
-    else renderCache.set(key, '', key.length);
+    // log without bound. Only the time limit depends on load, so a formula
+    // that runs into it is tried once more, on a later request; if it runs
+    // into the limit again, that failure is remembered too.
+    const timeLimit = isTransientRenderFailure(err);
+    const remembered = !timeLimit || timeLimitStrikes.get(key) !== undefined;
+    if (timeLimit) timeLimitStrikes.set(key, true, key.length);
+    if (remembered) renderCache.set(key, '', key.length);
+    else transientRenderFailures++;
     logFailure('render', JSON.stringify(excerpt(latex)), err);
-    return transient ? undefined : '';
+    return remembered ? '' : undefined;
   }
 }
 
-/** True for a render failure that may not happen again (the time budget). */
+/** True for a render that ran into the renderer's time limit, which may not happen on a quieter turn. */
 function isTransientRenderFailure(err: unknown): boolean {
   return err instanceof Error && err.message === 'render exceeded time budget';
 }
@@ -1002,9 +1034,10 @@ function inlineDecorationType(): vscode.TextEditorDecorationType {
  */
 async function updateDecorations(
   editor: vscode.TextEditor | undefined,
-  chain: PassChain = { passes: 1, resolved: 0 }
+  chain: PassChain = { passes: 1, resolved: 0, skip: new Set() }
 ): Promise<void> {
-  if (!editor) return;
+  if (!editor || !active) return;
+  passEditor = editor;
 
   // Claim this pass before the first await; anything that lands later wins.
   // A settings change bumps the generation as well (see onSettingsChanged),
@@ -1041,6 +1074,11 @@ async function updateDecorations(
   for (const target of targets) {
     const key = `${color}\0${target.latex}`;
     let dataUri = renderCache.get(key);
+    if (dataUri === undefined && chain.skip.has(key)) {
+      // Ran into the time limit earlier in this request.
+      resolved++;
+      continue;
+    }
     if (dataUri === undefined) {
       if (spent >= PASS_RENDER_BUDGET_MS) {
         unreached = true;
@@ -1055,8 +1093,15 @@ async function updateDecorations(
       // A scroll, a settings change or a theme change during the pass
       // supersedes it entirely; painting now would put the previous screen's
       // formulas on the new one. So does an edit, whose event schedules the
-      // pass for the new text.
-      if (generation !== decorationGeneration || editor.document.version !== pass.version) return;
+      // pass for the new text. A scroll or an edit is seen here at once, by
+      // the request it made, not only once its own pass starts.
+      if (
+        generation !== decorationGeneration ||
+        editor.document.version !== pass.version ||
+        (requestSeq.get(editor) ?? 0) !== pass.seq
+      ) {
+        return;
+      }
       // Loading the renderer chunk is not render time: on the first pass of
       // a session it would take a third of the budget. A load that fails is
       // reported by the render below.
@@ -1071,8 +1116,15 @@ async function updateDecorations(
       dataUri = await renderAndCache(target.latex, color, key);
       spent += performance.now() - started;
       if (generation !== decorationGeneration) return;
+      if (dataUri === undefined) {
+        // Ran into the time limit: skipped for the rest of the request, and
+        // resolved for it, so the next pass goes on to the formulas after it.
+        chain.skip.add(key);
+        resolved++;
+        continue;
+      }
     }
-    if (dataUri !== undefined) resolved++;
+    resolved++;
     if (!dataUri) continue;
     if (target.line >= editor.document.lineCount) continue;
     drawn.push({ line: target.line, latex: target.latex, dataUri });
@@ -1080,8 +1132,9 @@ async function updateDecorations(
   if (generation !== decorationGeneration) return;
 
   // Only a pass that had nothing left to retry or to reach may let later
-  // cursor moves be skipped.
-  if (transientRenderFailures === transientBefore && !unreached) settled.set(editor, pass);
+  // cursor moves be skipped. A formula that ran into the time limit earlier
+  // in the request is left to retry, from whichever pass skipped it.
+  if (transientRenderFailures === transientBefore && !unreached && chain.skip.size === 0) settled.set(editor, pass);
 
   // Formulas left unreached go to the next pass of this request, at once,
   // while each pass gets further than the last (the render cache holds 2 MB,
@@ -1096,7 +1149,7 @@ async function updateDecorations(
     !debounceTimer &&
     (requestSeq.get(editor) ?? 0) === pass.seq
   ) {
-    const next: PassChain = { passes: chain.passes + 1, resolved };
+    const next: PassChain = { passes: chain.passes + 1, resolved, skip: chain.skip };
     debounceTimer = setTimeout(() => {
       debounceTimer = undefined;
       updateDecorations(editor, next);
@@ -1215,7 +1268,7 @@ function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] | undefined
  * @param cursorOnly true when the event was a selection change
  */
 function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = false): void {
-  if (!editor) return;
+  if (!editor || !active) return;
   const config = currentConfig();
   const showsPreview = (painted.get(editor)?.count ?? 0) > 0;
   if (!config.enable || !config.inline || !supports(languageOf(editor.document))) {
@@ -1232,6 +1285,7 @@ function scheduleUpdate(editor: vscode.TextEditor | undefined, cursorOnly = fals
   }
   requestSeq.set(editor, (requestSeq.get(editor) ?? 0) + 1);
   if (debounceTimer) clearTimeout(debounceTimer);
+  passEditor = editor;
   debounceTimer = setTimeout(() => {
     debounceTimer = undefined;
     updateDecorations(editor);
@@ -1254,6 +1308,7 @@ function onSettingsChanged(): void {
 
 export function activate(context: vscode.ExtensionContext): void {
   extensionSubscriptions = context.subscriptions;
+  active = true;
 
   // One hover provider for every language id the dialect registry claims: a
   // single registration (one adapter, one RPC, one entry in the workbench's
@@ -1266,7 +1321,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection((e) => scheduleUpdate(e.textEditor, true)),
-    vscode.window.onDidChangeActiveTextEditor((e) => scheduleUpdate(e)),
+    vscode.window.onDidChangeActiveTextEditor((e) => {
+      // With no editor, or one the extension does not read, in front, the
+      // pass under way and the passes it would chain are of no use.
+      if (!e || !supports(languageOf(e.document))) cancelPasses();
+      scheduleUpdate(e);
+    }),
+    vscode.window.onDidChangeVisibleTextEditors((editors) => {
+      // The editor a pass is drawing was closed.
+      if (passEditor && !editors.includes(passEditor)) cancelPasses();
+    }),
     // Scrolling brings entirely different formulas on screen, so the viewport
     // scope lives or dies on this one.
     vscode.window.onDidChangeTextEditorVisibleRanges((e) => scheduleUpdate(e.textEditor)),
@@ -1304,7 +1368,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     {
       dispose: () => {
-        if (debounceTimer) clearTimeout(debounceTimer);
+        active = false;
+        cancelPasses();
       }
     }
   );
@@ -1316,6 +1381,10 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
+  // Stops a pass under way at its next check, and the passes it would chain;
+  // nothing is scheduled, rendered or painted after this.
+  active = false;
+  cancelPasses();
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = undefined;
   decorationType?.dispose();
