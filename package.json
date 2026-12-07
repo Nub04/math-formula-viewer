@@ -161,11 +161,11 @@
     "corpus": "node tools/run-corpus.js"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
+    "@types/node": "^26.6.11",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.9.2",
-    "esbuild": "^0.25.0",
-    "typescript": "^5.4.0"
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "mathjax-full": "^3.2.2"
@@ -173,6 +173,7 @@
   "author": "Nub04",
   "publisher": "Nub04",
   "overrides": {
-    "@xmldom/xmldom": "^0.9.12"
+    "@xmldom/xmldom": "^0.9.12",
+    "minimatch": "^11.0.10"
   }
 }
