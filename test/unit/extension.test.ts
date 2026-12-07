@@ -98,6 +98,12 @@ const fakeRenderer = {
   slow: undefined as ((latex: string) => boolean) | undefined,
   /** How long a slow render holds the thread, when not its limit. */
   slowMs: undefined as number | undefined,
+  /**
+   * How long a render stopped on its short first try holds the thread: 20 ms
+   * by default; more stands for a slow machine, where building the renderer
+   * again after each stop adds to it.
+   */
+  shortStopMs: 20,
   /** LaTeX that takes 40 ms: stopped on a short first try, drawn otherwise. */
   medium: undefined as ((latex: string) => boolean) | undefined,
   /** Every render: what, whether a short first try, how it ended, when, how long. */
@@ -121,7 +127,7 @@ const fakeRenderer = {
   async render(latex: string, quick: boolean) {
     counts.renders++;
     this.onRender?.(latex);
-    const limit = quick ? 20 : 250;
+    const limit = quick ? this.shortStopMs : 250;
     const hold = (ms: number) => {
       const end = performance.now() + ms;
       while (performance.now() < end) {
@@ -130,7 +136,7 @@ const fakeRenderer = {
     };
     if (this.medium?.(latex)) {
       hold(Math.min(40, limit));
-      if (limit < 40) throw new Error('render exceeded the short time limit');
+      if (quick) throw new Error('render exceeded the short time limit');
     }
     if (this.gate) await this.gate;
     if (this.busyMs > 0) {
@@ -1175,5 +1181,75 @@ test('100 long formulas that run into the time limit are each rendered at most t
     fakeRenderer.slow = undefined;
     fakeRenderer.slowMs = undefined;
     setSettings({});
+  }
+});
+
+test('on a slow machine, where a short stop takes 40 ms, ten slow formulas still cost at most two full stops before two ordinary ones are painted', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const n = 10;
+  const tag = 'sm';
+  const lines = [
+    ...Array.from({ length: n }, (_, i) => `double ${tag}s${i} = ${tag}z${i} * ${tag}w + 1;`),
+    `double ${tag}o1 = ${tag}a + ${tag}b;`,
+    `double ${tag}o2 = ${tag}c * ${tag}c;`
+  ];
+  const editor = makeEditor(lines);
+  const paints = timePaints(editor);
+  await openQuietly(editor);
+  fakeRenderer.slow = (latex) => latex.includes(`${tag}z`);
+  fakeRenderer.shortStopMs = 40;
+  fakeRenderer.history = [];
+  try {
+    fire('visible', { textEditor: editor });
+    await quiet();
+    const ordinary = paints.find((p) => p.lines.includes(n) && p.lines.includes(n + 1));
+    assert.ok(ordinary, 'the ordinary formulas were not painted in the first request');
+    const full = fakeRenderer.history.filter((h) => h.at < ordinary.at && h.outcome === 'full').length;
+    assert.ok(full <= 2, `${full} full stops before the ordinary formulas were painted`);
+  } finally {
+    fakeRenderer.slow = undefined;
+    fakeRenderer.shortStopMs = 20;
+    vscode.window.visibleTextEditors = [];
+  }
+});
+
+test('ten slow formulas above two ordinary ones: the first request spends at most two full stops in all', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const tag = 'sa';
+  const lines = [
+    ...Array.from({ length: 10 }, (_, i) => `double ${tag}s${i} = ${tag}z${i} * ${tag}w + 1;`),
+    `double ${tag}o1 = ${tag}a + ${tag}b;`,
+    `double ${tag}o2 = ${tag}c * ${tag}c;`
+  ];
+  const editor = makeEditor(lines);
+  await openQuietly(editor);
+  fakeRenderer.slow = (latex) => latex.includes(`${tag}z`);
+  fakeRenderer.history = [];
+  try {
+    fire('visible', { textEditor: editor });
+    await quiet();
+    const full = fakeRenderer.history.filter((h) => h.outcome === 'full').length;
+    assert.ok(full <= 2, `${full} full stops in the first request`);
+  } finally {
+    fakeRenderer.slow = undefined;
+    vscode.window.visibleTextEditors = [];
+  }
+});
+
+test('one slow formula above ten that take 40 ms each: all ten are drawn in the first request', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const lines = ['double tm0 = tmz * tmw + 1;', ...Array.from({ length: 10 }, (_, i) => `double tm${i + 1} = tmm${i} * tmq + ${i};`)];
+  const editor = makeEditor(lines);
+  await openQuietly(editor);
+  fakeRenderer.slow = (latex) => latex.includes('tmz');
+  fakeRenderer.medium = (latex) => latex.includes('tmm');
+  try {
+    fire('visible', { textEditor: editor });
+    await quiet();
+    assert.equal(editor.decorations.at(-1)?.length, 10, `paints ${editor.decorations.map((d) => d.length).join(', ')}`);
+  } finally {
+    fakeRenderer.slow = undefined;
+    fakeRenderer.medium = undefined;
+    vscode.window.visibleTextEditors = [];
   }
 });

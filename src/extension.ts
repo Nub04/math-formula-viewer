@@ -224,13 +224,13 @@ interface PassChain {
   /**
    * Render-cache keys stopped on their short first try in this request. Each
    * waits for its full try until every formula not tried before has had its
-   * turn (see {@link SHORT_TRY_BUDGET_MS}).
+   * turn (see {@link MAX_SHORT_STOPS}).
    */
   deferred: Set<string>;
   /** Renders of this request stopped at the renderer's full time limit. */
   stops: number;
-  /** Time this request spent in renders stopped on their short first try, ms. */
-  shortMs: number;
+  /** Renders of this request stopped on their short first try. */
+  shortStops: number;
 }
 
 /**
@@ -239,12 +239,13 @@ interface PassChain {
  * limit (20 ms, `{ quick: true }`). One stopped there waits until every other
  * formula has had its turn, then gets the full limit. Without this, each slow
  * formula used up a pass, and ten of them above two ordinary formulas used up
- * the request before the ordinary ones were reached. The short tries of one
- * request may spend this much in stopped renders, no more; after that, new
+ * the request before the ordinary ones were reached. One request stops this
+ * many short tries, no more, about one full stop's time; after that, new
  * formulas get the full limit again, so a screen of large formulas that each
- * take more than 20 ms is not left waiting behind short tries.
+ * take more than 20 ms is not left waiting behind short tries. A count, not
+ * a time: each stop also builds the renderer again, slower on a slow machine.
  */
-const SHORT_TRY_BUDGET_MS = 250;
+const MAX_SHORT_STOPS = 12;
 
 /**
  * A fixed-length stand-in for a render-cache key in the tables below: a key
@@ -1089,7 +1090,7 @@ function inlineDecorationType(): vscode.TextEditorDecorationType {
  */
 async function updateDecorations(
   editor: vscode.TextEditor | undefined,
-  chain: PassChain = { passes: 1, resolved: 0, skip: new Set(), deferred: new Set(), stops: 0, shortMs: 0 }
+  chain: PassChain = { passes: 1, resolved: 0, skip: new Set(), deferred: new Set(), stops: 0, shortStops: 0 }
 ): Promise<void> {
   if (!editor || !active) return;
   passEditor = editor;
@@ -1126,7 +1127,7 @@ async function updateDecorations(
   };
   // What is still to render, in turn: formulas not tried before, then those
   // stopped on a short first try, then those that ran into the time limit
-  // before (see SHORT_TRY_BUDGET_MS and timeLimitStrikes).
+  // before (see MAX_SHORT_STOPS and timeLimitStrikes).
   const fresh: LineFormula[] = [];
   const deferred: LineFormula[] = [];
   const struck: LineFormula[] = [];
@@ -1140,6 +1141,11 @@ async function updateDecorations(
     if (chain.skip.has(key)) continue;
     if (chain.deferred.has(key)) {
       deferred.push(target);
+      continue;
+    }
+    // No formula has been slow: nothing to look up, and nothing to hash.
+    if (timeLimitStrikes.size === 0 && shortStops.size === 0) {
+      fresh.push(target);
       continue;
     }
     const mark = fingerprint(key);
@@ -1201,16 +1207,15 @@ async function updateDecorations(
         // Reported by renderAndCache.
       }
     }
-    const quick = !known && chain.stops > 0 && chain.shortMs < SHORT_TRY_BUDGET_MS;
+    const quick = !known && chain.stops > 0 && chain.shortStops < MAX_SHORT_STOPS;
     const started = performance.now();
     const dataUri = await renderAndCache(target.latex, color, key, quick);
-    const ms = performance.now() - started;
-    spent += ms;
+    spent += performance.now() - started;
     if (generation !== decorationGeneration) return;
     if (!known) renderedFresh = true;
     if (dataUri === null) {
       // Stopped on its short first try: its full try comes later.
-      chain.shortMs += ms;
+      chain.shortStops++;
       chain.deferred.add(key);
     } else if (dataUri === undefined) {
       // Ran into the time limit: skipped for the rest of the request.
@@ -1222,14 +1227,18 @@ async function updateDecorations(
   }
   if (generation !== decorationGeneration) return;
 
-  // Where the request stands: the formulas whose outcome is known (drawn,
-  // known to fail, skipped or waiting for their full try), and whether one
-  // is left for the next pass.
+  // Where the request stands, and whether a formula is left for the next
+  // pass. A formula drawn or known to fail counts 2; one skipped after
+  // running into the time limit, or waiting for its full try, counts 1. So
+  // a pass that only stops formulas already deferred gets no further, and
+  // ends the request: that is a slow formula on its full try.
   let resolved = 0;
   let unreached = false;
   for (const target of targets) {
     const key = keyOf(target);
-    if (renderCache.get(key) !== undefined || chain.skip.has(key)) {
+    if (renderCache.get(key) !== undefined) {
+      resolved += 2;
+    } else if (chain.skip.has(key)) {
       resolved++;
     } else {
       unreached = true;

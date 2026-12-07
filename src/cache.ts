@@ -36,6 +36,11 @@ export class LruCache<V = string> {
   /** Running total of the `size` of every entry currently in `map`. */
   private bytes = 0;
 
+  /** The number of live entries. */
+  get size(): number {
+    return this.map.size;
+  }
+
   /**
    * Look up `key`. A hit refreshes recency by re-inserting the entry at the
    * back of the map. Returns `undefined` on a miss.

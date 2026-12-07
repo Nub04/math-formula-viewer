@@ -121,3 +121,14 @@ test('byte accounting stays exact over a long mixed workload', () => {
   assert.deepEqual(cache.stats, { entries, bytes: held });
   assert.ok(entries <= 50 && held <= 4000, `${entries} entries, ${held} bytes`);
 });
+
+test('size counts the live entries', () => {
+  const cache = new LruCache<true>(2, 100);
+  assert.equal(cache.size, 0);
+  cache.set('a', true, 1);
+  cache.set('b', true, 1);
+  cache.set('c', true, 1);
+  assert.equal(cache.size, 2);
+  cache.clear();
+  assert.equal(cache.size, 0);
+});
