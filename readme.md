@@ -614,10 +614,10 @@ first of them after about 0.61 s, and left the twelve just below the slow
 formula for the next request. The build without the short first try drew
 the top ones first, after about 0.41 s. A slow formula, five matrices of
 about 2,800 characters, a slow formula and five more: the first matrices
-were drawn after about 0.66 s against 0.47 s, and all ten in the first
-request against eight of them. With the test suite's stand-in renderer and
-formulas of 40 ms in the same order, the first ones were painted after
-about 0.69 s against 0.42 s, and all ten after about 1.2 s against 0.92 s.
+were drawn after about 0.66 s against 0.47 s. With the test suite's
+stand-in renderer and formulas of 40 ms in the same order, the first ones
+were painted after about 0.69 s against 0.42 s, and all ten after about
+1.2 s against 0.92 s.
 
 What Stan, Modelica, SageMath and Wolfram cost a session that opens none of
 them, against the Lean build (same bench, 7 runs): 372 bytes of activation
@@ -1159,8 +1159,9 @@ approximation of intent, not a proof.
   that run into the full limit; after that, each deferred formula left gets
   one more short try, and one stopped again waits for a later request.
   `test/freeze.js` draws two nested `\xrightarrow` above ten matrices of
-  about 2,800 characters, about 50 ms each here: all ten are drawn in the
-  first request. It also draws ten nested `\xrightarrow` above two ordinary
+  about 2,800 characters, about 50 ms each here: matrices are drawn in the
+  first request (here all ten, in all eight passes of the request; on a
+  slower machine the last ones are drawn in the next). It also draws ten nested `\xrightarrow` above two ordinary
   formulas: these are painted in the first request, after one full stop and
   nine short ones (about 0.46 s here); before, only in the third. That
   request then stops two more of the slow ones at the full limit, and later
@@ -1175,7 +1176,8 @@ approximation of intent, not a proof.
   switching to an editor the extension does not read, and deactivation. A
   pass that runs out of time paints what it has, and the next pass of the
   same request goes on from there, as long as each gets further than the
-  last and for at most eight passes. An editor that stays on screen while a
+  last (or past a slow formula, as described above) and for at most eight
+  passes. An editor that stays on screen while a
   webview or a panel takes the focus keeps its pass and its redraw. `test/freeze.js` draws a file of 60
   display matrices of about 1,400 characters each. Before 0.4.2 one pass
   rendered them all and held the extension host for about 1.2 s; now a
