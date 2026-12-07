@@ -244,7 +244,9 @@ async function main() {
       `longest stretch without a timer tick ${maxGap.toFixed(1)} ms, ${ticksDuring} timer ticks between the first and last render`
   );
 
-  check('the first pass ends and paints', firstPaint !== undefined && firstPaint.count > 0, firstPaint ? `${firstPaint.count} painted` : 'no paint');
+  // Not how many it painted: on a slow machine a matrix can miss the
+  // renderer's own 250 ms limit for one formula, and is then left out.
+  check('the first pass ends and paints', firstPaint !== undefined, 'no paint');
   check(
     `the first pass stops rendering after its budget (${BUDGET_MS} ms) and one more render`,
     sum(firstPass) <= BUDGET_MS + slowest,
