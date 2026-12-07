@@ -508,6 +508,8 @@ let usedSinceArmed = false;
  * once and re-armed by its own check while uses keep coming.
  */
 function releaseWhenIdle(): void {
+  // After deactivation no timer is armed.
+  if (!active) return;
   if (idleTimer) {
     usedSinceArmed = true;
     return;
@@ -988,6 +990,8 @@ function isTransientRenderFailure(err: unknown): boolean {
 /** Hover provider: the primary way formulas are surfaced. */
 const hoverProvider: vscode.HoverProvider = {
   async provideHover(document, position, token): Promise<vscode.Hover | undefined> {
+    // A hover delivered after deactivation renders nothing.
+    if (!active) return undefined;
     // LaTeX Workshop's own hover already shows the formula; a second image
     // in the same hover box would only repeat it. The inline preview, which
     // LaTeX Workshop does not have, is unaffected.

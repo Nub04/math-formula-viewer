@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { changeSettings, counts, fire, makeEditor, vscode } from './fake-vscode';
+import { changeSettings, counts, fire, makeEditor, registered, vscode } from './fake-vscode';
 
 /** Renders hold the thread 40 ms each, as large real ones do. */
 let onRender: ((n: number) => void) | undefined;
@@ -115,4 +115,22 @@ test('deactivation stops the pass and the passes after it, and nothing runs or i
   assert.equal(counts.renders, renders1, 'rendered after deactivation');
   assert.equal(counts.decorationTypes, typesAtStop, 'a decoration type was created after deactivation');
   assert.equal(loads(), loadsAtStop, 'the renderer was loaded again after deactivation');
+
+  // A hover VS Code still delivers renders nothing, and arms no timer to
+  // release the renderer later.
+  const long: number[] = [];
+  const realSetTimeout = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: () => void, ms?: number) => {
+    if ((ms ?? 0) >= 60_000) long.push(ms ?? 0);
+    return realSetTimeout(fn, ms);
+  };
+  try {
+    const late = makeEditor(['double gdz = gdza * gdzb + 1;']);
+    const hover = await registered.hover.provideHover(late.document, { line: 0, character: 8 }, { isCancellationRequested: false });
+    assert.equal(hover, undefined, 'a hover after deactivation showed something');
+  } finally {
+    (globalThis as any).setTimeout = realSetTimeout;
+  }
+  assert.equal(counts.renders, renders1, 'a hover after deactivation rendered');
+  assert.deepEqual(long, [], 'a timer was armed after deactivation');
 });
