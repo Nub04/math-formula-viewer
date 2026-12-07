@@ -83,6 +83,25 @@ const ATTACKS = [
   '\\require{physics} x'
 ];
 
+/**
+ * One render is stopped at the renderer's limit while it runs. Each level of
+ * a nested `\xrightarrow` about doubled the cost: depth 22, 309 characters,
+ * took about 18 s, and the old check ran only once the render had returned.
+ * A render stopped part way may leave MathJax in any state, so these are
+ * also attacks: after each, every canary must render as in a fresh renderer.
+ */
+const LIMIT_MS = 250;
+/** How far past the limit a stopped render may run before it throws. */
+const MARGIN_MS = 100;
+const arrows = (n, inner = 'x') => (n === 0 ? inner : `\\xrightarrow{${arrows(n - 1, inner)}}`);
+const arrowsBelow = (n, inner = 'x') => (n === 0 ? inner : `\\xleftarrow[{${arrowsBelow(n - 1, inner)}}]{}`);
+const SLOW = [
+  ['nested \\xrightarrow, depth 22', arrows(22)],
+  ['nested \\xleftarrow[{...}], depth 22', arrowsBelow(22)],
+  ['a definition, then nested \\xrightarrow', `\\DeclareMathOperator{\\vec}{bar} \\vec{v} ${arrows(22, 'y')}`],
+  ['a label and a tag, then nested \\xrightarrow', `\\label{eq:slow} \\tag{9} ${arrows(22, 'z')}`]
+];
+
 async function main() {
   console.log('render state: dist/render.js');
   const fresh = freshRenderer();
@@ -98,6 +117,25 @@ async function main() {
       if ((await outcome(renderer, CANARIES[i])) !== baseline[i]) changed.push(CANARIES[i]);
     }
     check(`after ${JSON.stringify(attack)} every canary renders as in a fresh renderer`, changed.length === 0, `changed: ${changed.join(' | ')}`);
+  }
+
+  for (const [what, latex] of SLOW) {
+    const started = Date.now();
+    const result = await outcome(renderer, latex);
+    const ms = Date.now() - started;
+    check(
+      `${what} (${latex.length} characters) is stopped at the time limit, within ${LIMIT_MS + MARGIN_MS} ms`,
+      result === 'error: render exceeded time budget' && ms <= LIMIT_MS + MARGIN_MS,
+      `${ms} ms: ${result.slice(0, 60)}`
+    );
+    // Each canary is the first formula after its own stop: the next render
+    // after the one that resets would hide what the stop left behind.
+    const changed = [];
+    for (let i = 0; i < CANARIES.length; i++) {
+      if (i > 0) await outcome(renderer, latex);
+      if ((await outcome(renderer, CANARIES[i])) !== baseline[i]) changed.push(CANARIES[i]);
+    }
+    check(`after ${what} every canary renders as in a fresh renderer`, changed.length === 0, `changed: ${changed.join(' | ')}`);
   }
 
   // A label is not a definition the user can see, but MathJax remembers it:

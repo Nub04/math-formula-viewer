@@ -15,6 +15,8 @@
  * Must not import 'vscode'.
  */
 
+import { Script } from 'vm';
+
 import { mathjax } from 'mathjax-full/js/mathjax.js';
 import { TeX } from 'mathjax-full/js/input/tex.js';
 import { SVG } from 'mathjax-full/js/output/svg.js';
@@ -37,6 +39,7 @@ import type { RenderResult } from './types';
  * serialized HTML (containing the `<svg>`) out.
  */
 interface RenderEngine {
+  /** Throws {@link RenderStopped} when the render runs into RENDER_LIMIT_MS. */
   convert(latex: string): string;
 }
 
@@ -64,6 +67,54 @@ const EX_PX = 7;
  * corpus draws is 425 px.
  */
 const MAX_PX = 4096;
+
+/**
+ * Longest one render may run, in milliseconds. The render is stopped when it
+ * gets there, not measured once it returns: each level of a nested
+ * `\xrightarrow` about doubles the cost, and depth 22 (309 characters) took
+ * about 18 s. The inline pass budget in `extension.ts` counts on no render
+ * running longer than this.
+ */
+const RENDER_LIMIT_MS = 250;
+
+/** The message of a render stopped at RENDER_LIMIT_MS; `extension.ts` matches it. */
+const TIME_LIMIT_MESSAGE = 'render exceeded time budget';
+
+/** A render stopped at {@link RENDER_LIMIT_MS}. */
+class RenderStopped extends Error {
+  constructor() {
+    super(TIME_LIMIT_MESSAGE);
+  }
+}
+
+/**
+ * Where {@link runBounded} puts the work for the script to call: a key in the
+ * global symbol registry, set for the length of one render only.
+ */
+const BOUNDED_WORK = Symbol.for('mathFormulaViewer.boundedRender');
+
+/**
+ * Node stops a script run with a `timeout` once the time is up, together with
+ * every function the script calls, wherever it was defined. The script only
+ * calls the work. It is compiled once and run in this context, so errors from
+ * the work stay this realm's `Error`s. Each run costs about 0.1 ms, for the
+ * watchdog Node starts for the timeout.
+ */
+const boundedScript = new Script("globalThis[Symbol.for('mathFormulaViewer.boundedRender')]()");
+
+/** Run `work`, synchronous, and stop it after RENDER_LIMIT_MS. */
+function runBounded<T>(work: () => T): T {
+  const scope = globalThis as unknown as Record<symbol, unknown>;
+  scope[BOUNDED_WORK] = work;
+  try {
+    return boundedScript.runInThisContext({ timeout: RENDER_LIMIT_MS }) as T;
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw new RenderStopped();
+    throw err;
+  } finally {
+    delete scope[BOUNDED_WORK];
+  }
+}
 
 /**
  * The TeX packages this renderer is willing to load.
@@ -126,7 +177,7 @@ async function getEngine(): Promise<RenderEngine> {
   }
 
   const adaptor = liteAdaptor();
-  RegisterHTMLHandler(adaptor);
+  const handler = RegisterHTMLHandler(adaptor);
 
   const tex = new TeX({
     packages: ALLOWED_PACKAGES,
@@ -140,22 +191,39 @@ async function getEngine(): Promise<RenderEngine> {
   });
   const svg = new SVG({ fontCache: 'local' });
   const doc = mathjax.document('', { InputJax: tex, OutputJax: svg });
+  // The definition tables are shared by every pipeline, and a render stopped
+  // part way never got to its reset: start from empty ones.
+  resetState(tex);
 
-  engine = {
+  const built: RenderEngine = {
     convert(latex: string): string {
+      let stopped = false;
       try {
-        const node: LiteElement = doc.convert(latex, {
-          display: true,
-          em: EM_PX,
-          ex: EX_PX,
-          containerWidth: 640
+        return runBounded(() => {
+          const node: LiteElement = doc.convert(latex, {
+            display: true,
+            em: EM_PX,
+            ex: EX_PX,
+            containerWidth: 640
+          });
+          return adaptor.outerHTML(node);
         });
-        return adaptor.outerHTML(node);
+      } catch (err) {
+        stopped = err instanceof RenderStopped;
+        throw err;
       } finally {
-        resetState(tex);
+        if (stopped) {
+          // Stopped part way, at any point inside MathJax: nothing in this
+          // pipeline is trusted again. The next render builds a new one.
+          mathjax.handlers.unregister(handler);
+          if (engine === built) engine = undefined;
+        } else {
+          resetState(tex);
+        }
       }
     }
   };
+  engine = built;
   return engine;
 }
 
@@ -253,6 +321,32 @@ function injectColor(svg: string, color: string): string {
   return svg.replace('<svg ', `<svg color="${safe}" fill="${safe}" `);
 }
 
+/** A size as MathJax writes it for a formula of sane size: a plain number of ex. */
+const PLAIN_EX = /^\d+(?:\.\d+)?ex$/;
+
+/** `value` in pixels, when it is a plain number of ex; otherwise `undefined`. */
+function plainExToPx(value: string | undefined): number | undefined {
+  return value !== undefined && PLAIN_EX.test(value) ? parseFloat(value) * EX_PX : undefined;
+}
+
+/**
+ * True when the size on MathJax's root `<svg>` tag can be read and is within
+ * MAX_PX on both axes. A size in any other form is refused, not passed: from
+ * 1e21 on MathJax writes `2.262443438914027e+21ex`, which a looser pattern
+ * read as no size at all. The one other form allowed is a width of exactly
+ * `100%` (a formula with `\tag`), whose own width is then the `min-width` of
+ * the root style; that must be a plain size within the limit too.
+ */
+function rootSizeAllowed(root: string): boolean {
+  const attribute = (name: string): string | undefined => root.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+  const height = plainExToPx(attribute('height'));
+  if (height === undefined || height > MAX_PX) return false;
+  const width = attribute('width');
+  const ownWidth = width === '100%' ? attribute('style')?.match(/(?:^|;)\s*min-width:\s*([^;]*?)\s*(?:;|$)/)?.[1] : width;
+  const px = plainExToPx(ownWidth);
+  return px !== undefined && px <= MAX_PX;
+}
+
 /**
  * Render one LaTeX string to a `data:image/svg+xml;base64,...` URI.
  *
@@ -266,15 +360,14 @@ export async function renderToDataUri(latex: string, color: string): Promise<Ren
   const active = await getEngine();
   const started = Date.now();
   const html = active.convert(latex);
-  if (Date.now() - started > 250) {
-    throw new Error('render exceeded time budget');
+  // Kept behind the limit enforced while the render runs (runBounded).
+  if (Date.now() - started > RENDER_LIMIT_MS) {
+    throw new Error(TIME_LIMIT_MESSAGE);
   }
   const drawn = unwrapSvg(html);
-  // A formula with `\tag` is drawn `width="100%"`, and its own width is a
-  // `min-width` in the style of the root tag, which the sanitizer removes;
-  // it is held to the same limit as any other width (see MAX_PX).
-  const minWidth = drawn.slice(0, drawn.indexOf('>') + 1).match(/\sstyle\s*=\s*"[^"]*\bmin-width:\s*([0-9.]+)ex/i);
-  let tooLarge = minWidth !== null && !(parseFloat(minWidth[1]) * EX_PX <= MAX_PX);
+  if (!rootSizeAllowed(drawn.slice(0, drawn.indexOf('>') + 1))) {
+    throw new Error(`rendered formula wider or taller than ${MAX_PX} px`);
+  }
   let svg = injectColor(sanitizeSvg(drawn), color);
   // Rewrite the root tag MathJax produced. Two of its habits break the image
   // outright once it is a `data:` URI, which Chromium parses as strict XML:
@@ -289,9 +382,9 @@ export async function renderToDataUri(latex: string, color: string): Promise<Ren
   //
   // So: MathJax's style goes away entirely, and the ex-unit width/height are
   // re-expressed as absolute pixels using the same ex metric the `convert`
-  // call declared. A width/height in any other form is left untouched — still
-  // valid XML, still an intrinsic size (`width="100%"`, for a formula with
-  // `\tag`). A width or height over MAX_PX refuses the formula.
+  // call declared. The only other form rootSizeAllowed lets through,
+  // `width="100%"` for a formula with `\tag`, is left untouched: still valid
+  // XML, still an intrinsic size.
   svg = svg.replace(/<svg\b([^>]*)>/, (_match, attributes: string) => {
     let rest = attributes;
     let pixelSize = '';
@@ -299,18 +392,13 @@ export async function renderToDataUri(latex: string, color: string): Promise<Ren
       const exAttr = new RegExp(`\\s${name}="([0-9.]+)ex"`, 'i');
       const found = rest.match(exAttr);
       if (found) {
-        const px = parseFloat(found[1]) * EX_PX;
-        if (!(px <= MAX_PX)) tooLarge = true;
-        pixelSize += ` ${name}="${px.toFixed(1)}"`;
+        pixelSize += ` ${name}="${(parseFloat(found[1]) * EX_PX).toFixed(1)}"`;
         rest = rest.replace(exAttr, '');
       }
     }
     rest = rest.replace(/\sstyle\s*=\s*"[^"]*"/gi, '').replace(/\spreserveAspectRatio="[^"]*"/gi, '');
     return `<svg${rest}${pixelSize} preserveAspectRatio="xMinYMin meet">`;
   });
-  if (tooLarge) {
-    throw new Error(`rendered formula wider or taller than ${MAX_PX} px`);
-  }
   if (svg.length > 524288) {
     throw new Error('rendered output too large');
   }

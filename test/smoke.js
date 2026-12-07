@@ -144,6 +144,7 @@ const vscodeStub = {
     },
     onDidChangeTextEditorSelection: sub,
     onDidChangeActiveTextEditor: sub,
+    onDidChangeVisibleTextEditors: sub,
     onDidChangeTextEditorVisibleRanges: sub,
     onDidChangeActiveColorTheme: sub,
     showErrorMessage(...a) {
@@ -780,6 +781,7 @@ async function main() {
   // that cannot be drawn (security review, finding 4): `\hspace{1000000em}x`
   // came out 15,837,113 px wide.
   const renderer = require(renderPath);
+  const E21 = '1' + '0'.repeat(21);
   const sizeOf = async (latex) => {
     try {
       const { dataUri } = await renderer.renderToDataUri(latex, '#cccccc');
@@ -798,6 +800,21 @@ async function main() {
     ['a space of 300 em', '\\hspace{300em}x'],
     // With \tag the drawing is 100% wide, and its own width is a min-width.
     ['a wide space with a tag', '\\hspace{1000000em}x \\tag{1}'],
+    // From 1e21 on, MathJax writes a size in exponent form
+    // (`2.262443438914027e+21ex`). A size that is not a plain number of ex
+    // is refused, on either axis, whatever writes it.
+    ...[
+      ['a space', `\\hspace{${E21}em}x`],
+      ['a kern', `\\kern${E21}em x`],
+      ['a rule', `\\rule{${E21}em}{1em}`],
+      ['a space with a tag', `\\hspace{${E21}em}x \\tag{1}`],
+    ].map(([what, latex]) => [`${what} 1e21 em wide`, latex]),
+    ...[
+      ['a rule', `\\rule{1em}{${E21}em}`],
+      ['a line gap', `x\\\\[${E21}em]y`],
+      ['a raised box', `\\raise ${E21}em x`],
+      ['a lowered box', `\\lower ${E21}em x`],
+    ].map(([what, latex]) => [`${what} 1e21 em tall`, latex]),
   ]) {
     const got = await sizeOf(latex);
     check(`the renderer refuses ${what}, over 4096 px`, /^error: .*4096 px/.test(got), got);
