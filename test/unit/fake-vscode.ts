@@ -145,8 +145,14 @@ export function makeEditor(lines: string[], languageId = 'cpp', scheme = 'file')
   return editor;
 }
 
-/** Let a debounce timer fire and the pass it starts run to the end. */
-export const settle = () => new Promise<void>((r) => setTimeout(() => setImmediate(() => setImmediate(r)), 20));
+/**
+ * Let a debounce timer fire and the pass it starts run to the end. A pass
+ * yields to the event loop between renders, so it is given a turn for each.
+ */
+export const settle = async (): Promise<void> => {
+  await new Promise<void>((r) => setTimeout(r, 20));
+  for (let i = 0; i < 250; i++) await new Promise<void>((r) => setImmediate(r));
+};
 
 export const FORMULAS = [
   'int main() {',

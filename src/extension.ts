@@ -166,9 +166,10 @@ interface PaintState {
 const painted = new WeakMap<vscode.TextEditor, PaintState>();
 
 /**
- * Bumped on every redraw request. A redraw awaits the renderer once per
- * formula, so a scroll that arrives mid-pass would otherwise let a stale pass
- * finish last and paint the previous screen's formulas over the new one.
+ * Bumped when a pass starts, and when settings or the colour theme change. A
+ * pass yields between renders, so a scroll that arrives mid-pass would
+ * otherwise let a stale pass finish last and paint the previous screen's
+ * formulas over the new one.
  */
 let decorationGeneration = 0;
 
@@ -183,6 +184,43 @@ const requestSeq = new WeakMap<vscode.TextEditor, number>();
 /** Bumped when settings or the colour theme change. */
 let paintEpoch = 0;
 
+/**
+ * Most time, in milliseconds, one inline pass spends rendering formulas that
+ * are not in the render cache. Past it the pass paints what it has and ends;
+ * the formulas it did not reach are drawn by the next pass (see
+ * {@link MAX_PASSES_PER_REQUEST}). One render is not interrupted, so a pass
+ * can run over by at most one render.
+ *
+ * Without it a workspace file of 60 large display formulas held the
+ * extension host for about 3 s on every pass (`test/freeze.js`). A screen of
+ * ordinary formulas renders in well under this: the 1,276 formulas the
+ * correctness corpus draws render in about 1 s, under 1 ms each.
+ */
+const PASS_RENDER_BUDGET_MS = 150;
+
+/**
+ * Most passes one redraw request runs. A pass that ran out of its budget
+ * starts the next at once, which goes on from the formulas already rendered,
+ * as long as each pass gets further than the one before. This caps the chain
+ * when every pass does get further, so one cursor move, scroll or edit costs
+ * at most this many budgets. A screen of 171 formulas from the corpus took 2
+ * passes, from a cold start.
+ */
+const MAX_PASSES_PER_REQUEST = 8;
+
+/** Where a pass stands in the chain one redraw request runs. */
+interface PassChain {
+  /** Passes run for the request, this one included. */
+  passes: number;
+  /** Formulas the previous pass of the chain resolved: drawn, or known to fail. */
+  resolved: number;
+}
+
+/** Let timers, other events and a newer pass run before the next render. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
 /** Render failures that are worth retrying, so far (the time budget). */
 let transientRenderFailures = 0;
 
@@ -195,10 +233,11 @@ interface SettledPass {
 
 /**
  * The last pass for each editor that ran to the end with nothing left to
- * retry. In `visibleRange` scope a cursor move is skipped only when this still
- * matches the editor: otherwise (an editor that was open before activation,
- * a time-budget failure, a pre-empted redraw, an edit in another split) the
- * cursor move is what brings the preview up to date, as it did in 0.3.1.
+ * retry or to reach. In `visibleRange` scope a cursor move is skipped only
+ * when this still matches the editor: otherwise (an editor that was open
+ * before activation, a time-budget failure, a pass that ran out of its render
+ * budget, a pre-empted redraw, an edit in another split) the cursor move is
+ * what brings the preview up to date, as it did in 0.3.1.
  */
 const settled = new WeakMap<vscode.TextEditor, SettledPass>();
 
@@ -856,11 +895,25 @@ async function renderCached(latex: string): Promise<string | undefined> {
   const key = `${color}\0${latex}`;
   const hit = renderCache.get(key);
   if (hit !== undefined) return hit || undefined;
+  return (await renderAndCache(latex, color, key)) || undefined;
+}
 
+/** The renderer chunk, loaded on first use (see {@link renderCached}). */
+function renderer(): RenderModule {
+  releaseWhenIdle();
+  renderModule = renderModule ?? (require('./render.js') as RenderModule);
+  return renderModule;
+}
+
+/**
+ * Render a formula that is not in the render cache, and cache the result
+ * under `key`. Returns what was cached: the data URI, or `''` for a failure
+ * that would happen again; `undefined` for a failure worth retrying, which is
+ * not cached.
+ */
+async function renderAndCache(latex: string, color: string, key: string): Promise<string | undefined> {
   try {
-    releaseWhenIdle();
-    renderModule = renderModule ?? (require('./render.js') as RenderModule);
-    const { dataUri } = await renderModule.renderToDataUri(latex, color);
+    const { dataUri } = await renderer().renderToDataUri(latex, color);
     renderCache.set(key, dataUri, dataUri.length);
     return dataUri;
   } catch (err) {
@@ -870,10 +923,11 @@ async function renderCached(latex: string): Promise<string | undefined> {
     // render was retried and the failure logged on every pass, growing the
     // log without bound. Only the time budget depends on load, so only that
     // failure is left to be retried.
-    if (isTransientRenderFailure(err)) transientRenderFailures++;
+    const transient = isTransientRenderFailure(err);
+    if (transient) transientRenderFailures++;
     else renderCache.set(key, '', key.length);
     logFailure('render', JSON.stringify(excerpt(latex)), err);
-    return undefined;
+    return transient ? undefined : '';
   }
 }
 
@@ -929,7 +983,10 @@ function inlineDecorationType(): vscode.TextEditorDecorationType {
  * Every early exit clears the decoration first, so a stale formula never
  * lingers beside a line that no longer produces one.
  */
-async function updateDecorations(editor: vscode.TextEditor | undefined): Promise<void> {
+async function updateDecorations(
+  editor: vscode.TextEditor | undefined,
+  chain: PassChain = { passes: 1, resolved: 0 }
+): Promise<void> {
   if (!editor) return;
 
   // Claim this pass before the first await; anything that lands later wins.
@@ -954,28 +1011,87 @@ async function updateDecorations(editor: vscode.TextEditor | undefined): Promise
     return;
   }
 
+  // The colour is taken once: a theme change can now arrive between two
+  // renders, and the paint below must be keyed by the colour it drew in.
+  const color = themeColor();
   const drawn: Array<{ line: number; latex: string; dataUri: string }> = [];
+  // Time spent rendering in this pass, the formulas whose outcome is known
+  // (drawn, or known to fail), and whether a formula was left for the next
+  // pass (see PASS_RENDER_BUDGET_MS).
+  let spent = 0;
+  let resolved = 0;
+  let unreached = false;
   for (const target of targets) {
-    const dataUri = await renderCached(target.latex);
-    // A scroll or an edit during the render supersedes this pass entirely;
-    // painting now would put the previous screen's formulas on the new one.
-    if (generation !== decorationGeneration) return;
+    const key = `${color}\0${target.latex}`;
+    let dataUri = renderCache.get(key);
+    if (dataUri === undefined) {
+      if (spent >= PASS_RENDER_BUDGET_MS) {
+        unreached = true;
+        continue;
+      }
+      // A render runs synchronously; without a yield between them a pass
+      // held the thread to its end, and no newer pass could stop it. The
+      // yield comes before the first render too: the pass starts inside a
+      // timer, and an immediate queued there runs before the next timers,
+      // so without it the first two renders ran with no timer between them.
+      await yieldToEventLoop();
+      // A scroll, a settings change or a theme change during the pass
+      // supersedes it entirely; painting now would put the previous screen's
+      // formulas on the new one. So does an edit, whose event schedules the
+      // pass for the new text.
+      if (generation !== decorationGeneration || editor.document.version !== pass.version) return;
+      // Loading the renderer chunk is not render time: on the first pass of
+      // a session it would take a third of the budget. A load that fails is
+      // reported by the render below.
+      if (!renderModule) {
+        try {
+          renderer();
+        } catch {
+          // Reported by renderAndCache.
+        }
+      }
+      const started = performance.now();
+      dataUri = await renderAndCache(target.latex, color, key);
+      spent += performance.now() - started;
+      if (generation !== decorationGeneration) return;
+    }
+    if (dataUri !== undefined) resolved++;
     if (!dataUri) continue;
     if (target.line >= editor.document.lineCount) continue;
     drawn.push({ line: target.line, latex: target.latex, dataUri });
   }
   if (generation !== decorationGeneration) return;
 
-  // Only a pass that had nothing left to retry may let later cursor moves be
-  // skipped.
-  if (transientRenderFailures === transientBefore) settled.set(editor, pass);
+  // Only a pass that had nothing left to retry or to reach may let later
+  // cursor moves be skipped.
+  if (transientRenderFailures === transientBefore && !unreached) settled.set(editor, pass);
+
+  // Formulas left unreached go to the next pass of this request, at once,
+  // while each pass gets further than the last (the render cache holds 2 MB,
+  // so a screen of huge formulas can evict its own early ones) and the chain
+  // is short. The next pass takes the debounce timer's slot, so a newer event
+  // cancels it and starts a request of its own; a request already waiting
+  // keeps its turn. Armed before the paint below, which can return early.
+  if (
+    unreached &&
+    resolved > chain.resolved &&
+    chain.passes < MAX_PASSES_PER_REQUEST &&
+    !debounceTimer &&
+    (requestSeq.get(editor) ?? 0) === pass.seq
+  ) {
+    const next: PassChain = { passes: chain.passes + 1, resolved };
+    debounceTimer = setTimeout(() => {
+      debounceTimer = undefined;
+      updateDecorations(editor, next);
+    }, 0);
+  }
 
   // The same formulas on the same lines of the same document version are
   // already on screen; sending them again costs a renderer round trip and a
   // Uri.parse of every data URI for nothing. Any edit bumps the version, so
   // decorations VS Code has moved with the text are always redrawn.
   const version = pass.version;
-  let key = themeColor();
+  let key = color;
   for (const item of drawn) key += `\n${item.line}\0${item.latex}`;
   const previous = painted.get(editor);
   if (previous && previous.version === version && previous.key === key) return;
@@ -1075,8 +1191,9 @@ function cursorLineFormula(editor: vscode.TextEditor): LineFormula[] | undefined
  * cursor move changes nothing on screen once the editor's last pass is
  * current (see {@link isSettled}). A cursor move still redraws an editor that
  * has never had a pass, one whose last pass left a time-budget failure to
- * retry or was pre-empted, one edited since, and one that reports no visible
- * ranges (the pass then falls back to the cursor line).
+ * retry, ran out of its render budget or was pre-empted, one edited since,
+ * and one that reports no visible ranges (the pass then falls back to the
+ * cursor line).
  *
  * @param cursorOnly true when the event was a selection change
  */
@@ -1151,8 +1268,10 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.window.onDidChangeActiveColorTheme(() => {
-      // The glyph colour is baked into every cached SVG.
+      // The glyph colour is baked into every cached SVG. A pass still
+      // rendering draws in the old colour, so it is superseded.
       renderCache.clear();
+      decorationGeneration++;
       paintEpoch++;
       scheduleUpdate(vscode.window.activeTextEditor);
     }),

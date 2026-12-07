@@ -85,9 +85,20 @@ const fakeRenderer = {
   budgetFailures: 0,
   gate: undefined as Promise<void> | undefined,
   padTo: 0,
+  /** Milliseconds each render holds the thread, as a real one does. */
+  busyMs: 0,
+  /** Called at the start of each render. */
+  onRender: undefined as ((latex: string) => void) | undefined,
   async renderToDataUri(latex: string) {
     counts.renders++;
+    this.onRender?.(latex);
     if (this.gate) await this.gate;
+    if (this.busyMs > 0) {
+      const end = performance.now() + this.busyMs;
+      while (performance.now() < end) {
+        // MathJax renders synchronously: nothing else runs meanwhile.
+      }
+    }
     if (this.budgetFailures > 0) {
       this.budgetFailures--;
       throw new Error('render exceeded time budget');
@@ -150,8 +161,37 @@ function makeEditor(lines: string[], top = 0, height = lines.length) {
   return editor;
 }
 
-/** Let the debounce timer fire and the pass it starts run to the end. */
-const settle = () => new Promise<void>((r) => setTimeout(() => setImmediate(() => setImmediate(r)), 5));
+/**
+ * Let the debounce timer fire and the pass it starts run to the end. A pass
+ * yields to the event loop between renders, so it is given a turn for each.
+ */
+const settle = async (): Promise<void> => {
+  await new Promise<void>((r) => setTimeout(r, 5));
+  for (let i = 0; i < 250; i++) await new Promise<void>((r) => setImmediate(r));
+};
+
+/**
+ * Wait until nothing has rendered or painted for three rounds of 5 ms: the
+ * passes a request started have all ended. Gives up after `maxMs`.
+ */
+async function quiet(maxMs = 20_000): Promise<void> {
+  const deadline = performance.now() + maxMs;
+  let last = -1;
+  let still = 0;
+  while (still < 3 && performance.now() < deadline) {
+    await new Promise<void>((r) => setTimeout(r, 5));
+    for (let i = 0; i < 20; i++) await new Promise<void>((r) => setImmediate(r));
+    const now = counts.renders + counts.setDecorations;
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+}
+
+/** Wait until `done()` holds, for at most `maxMs`. */
+async function waitFor(done: () => boolean, maxMs = 20_000): Promise<void> {
+  const deadline = performance.now() + maxMs;
+  while (!done() && performance.now() < deadline) await new Promise<void>((r) => setTimeout(r, 5));
+}
 
 function reset(): void {
   for (const key of Object.keys(counts) as Array<keyof typeof counts>) counts[key] = 0;
@@ -667,4 +707,190 @@ test('a statement beside a block header, a label, a doc comment or a decorator i
   await settle();
   assert.equal(py.decorations.at(-1)?.length, 1);
   setSettings({});
+});
+
+test('an inline pass renders for about 150 ms, paints what it has, and the next pass goes on from there', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const lines = Array.from({ length: 12 }, (_, i) => `double bg${i} = bg${i}a * bg${i}b + 1;`);
+  const editor = makeEditor(lines);
+  await openQuietly(editor);
+  fakeRenderer.busyMs = 40;
+  try {
+    reset();
+    fire('visible', { textEditor: editor });
+    await quiet();
+    const paints = editor.decorations.map((d) => d.length);
+    // 40 ms a render against the budget: four renders a pass, fewer on a busy
+    // machine. Each pass paints what it has, and the last one paints all.
+    assert.ok(paints.length >= 2, `paints ${paints.join(', ')}`);
+    assert.ok(paints[0] >= 1 && paints[0] <= 4, `paints ${paints.join(', ')}`);
+    assert.equal(paints.at(-1), 12, `paints ${paints.join(', ')}`);
+    assert.equal(counts.renders, 12, 'a formula was rendered twice');
+
+    // The chain ended complete, so cursor moves cost nothing.
+    reset();
+    for (let i = 0; i < 20; i++) {
+      editor.selection = { active: new Position(i % 12, 2) };
+      fire('selection', { textEditor: editor });
+    }
+    await quiet();
+    assert.deepEqual([counts.setDecorations, counts.renders], [0, 0]);
+  } finally {
+    fakeRenderer.busyMs = 0;
+    vscode.window.visibleTextEditors = [];
+  }
+});
+
+test('the passes of one request stop once a pass gets no further, when the render cache cannot hold the screen', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(Array.from({ length: 12 }, (_, i) => `double bh${i} = bh${i}a * bh${i}b + 1;`));
+  await openQuietly(editor);
+  // About three 600 KB data URIs fit in the 2 MB cache, so a pass evicts
+  // what the pass before it rendered, and a new pass never gets further.
+  fakeRenderer.busyMs = 40;
+  fakeRenderer.padTo = 600 * 1024;
+  try {
+    reset();
+    fire('visible', { textEditor: editor });
+    await quiet();
+  } finally {
+    fakeRenderer.busyMs = 0;
+    fakeRenderer.padTo = 0;
+    vscode.window.visibleTextEditors = [];
+  }
+  // Four renders a pass (fewer on a busy machine): the second pass renders
+  // the evicted ones again and gets no further, so the chain ends there.
+  // Without that check it would run all eight passes, 32 renders.
+  assert.ok(counts.renders <= 12, `${counts.renders} renders`);
+  assert.ok((editor.decorations.at(-1)?.length ?? 0) >= 1, 'nothing was painted');
+  // A theme change empties the render cache of the 600 KB entries.
+  fire('theme', {});
+  await settle();
+});
+
+test('a newer event cancels the next pass of a request', async () => {
+  // A debounce longer than a render: a next pass for A that was not
+  // cancelled would render before B's pass started.
+  setSettings({ debounceMs: 50, inlinePreview: true, inlineScope: 'visibleRange' });
+  const a = makeEditor(Array.from({ length: 12 }, (_, i) => `double bc${i} = bc${i}a * bc${i}b + 1;`));
+  const b = makeEditor(['double bcb = bcbp * bcbq + 1;']);
+  await openQuietly(a);
+  vscode.window.visibleTextEditors = [a, b];
+  // B scrolls while A's first pass paints, after that pass asked for a next one.
+  let firstPass = -1;
+  const paint = a.setDecorations.bind(a);
+  a.setDecorations = (type: unknown, decorations: unknown[]) => {
+    paint(type, decorations);
+    if (a.decorations.length !== 1) return;
+    firstPass = counts.renders;
+    fire('visible', { textEditor: b });
+  };
+  fakeRenderer.busyMs = 40;
+  try {
+    reset();
+    fire('visible', { textEditor: a });
+    await waitFor(() => b.decorations.length > 0);
+    // Time for a next pass for A to render, had it not been cancelled.
+    await new Promise((r) => setTimeout(r, 100));
+    await quiet();
+    assert.equal(a.decorations.length, 1, 'a next pass for A painted');
+    assert.ok(a.decorations[0].length < 12);
+    assert.equal(counts.renders, firstPass + 1, 'a next pass for A rendered');
+    assert.equal(b.decorations.at(-1)?.length, 1);
+
+    // A is not complete, so a cursor move in it draws the rest.
+    a.selection = { active: new Position(3, 1) };
+    fire('selection', { textEditor: a });
+    await waitFor(() => a.decorations.at(-1)?.length === 12);
+    assert.equal(a.decorations.at(-1)?.length, 12);
+  } finally {
+    fakeRenderer.busyMs = 0;
+    vscode.window.visibleTextEditors = [];
+    setSettings({});
+  }
+});
+
+test('an inline pass lets timers run between renders', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(Array.from({ length: 5 }, (_, i) => `double yt${i} = yt${i}p * yt${i}q + 1;`));
+  await openQuietly(editor);
+  let ticks = 0;
+  const seen: number[] = [];
+  const timer = setInterval(() => ticks++, 1);
+  fakeRenderer.busyMs = 15;
+  fakeRenderer.onRender = () => seen.push(ticks);
+  try {
+    fire('visible', { textEditor: editor });
+    await settle();
+  } finally {
+    clearInterval(timer);
+    fakeRenderer.busyMs = 0;
+    fakeRenderer.onRender = undefined;
+    vscode.window.visibleTextEditors = [];
+  }
+  assert.equal(editor.decorations.at(-1)?.length, 5);
+  assert.equal(seen.length, 5);
+  assert.ok(seen[4] > seen[0], `no timer ran between the renders: ${seen.join(', ')}`);
+});
+
+test('a newer pass stops an inline pass that is still rendering, before it paints', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const a = makeEditor(Array.from({ length: 6 }, (_, i) => `double ys${i} = ys${i}p * ys${i}q + 1;`));
+  const b = makeEditor(['double ysb = ysbp * ysbq + 1;']);
+  await openQuietly(a);
+  vscode.window.visibleTextEditors = [a, b];
+  let renders = 0;
+  fakeRenderer.busyMs = 15;
+  // B scrolls while A's second formula is being rendered.
+  fakeRenderer.onRender = () => {
+    if (++renders === 2) fire('visible', { textEditor: b });
+  };
+  try {
+    fire('visible', { textEditor: a });
+    await settle();
+  } finally {
+    fakeRenderer.busyMs = 0;
+    fakeRenderer.onRender = undefined;
+    vscode.window.visibleTextEditors = [];
+  }
+  assert.equal(b.decorations.at(-1)?.length, 1, 'B was not painted');
+  assert.equal(a.decorations.filter((d) => d.length > 0).length, 0, 'the superseded pass painted A');
+  assert.ok(renders < 7, `A's pass rendered all its formulas: ${renders} renders`);
+});
+
+test('an edit during an inline pass stops it, and the pass for the new text paints', async () => {
+  // The debounce outlasts the pass, so the pass for the edit starts only
+  // after the first pass would have finished.
+  setSettings({ debounceMs: 50, inlinePreview: true, inlineScope: 'visibleRange' });
+  const lines = Array.from({ length: 4 }, (_, i) => `double ye${i} = ye${i}p * ye${i}q + 1;`);
+  const editor = makeEditor(lines);
+  await openQuietly(editor);
+  let renders = 0;
+  fakeRenderer.busyMs = 5;
+  // A line is inserted at the top while the second formula renders.
+  fakeRenderer.onRender = () => {
+    if (++renders !== 2) return;
+    lines.unshift('// note');
+    editor.document.version++;
+    editor.visibleRanges = [new Range(new Position(0, 0), new Position(lines.length - 1, 0))];
+    fire('document', { document: editor.document });
+  };
+  try {
+    fire('visible', { textEditor: editor });
+    await waitFor(() => (editor.decorations.at(-1)?.length ?? 0) === 4);
+    // Long enough for a stale paint, had there been one, to land as well.
+    await new Promise((r) => setTimeout(r, 100));
+    await settle();
+  } finally {
+    fakeRenderer.busyMs = 0;
+    fakeRenderer.onRender = undefined;
+    vscode.window.visibleTextEditors = [];
+    setSettings({});
+  }
+  // Every paint puts each formula beside the line that holds it.
+  for (const paint of editor.decorations as Array<Array<{ range: { start: Position } }>>) {
+    for (const d of paint) assert.match(lines[d.range.start.line], /^double ye/, `painted beside ${JSON.stringify(lines[d.range.start.line])}`);
+  }
+  assert.equal(editor.decorations.length, 1, 'the pass for the old text painted');
+  assert.equal(editor.decorations.at(-1)?.length, 4);
 });
