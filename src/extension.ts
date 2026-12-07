@@ -285,9 +285,9 @@ export interface ViewerConfig {
 /**
  * Read the `mathViewer` configuration section.
  *
- * `debounceMs` and `maxExpressionLength` are clamped here rather than trusted:
- * the manifest's `minimum`/`maximum` are advisory only, and a workspace
- * settings file can carry any number at all.
+ * The three numbers are checked and clamped here rather than trusted: the
+ * manifest's `type`, `minimum` and `maximum` are advisory only, and a
+ * workspace settings file can carry any value at all.
  */
 function readConfig(): ViewerConfig {
   const config = vscode.workspace.getConfiguration('mathViewer');
@@ -298,11 +298,28 @@ function readConfig(): ViewerConfig {
       config.get<string>('inlineScope', 'visibleRange') === 'cursorLine'
         ? 'cursorLine'
         : 'visibleRange',
-    debounceMs: Math.min(1000, Math.max(0, config.get<number>('debounceMs', 120))),
+    debounceMs: numberSetting(config, 'debounceMs', 120, 0, 1000),
     inComments: config.get<boolean>('previewInComments', false),
-    maxLength: Math.min(2000, Math.max(20, config.get<number>('maxExpressionLength', 400))),
-    maxInline: Math.min(200, Math.max(1, config.get<number>('maxInlineFormulas', 60)))
+    maxLength: numberSetting(config, 'maxExpressionLength', 400, 20, 2000),
+    maxInline: numberSetting(config, 'maxInlineFormulas', 60, 1, 200)
   };
+}
+
+/**
+ * A numeric setting, clamped to `min`..`max`. A value that is not a finite
+ * number gives the default. Clamping a string gave NaN, which turned the
+ * formula cap and the length limit off; `null` and `true` were read as 0 and 1.
+ */
+function numberSetting(
+  config: vscode.WorkspaceConfiguration,
+  key: string,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  const value: unknown = config.get<unknown>(key, fallback);
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.min(max, Math.max(min, n));
 }
 
 /** The settings in effect, read on first use after any change. */

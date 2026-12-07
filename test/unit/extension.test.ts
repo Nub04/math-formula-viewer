@@ -858,6 +858,47 @@ test('a newer pass stops an inline pass that is still rendering, before it paint
   assert.ok(renders < 7, `A's pass rendered all its formulas: ${renders} renders`);
 });
 
+test('a numeric setting that is not a number falls back to its default', async () => {
+  // maxInlineFormulas: 70 formulas on screen, of which the default draws 60.
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange', maxInlineFormulas: 'all' });
+  const many = makeEditor(Array.from({ length: 70 }, (_, i) => `double nm${i} = nm${i}a * nm${i}b + 1;`));
+  await openQuietly(many);
+  fire('visible', { textEditor: many });
+  await settle();
+  assert.equal(many.decorations.at(-1)?.length, 60);
+  vscode.window.visibleTextEditors = [];
+
+  // maxExpressionLength: a 600-character line is longer than the default 400.
+  const long = `double y = ${Array.from({ length: 70 }, (_, i) => `ml${i}a`).join(' + ')};`;
+  assert.ok(long.length > 500 && long.length < 2000, `${long.length} characters`);
+  setSettings({ maxExpressionLength: 2000 });
+  assert.ok(await hoverLatex([long], 0, 12), 'the long line is not drawn even when allowed');
+  setSettings({ maxExpressionLength: 'long' });
+  assert.equal(await hoverLatex([long], 0, 12), undefined);
+  setSettings({ maxExpressionLength: null });
+  assert.equal(await hoverLatex([long], 0, 12), undefined);
+
+  // debounceMs: the redraw waits the default 120 ms.
+  const editor = makeEditor(freshFormulas('nd'));
+  await openQuietly(editor);
+  const delays: unknown[] = [];
+  const realSetTimeout = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: () => void, ms: unknown, ...rest: unknown[]) => {
+    delays.push(ms);
+    return (realSetTimeout as any)(fn, ms, ...rest);
+  };
+  try {
+    setSettings({ debounceMs: 'soon', inlinePreview: true, inlineScope: 'visibleRange' });
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert.deepEqual(delays, [120]);
+  await waitFor(() => editor.decorations.length > 0);
+  assert.equal(editor.decorations.at(-1)?.length, 2);
+  vscode.window.visibleTextEditors = [];
+  setSettings({});
+});
+
 test('an edit during an inline pass stops it, and the pass for the new text paints', async () => {
   // The debounce outlasts the pass, so the pass for the edit starts only
   // after the first pass would have finished.
