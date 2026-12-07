@@ -191,9 +191,10 @@ async function getEngine(): Promise<RenderEngine> {
   });
   const svg = new SVG({ fontCache: 'local' });
   const doc = mathjax.document('', { InputJax: tex, OutputJax: svg });
-  // The definition tables are shared by every pipeline, and a render stopped
-  // part way never got to its reset: start from empty ones.
-  resetState(tex);
+  // A render stopped part way never gets to its reset, but the new TeX input
+  // above made its own empty definition tables as it was configured, in
+  // place of the old ones (test/render-state.js checks the canaries after
+  // each stop).
 
   const built: RenderEngine = {
     convert(latex: string): string {
