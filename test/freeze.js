@@ -135,21 +135,32 @@ Module._load = function (request, ...rest) {
 // The extension requires ./render.js through Node's module cache, so the
 // real module is loaded here first and its cache entry made to time each call.
 const real = require(RENDER);
-/** Each render: what it drew, when it started, how long it took in ms, and whether it failed. */
+/**
+ * Each render: what it drew, when it started, how long it took in ms,
+ * whether it failed and with what message, and whether it was a short first
+ * try.
+ */
 const renders = [];
 require.cache[require.resolve(RENDER)].exports = {
-  async renderToDataUri(latex, color) {
+  async renderToDataUri(latex, color, options) {
     const start = performance.now();
     let failed = true;
+    let error;
     try {
-      const result = await real.renderToDataUri(latex, color);
+      const result = await real.renderToDataUri(latex, color, options);
       failed = false;
       return result;
+    } catch (err) {
+      error = String(err && err.message);
+      throw err;
     } finally {
-      renders.push({ latex, start, ms: performance.now() - start, failed });
+      renders.push({ latex, start, ms: performance.now() - start, failed, error, quick: !!(options && options.quick) });
     }
   }
 };
+/** The renderer's messages for a render stopped at its full limit, and on a short first try. */
+const TIME_LIMIT = 'render exceeded time budget';
+const SHORT_LIMIT = 'render exceeded the short time limit';
 
 function makeEditor(lines, languageId) {
   const editor = {
@@ -315,8 +326,8 @@ async function slowFormula() {
   );
   check(
     `on hover, nested \\xrightarrow at depth 20 is stopped within ${near} ms`,
-    hoverRender !== undefined && hoverRender.failed && hoverRender.ms <= near,
-    hoverRender ? `${hoverRender.ms.toFixed(1)} ms` : 'not rendered'
+    hoverRender !== undefined && hoverRender.error === TIME_LIMIT && hoverRender.ms <= near,
+    hoverRender ? `${hoverRender.ms.toFixed(1)} ms, ${hoverRender.error || 'drawn'}` : 'not rendered'
   );
   check(`on hover, no stretch without a timer tick is longer than ${near} ms`, h.maxGap <= near, `${h.maxGap.toFixed(1)} ms`);
   check('the hover shows what any formula that cannot be drawn shows: nothing', hover === undefined, String(hover && hover.contents && hover.contents.value).slice(0, 60));
@@ -336,8 +347,8 @@ async function slowFormula() {
   );
   check(
     `inline, nested \\xrightarrow at depth 20 is rendered once and stopped within ${near} ms`,
-    slow.length === 1 && slow[0].failed && slow[0].ms <= near,
-    slow.map((r) => `${r.ms.toFixed(1)} ms ${r.failed ? 'failed' : 'drawn'}`).join(', ') || 'not rendered'
+    slow.length === 1 && slow[0].error === TIME_LIMIT && slow[0].ms <= near,
+    slow.map((r) => `${r.ms.toFixed(1)} ms ${r.error || 'drawn'}`).join(', ') || 'not rendered'
   );
   check(`inline, no stretch without a timer tick is longer than ${near} ms`, p.maxGap <= near, `${p.maxGap.toFixed(1)} ms`);
   check(
@@ -345,6 +356,55 @@ async function slowFormula() {
     p.ended && lastPaint !== undefined && lastPaint.count === 2,
     `${lastPaint ? lastPaint.count : 0} drawn`
   );
+}
+
+/**
+ * Ten slow formulas above two ordinary ones. Each slow one used to take a
+ * pass of its own, at 250 ms, and the request ended at eight passes before
+ * the ordinary ones were reached. Now, once one render of the request has
+ * run into the limit, each formula not tried before gets a short first try
+ * (20 ms), and the slow ones wait until the others have had their turn.
+ */
+async function manySlowFormulas() {
+  const n = 10;
+  const lines = [...Array.from({ length: n }, (_, k) => `$$${arrows(20, `m${k}`)}$$`), '$$a+m$$', '$$c^m$$'];
+  const editor = makeEditor(lines, 'markdown');
+  const painted = [];
+  const paint = editor.setDecorations;
+  editor.setDecorations = (type, decorations) => {
+    paint(type, decorations);
+    painted.push({ at: performance.now(), lines: decorations.map((d) => d.range.start.line) });
+  };
+  vscode.window.activeTextEditor = editor;
+  vscode.window.visibleTextEditors = [editor];
+  renders.length = 0;
+  const p = await watch(() => fire('visible', { textEditor: editor }));
+  const ordinary = painted.find((x) => x.lines.includes(n) && x.lines.includes(n + 1));
+  const before = ordinary ? renders.filter((r) => r.start < ordinary.at) : renders;
+  const full = before.filter((r) => r.error === TIME_LIMIT);
+  const short = before.filter((r) => r.error === SHORT_LIMIT);
+  const stoppedMs = [...full, ...short].reduce((a, r) => a + r.ms, 0);
+  console.log(
+    `  ${n} slow formulas above two ordinary ones: ` +
+      (ordinary
+        ? `ordinary painted after ${(ordinary.at - p.begun).toFixed(0)} ms, after ${full.length} full and ${short.length} short stops (${stoppedMs.toFixed(0)} ms stopped)`
+        : 'ordinary not painted') +
+      `; longest stretch without a timer tick ${p.maxGap.toFixed(1)} ms`
+  );
+  check(`with ${n} slow formulas above them, the two ordinary ones are painted in the first request`, ordinary !== undefined, `${painted.length} paints`);
+  check(
+    'at most two renders ran into the full time limit before they were painted',
+    ordinary !== undefined && full.length <= 2,
+    `${full.length} full stops`
+  );
+  // The renders timed here include building the renderer again after each
+  // stop, so the time check is loose.
+  check(
+    `the renders stopped before they were painted took at most ${3 * LIMIT_MS} ms`,
+    ordinary !== undefined && stoppedMs <= 3 * LIMIT_MS,
+    `${stoppedMs.toFixed(0)} ms`
+  );
+  check(`no stretch without a timer tick is longer than ${LIMIT_MS + MARGIN_MS} ms`, p.maxGap <= LIMIT_MS + MARGIN_MS, `${p.maxGap.toFixed(1)} ms`);
 }
 
 async function main() {
@@ -366,6 +426,7 @@ async function main() {
 
   await matrices();
   await slowFormula();
+  await manySlowFormulas();
 
   console.log('');
   if (failures.length) {
