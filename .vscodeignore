@@ -15,15 +15,6 @@ tsconfig.json
 package-lock.json
 .gitignore
 
-# VSIX debris from earlier hand-unpacked builds
-extension/**
-nubayat.*/**
-*.vsix
-# brackets are a minimatch character class, so this name has to be escaped
-\[Content_Types\].xml
-extension.vsixmanifest
-.old-vsix-unpacked/**
-
 **/*.ts
 **/*.map
 **/.DS_Store
