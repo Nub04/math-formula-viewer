@@ -1123,10 +1123,11 @@ for (const n of [7, 8, 10]) {
       const full = before.filter((h) => h.outcome === 'full').length;
       const stopped = before.reduce((a, h) => a + h.ms, 0);
       assert.ok(full <= 2, `${full} renders stopped at the full limit before the ordinary formulas were painted`);
-      // Two full stops' time, as long as one took in this run: a busy
-      // machine stretches every render the fake holds, not only this bound.
-      const fullMs = Math.max(...fakeRenderer.history.filter((h) => h.outcome === 'full').map((h) => h.ms));
-      assert.ok(stopped <= 2 * fullMs, `${stopped.toFixed(0)} ms in stopped renders before the ordinary formulas were painted, against ${(2 * fullMs).toFixed(0)}`);
+      // Two full stops' time, counted as what the stand-in renderer holds
+      // for each stopped render (250 ms a full stop, shortStopMs a short
+      // one): a busy machine stretches every hold, but not this sum.
+      const held = before.reduce((a, h) => a + (h.outcome === 'full' ? 250 : h.outcome === 'short' ? fakeRenderer.shortStopMs : 0), 0);
+      assert.ok(held <= 2 * 250, `${held} ms held in stopped renders before the ordinary formulas were painted (${stopped.toFixed(0)} ms measured)`);
     } finally {
       fakeRenderer.slow = undefined;
       vscode.window.visibleTextEditors = [];

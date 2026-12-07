@@ -6,7 +6,8 @@
 // pass in which no timer could run. Now a pass yields to the event loop
 // before each render, and stops rendering once about 150 ms of renders are
 // spent. It paints what it has, and the next pass of the same request goes
-// on from there, until a pass gets no further or eight have run.
+// on from there, until a pass gets no further or eight have run (part 4:
+// a pass that stops a formula waiting behind a slow one also goes on).
 //
 // Part 1 draws such a file inline once, with the real renderer: 60 matrices
 // of about 1,400 characters, each well under the budget, so a pass holds

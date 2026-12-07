@@ -201,9 +201,10 @@ const PASS_RENDER_BUDGET_MS = 150;
 /**
  * Most passes one redraw request runs. A pass that ran out of its budget
  * starts the next at once, which goes on from the formulas already rendered,
- * as long as each pass gets further than the one before. This caps the chain
- * when every pass does get further, so one cursor move, scroll or edit costs
- * at most this many budgets. A screen of 171 formulas from the corpus took 2
+ * as long as each pass gets further than the one before, or stopped a
+ * deferred formula, or gave deferred formulas their second short try (see
+ * {@link DEFERRED_FULL_STOPS}). This caps the chain, so one cursor move,
+ * scroll or edit costs at most this many budgets. A screen of 171 formulas from the corpus took 2
  * passes, from a cold start.
  */
 const MAX_PASSES_PER_REQUEST = 8;
@@ -1309,8 +1310,8 @@ async function updateDecorations(
 
   // Formulas left unreached go to the next pass of this request, at once,
   // while each pass gets further than the last (the render cache holds 2 MB,
-  // so a screen of huge formulas can evict its own early ones) and the chain
-  // is short. The next pass takes the debounce timer's slot, so a newer event
+  // so a screen of huge formulas can evict its own early ones), or stopped a
+  // deferred formula, or gave second short tries, and the chain is short. The next pass takes the debounce timer's slot, so a newer event
   // cancels it and starts a request of its own; a request already waiting
   // keeps its turn. Armed before the paint below, which can return early.
   if (
