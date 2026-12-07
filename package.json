@@ -79,10 +79,15 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In Restricted Mode the inline preview and the number of formulas it draws follow your user settings only, not the workspace's.",
+      "description": "In Restricted Mode every Math Formula Viewer setting follows your user settings only, not the workspace's, so a workspace cannot make the extension draw more formulas, longer ones or more often.",
       "restrictedConfigurations": [
+        "mathViewer.enable",
         "mathViewer.inlinePreview",
-        "mathViewer.maxInlineFormulas"
+        "mathViewer.inlineScope",
+        "mathViewer.maxInlineFormulas",
+        "mathViewer.debounceMs",
+        "mathViewer.previewInComments",
+        "mathViewer.maxExpressionLength"
       ]
     },
     "virtualWorkspaces": true

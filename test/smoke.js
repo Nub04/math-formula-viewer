@@ -384,21 +384,26 @@ async function main() {
     unactivated.length === 0,
     `missing onLanguage for: ${unactivated.join(', ')}`
   );
-  // In Restricted Mode a workspace must not turn the inline preview on or
-  // raise how many formulas a pass draws: both take the user's settings only
-  // (security review, finding 3). VS Code applies restrictedConfigurations
+  // In Restricted Mode a workspace must not raise what the extension costs:
+  // turn it or the inline preview on, widen the inline scope, draw more or
+  // longer formulas, read comments, or redraw sooner (security review,
+  // finding 3). Every setting the extension contributes can do one of
+  // these, so every one takes the user's settings only. A new setting fails
+  // this check until it is listed. VS Code applies restrictedConfigurations
   // only when supported is "limited", which needs a description.
   const untrusted = (manifest.capabilities || {}).untrustedWorkspaces || {};
   const restricted = Array.isArray(untrusted.restrictedConfigurations) ? untrusted.restrictedConfigurations : [];
   const properties = manifest.contributes.configuration.properties;
+  const unrestricted = Object.keys(properties).filter((id) => !restricted.includes(id));
   check(
-    'inlinePreview and maxInlineFormulas take only user settings in Restricted Mode',
+    'every setting of the extension takes only user settings in Restricted Mode',
     untrusted.supported === 'limited' &&
       typeof untrusted.description === 'string' &&
       untrusted.description.length > 0 &&
-      ['mathViewer.inlinePreview', 'mathViewer.maxInlineFormulas'].every((id) => restricted.includes(id)) &&
+      Object.keys(properties).length > 0 &&
+      unrestricted.length === 0 &&
       restricted.every((id) => Object.prototype.hasOwnProperty.call(properties, id)),
-    JSON.stringify(untrusted)
+    `not restricted: ${unrestricted.join(', ')}`
   );
   // LaTeX and Markdown documents have no dialect: their math is TeX already,
   // found by the document chunk (dist/docs.js).
