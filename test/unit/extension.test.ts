@@ -1348,9 +1348,12 @@ test('two slow formulas above ten that take 40 ms each: all ten are drawn in the
   }
 });
 
-test('slow, five that take 40 ms, slow, five more: all ten are drawn in the first request, after two full stops', async () => {
+test('slow, five that take 30 ms, slow, five more: all ten are drawn in the first request, after two full stops', async () => {
+  // At 30 ms the full tries of the first five fill the 150 ms of a pass, so
+  // the next pass does nothing but stop the second slow formula. Such a pass
+  // gets no further, and the request must go on after it.
   fakeRenderer.slow = (latex) => latex.includes('ruz');
-  fakeRenderer.medium = (latex) => latex.includes('rum');
+  fakeRenderer.takes = (latex) => (latex.includes('rum') ? 30 : undefined);
   try {
     const medium = (i: number): string => `double ru${i} = rum${i} * ruq + ${i};`;
     const lines = ['double ru0 = ruz0 * ruw + 1;', ...[1, 2, 3, 4, 5].map(medium), 'double ru6 = ruz1 * ruw + 2;', ...[7, 8, 9, 10, 11].map(medium)];
@@ -1404,6 +1407,31 @@ test('ten slow formulas above an ordinary one whose first short try is stopped, 
   }
 });
 
+test('three slow formulas above eight that take 40 ms and one whose first short try is stopped: it is drawn in the first request, on its second short try', async () => {
+  // The second and third slow formulas are the two deferred ones stopped at
+  // the full limit. The eight then get their second short try and are
+  // stopped again; at 20 ms each they fill a pass, which ends before the
+  // last formula. That pass gets no further and stops nothing at the full
+  // limit: the request goes on because it gave second short tries. Short
+  // stops are held for the full 20 ms here: at 5 ms all nine fit in one pass.
+  fakeRenderer.slow = (latex) => latex.includes('pkz');
+  fakeRenderer.medium = (latex) => latex.includes('pkm');
+  fakeRenderer.stopOnce = (latex) => latex.includes('pko');
+  try {
+    const lines = [
+      ...Array.from({ length: 3 }, (_, i) => `double pk${i} = pkz${i} * pkw + 1;`),
+      ...Array.from({ length: 8 }, (_, i) => `double pk${i + 3} = pkm${i} * pkq + ${i};`),
+      'double pk11 = pko + pka;'
+    ];
+    const paints = await drawOnce(lines);
+    const tries = fakeRenderer.history.filter((h) => h.latex.includes('pko')).map((h) => `${h.quick ? 'short try' : 'full try'} ${h.outcome}`);
+    assert.deepEqual(tries, ['short try short', 'short try drawn'], story());
+    assert.ok(firstWith(paints, [11]), `it was not painted in the first request: ${story()}`);
+  } finally {
+    plainRenderer();
+  }
+});
+
 for (const [what, ms] of [
   ['takes 160 ms', 160],
   ['runs into the time limit', 5000]
@@ -1444,6 +1472,35 @@ test('six slow formulas above one that takes 30 ms: it is drawn by the end of th
     fire('selection', { textEditor: editor });
     await quiet();
     assert.ok(paints.at(-1)?.lines.includes(6), `not drawn by the end of the second request: ${first} | ${story().slice(first.length)}`);
+  } finally {
+    plainRenderer();
+  }
+});
+
+test('twelve slow formulas above one that takes 30 ms: it is drawn by the end of the third request', async () => {
+  // The first request stops three slow formulas at the full limit. The next
+  // ones go on through the rest, one a pass at the full limit, for at most
+  // eight passes: the second request stops eight, and the third stops the
+  // last one, then draws the formula.
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  fakeRenderer.slow = (latex) => latex.includes('plz');
+  fakeRenderer.takes = (latex) => (latex.includes('plm') ? 30 : undefined);
+  try {
+    const lines = [...Array.from({ length: 12 }, (_, i) => `double pl${i} = plz${i} * plw + 1;`), 'double pl12 = plm * plq + 2;'];
+    const editor = makeEditor(lines);
+    const paints = timePaints(editor);
+    await openQuietly(editor);
+    fakeRenderer.history = [];
+    fire('visible', { textEditor: editor });
+    await quiet();
+    const stories = [story()];
+    for (const line of [3, 5]) {
+      editor.selection = { active: new Position(line, 1) };
+      fire('selection', { textEditor: editor });
+      await quiet();
+      stories.push(story().slice(stories.join('').length));
+    }
+    assert.ok(paints.at(-1)?.lines.includes(12), `not drawn by the end of the third request: ${stories.join(' | ')}`);
   } finally {
     plainRenderer();
   }
