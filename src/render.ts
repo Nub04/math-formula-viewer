@@ -56,6 +56,16 @@ const EM_PX = 14;
 const EX_PX = 7;
 
 /**
+ * Widest and tallest formula drawn, in pixels. TeX can ask for any size
+ * (`\hspace{1000000em}x` came out 15,837,113 px wide), and the hover and
+ * the editor would be asked to lay out an image that size. A larger formula
+ * is refused like any other that cannot be drawn. An em is about 15.8 px in
+ * the drawing, so this is about 258 em; the widest formula the correctness
+ * corpus draws is 425 px.
+ */
+const MAX_PX = 4096;
+
+/**
  * The TeX packages this renderer is willing to load.
  *
  * `html` is deliberately absent: it is the package that defines `\href`,
@@ -259,7 +269,13 @@ export async function renderToDataUri(latex: string, color: string): Promise<Ren
   if (Date.now() - started > 250) {
     throw new Error('render exceeded time budget');
   }
-  let svg = injectColor(sanitizeSvg(unwrapSvg(html)), color);
+  const drawn = unwrapSvg(html);
+  // A formula with `\tag` is drawn `width="100%"`, and its own width is a
+  // `min-width` in the style of the root tag, which the sanitizer removes;
+  // it is held to the same limit as any other width (see MAX_PX).
+  const minWidth = drawn.slice(0, drawn.indexOf('>') + 1).match(/\sstyle\s*=\s*"[^"]*\bmin-width:\s*([0-9.]+)ex/i);
+  let tooLarge = minWidth !== null && !(parseFloat(minWidth[1]) * EX_PX <= MAX_PX);
+  let svg = injectColor(sanitizeSvg(drawn), color);
   // Rewrite the root tag MathJax produced. Two of its habits break the image
   // outright once it is a `data:` URI, which Chromium parses as strict XML:
   //
@@ -274,7 +290,8 @@ export async function renderToDataUri(latex: string, color: string): Promise<Ren
   // So: MathJax's style goes away entirely, and the ex-unit width/height are
   // re-expressed as absolute pixels using the same ex metric the `convert`
   // call declared. A width/height in any other form is left untouched — still
-  // valid XML, still an intrinsic size.
+  // valid XML, still an intrinsic size (`width="100%"`, for a formula with
+  // `\tag`). A width or height over MAX_PX refuses the formula.
   svg = svg.replace(/<svg\b([^>]*)>/, (_match, attributes: string) => {
     let rest = attributes;
     let pixelSize = '';
@@ -282,13 +299,18 @@ export async function renderToDataUri(latex: string, color: string): Promise<Ren
       const exAttr = new RegExp(`\\s${name}="([0-9.]+)ex"`, 'i');
       const found = rest.match(exAttr);
       if (found) {
-        pixelSize += ` ${name}="${(parseFloat(found[1]) * EX_PX).toFixed(1)}"`;
+        const px = parseFloat(found[1]) * EX_PX;
+        if (!(px <= MAX_PX)) tooLarge = true;
+        pixelSize += ` ${name}="${px.toFixed(1)}"`;
         rest = rest.replace(exAttr, '');
       }
     }
     rest = rest.replace(/\sstyle\s*=\s*"[^"]*"/gi, '').replace(/\spreserveAspectRatio="[^"]*"/gi, '');
     return `<svg${rest}${pixelSize} preserveAspectRatio="xMinYMin meet">`;
   });
+  if (tooLarge) {
+    throw new Error(`rendered formula wider or taller than ${MAX_PX} px`);
+  }
   if (svg.length > 524288) {
     throw new Error('rendered output too large');
   }

@@ -775,6 +775,55 @@ async function main() {
   const texHover = await provider0.provideHover(texDoc, new Position(1, 7), liveToken);
   check('a LaTeX hover renders, with the document macro expanded', !!imageUri(texHover), texHover ? String(texHover.contents.value).slice(0, 80) : 'no hover');
 
+  // --- rendered size --------------------------------------------------------
+  // A formula drawn wider or taller than 4096 px is refused, like any formula
+  // that cannot be drawn (security review, finding 4): `\hspace{1000000em}x`
+  // came out 15,837,113 px wide.
+  const renderer = require(renderPath);
+  const sizeOf = async (latex) => {
+    try {
+      const { dataUri } = await renderer.renderToDataUri(latex, '#cccccc');
+      const head = Buffer.from(dataUri.slice(dataUri.indexOf(',') + 1), 'base64').toString('utf8').match(/<svg[^>]*>/)[0];
+      return `${(head.match(/\swidth="([^"]*)"/) || [])[1]} x ${(head.match(/\sheight="([^"]*)"/) || [])[1]}`;
+    } catch (e) {
+      return `error: ${e && e.message}`;
+    }
+  };
+  for (const [what, latex] of [
+    ['a wide space', '\\hspace{1000000em}x'],
+    ['a tall line gap', 'x\\\\[1000000em]y'],
+    ['a tall rule', '\\rule{1em}{10000em}'],
+    ['a raised box', '\\raise 100000em x'],
+    ['a matrix of 400 rows', '\\begin{matrix}' + Array(400).fill('x').join('\\\\') + '\\end{matrix}'],
+    ['a space of 300 em', '\\hspace{300em}x'],
+    // With \tag the drawing is 100% wide, and its own width is a min-width.
+    ['a wide space with a tag', '\\hspace{1000000em}x \\tag{1}'],
+  ]) {
+    const got = await sizeOf(latex);
+    check(`the renderer refuses ${what}, over 4096 px`, /^error: .*4096 px/.test(got), got);
+  }
+  // An em is about 15.8 px in the drawing, so 250 em is about 3,970 px.
+  const under = await sizeOf('\\hspace{250em}x');
+  check('the renderer draws a space of 250 em, under 4096 px', /^[0-9.]+ x [0-9.]+$/.test(under) && parseFloat(under) < 4096, under);
+  const tagged = await sizeOf('x = 1 \\tag{7}');
+  check('the renderer draws a formula with a tag', tagged.startsWith('100% x '), tagged);
+  // What the extension shows for a formula it cannot draw: nothing for
+  // document math, the LaTeX as text for code.
+  const linesBeforeSize = outputLines.length;
+  const wideMd = makeDoc('markdown', ['Far $\\hspace{1000000em}x$ apart.']);
+  check('a Markdown formula over 4096 px gives no hover', (await provider0.provideHover(wideMd, new Position(0, 6), liveToken)) === undefined);
+  setConfig({ maxExpressionLength: 2000 });
+  const wideCode = `double y = ${Array.from({ length: 199 }, (_, i) => `vel${'abcdefgh'[i % 8]}`).join(' + ')};`;
+  const wideHover = await provider0.provideHover(makeDoc('c', [wideCode]), new Position(0, 12), liveToken);
+  setConfig({});
+  check(
+    'a code formula over 4096 px shows its LaTeX as text, as for any formula that cannot be drawn',
+    !!wideHover && !imageUri(wideHover) && /```latex/.test(wideHover.contents.value),
+    wideHover ? String(wideHover.contents.value).slice(0, 80) : 'no hover'
+  );
+  check('a refused formula is logged', outputLines.slice(linesBeforeSize).join(' ').includes('4096 px'), outputLines.slice(linesBeforeSize).join(' | '));
+  injectedLines.push(...outputLines.slice(linesBeforeSize));
+
   // --- every language loads its table, and renders from it -----------------
   const SAMPLE = {
     python: '    y = math.sqrt(a * a + b * b)',
