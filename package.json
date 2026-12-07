@@ -167,6 +167,7 @@
     "test:dialects": "node test/bundle.js dialects && node out/dialects.test.js",
     "test:probe": "node test/bundle.js probe && node out/probe.js",
     "why-not": "node test/bundle.js why-not && node out/why-not.js",
+    "soak": "node esbuild.js --production && node --expose-gc scripts/soak.js",
     "vscode:prepublish": "node esbuild.js --production",
     "corpus": "node tools/run-corpus.js"
   },

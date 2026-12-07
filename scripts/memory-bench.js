@@ -108,7 +108,10 @@ function lineFor(languageId) {
   return { text, column: Math.max(0, at) };
 }
 
-if (process.argv[2] === '--child') {
+if (require.main !== module) {
+  // scripts/soak.js uses the same line per language.
+  module.exports = { LINES, lineFor };
+} else if (process.argv[2] === '--child') {
   child(JSON.parse(process.argv[3]));
 } else if (process.argv[2] === '--idle-child') {
   idleChild(JSON.parse(process.argv[3]));

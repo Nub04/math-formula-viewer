@@ -190,7 +190,12 @@ async function main() {
   console.log('watching...');
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// scripts/soak.js builds its own copy with these options.
+module.exports = { common, extensionConfig, engineConfig, termsConfig, docsConfig, rendererConfig };
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
