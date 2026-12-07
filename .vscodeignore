@@ -27,3 +27,5 @@ extension.vsixmanifest
 **/*.ts
 **/*.map
 **/.DS_Store
+.github/**
+SECURITY.md

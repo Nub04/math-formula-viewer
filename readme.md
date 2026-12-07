@@ -1,5 +1,7 @@
 # Math Formula Viewer
 
+Source code, releases and issues: [github.com/Nub04/math-formula-viewer](https://github.com/Nub04/math-formula-viewer)
+
 Renders math expressions in source code as formulas, in a hover or inline at the
 cursor. One parser, one emitter, one shared vocabulary of mathematical names,
 and per language nothing but its syntax. The math of Markdown and LaTeX
