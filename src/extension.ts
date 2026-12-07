@@ -227,8 +227,15 @@ interface PassChain {
    * turn (see {@link MAX_SHORT_STOPS}).
    */
   deferred: Set<string>;
+  /**
+   * Deferred keys stopped again on their second short try (see
+   * {@link DEFERRED_FULL_STOPS}). Not tried again in this request.
+   */
+  retried: Set<string>;
   /** Renders of this request stopped at the renderer's full time limit. */
   stops: number;
+  /** Of those, renders of formulas deferred in this request. */
+  deferredStops: number;
   /** Renders of this request stopped on their short first try. */
   shortStops: number;
 }
@@ -240,12 +247,30 @@ interface PassChain {
  * formula has had its turn, then gets the full limit. Without this, each slow
  * formula used up a pass, and ten of them above two ordinary formulas used up
  * the request before the ordinary ones were reached. One request stops this
- * many short tries, no more, about one full stop's time; after that, new
- * formulas get the full limit again, so a screen of large formulas that each
- * take more than 20 ms is not left waiting behind short tries. A count, not
- * a time: each stop also builds the renderer again, slower on a slow machine.
+ * many short first tries, no more, about one full stop's time; after that,
+ * new formulas get the full limit again, so a screen of large formulas that
+ * each take more than 20 ms is not left waiting behind short tries. A count,
+ * not a time: each stop also builds the renderer again, slower on a slow
+ * machine.
  */
 const MAX_SHORT_STOPS = 12;
+
+/**
+ * Deferred formulas one request lets run into the full time limit. Deferred
+ * formulas get their full try in screen order, and nothing tells a slow one
+ * from one that takes 40 ms until it has run. Each stop there ends its pass,
+ * and the next pass goes on with the formulas after it, up to this many such
+ * stops: two slow formulas above one of 40 ms cost two full stops before it
+ * is drawn. After that, each deferred formula left gets one more short try
+ * instead, and one stopped again waits for a later request. On a busy machine
+ * a formula that draws in a few milliseconds can be stopped on its short
+ * first try; the second try is for that case. Ten slow formulas cost three
+ * full stops in the first request: the first, and two deferred ones. Only
+ * formulas deferred in this request count. One stopped on its short try in
+ * an earlier request gets its full try, and the passes go on while each
+ * gets further, so a later request works through the ones left.
+ */
+const DEFERRED_FULL_STOPS = 2;
 
 /**
  * A fixed-length stand-in for a render-cache key in the tables below: a key
@@ -1090,7 +1115,7 @@ function inlineDecorationType(): vscode.TextEditorDecorationType {
  */
 async function updateDecorations(
   editor: vscode.TextEditor | undefined,
-  chain: PassChain = { passes: 1, resolved: 0, skip: new Set(), deferred: new Set(), stops: 0, shortStops: 0 }
+  chain: PassChain = { passes: 1, resolved: 0, skip: new Set(), deferred: new Set(), retried: new Set(), stops: 0, deferredStops: 0, shortStops: 0 }
 ): Promise<void> {
   if (!editor || !active) return;
   passEditor = editor;
@@ -1138,7 +1163,7 @@ async function updateDecorations(
       if (hit) draw(target, hit);
       continue;
     }
-    if (chain.skip.has(key)) continue;
+    if (chain.skip.has(key) || chain.retried.has(key)) continue;
     if (chain.deferred.has(key)) {
       deferred.push(target);
       continue;
@@ -1157,28 +1182,42 @@ async function updateDecorations(
     else if (chain.stops > 0 && shortStops.get(mark) !== undefined) deferred.push(target);
     else fresh.push(target);
   }
-  // Time spent rendering in this pass (see PASS_RENDER_BUDGET_MS), and
-  // whether it rendered a formula not tried before.
+  // Time spent rendering in this pass (see PASS_RENDER_BUDGET_MS); whether it
+  // rendered a formula not tried before; whether it has stopped rendering;
+  // whether it stopped a deferred formula at the full limit, or on its
+  // second short try (see DEFERRED_FULL_STOPS).
   let spent = 0;
   let renderedFresh = false;
-  const queue: Array<[boolean, LineFormula]> = [
-    ...fresh.map((t): [boolean, LineFormula] => [false, t]),
-    ...deferred.map((t): [boolean, LineFormula] => [true, t]),
-    ...struck.map((t): [boolean, LineFormula] => [true, t])
+  let ended = false;
+  let stoppedDeferred = false;
+  let retried = false;
+  // A formula stopped on its short try in an earlier request, not this one,
+  // has its turn among the deferred ones but none of their limits: it gets
+  // its full try, and the passes go on while each gets further.
+  type Turn = 'fresh' | 'deferred' | 'remembered' | 'struck';
+  const queue: Array<[Turn, LineFormula]> = [
+    ...fresh.map((t): [Turn, LineFormula] => ['fresh', t]),
+    ...deferred.map((t): [Turn, LineFormula] => [chain.deferred.has(keyOf(t)) ? 'deferred' : 'remembered', t]),
+    ...struck.map((t): [Turn, LineFormula] => ['struck', t])
   ];
-  for (const [known, target] of queue) {
-    // A formula already known to be slow is rendered only in a pass that
-    // rendered no new formula, so what such a pass drew is painted before
-    // a render that may run into the time limit.
-    if ((known && renderedFresh) || spent >= PASS_RENDER_BUDGET_MS) break;
+  for (const [turn, target] of queue) {
     const key = keyOf(target);
-    // The same formula on two lines: the first render decided both.
+    // The same formula on two lines: the first render decided both. Looked
+    // up before the pass can end: a repeat past the point where the budget
+    // ran out is drawn by this pass, which may be the last of the request.
     const hit = renderCache.get(key);
     if (hit !== undefined) {
       if (hit) draw(target, hit);
       continue;
     }
-    if (chain.skip.has(key) || (!known && chain.deferred.has(key))) continue;
+    // A formula already known to be slow is rendered only in a pass that
+    // rendered no new formula, so what such a pass drew is painted before
+    // a render that may run into the time limit.
+    if (ended || (turn !== 'fresh' && renderedFresh) || spent >= PASS_RENDER_BUDGET_MS) {
+      ended = true;
+      continue;
+    }
+    if (chain.skip.has(key) || chain.retried.has(key) || (turn === 'fresh' && chain.deferred.has(key))) continue;
     // A render runs synchronously; without a yield between them a pass
     // held the thread to its end, and no newer pass could stop it. The
     // yield comes before the first render too: the pass starts inside a
@@ -1207,20 +1246,36 @@ async function updateDecorations(
         // Reported by renderAndCache.
       }
     }
-    const quick = !known && chain.stops > 0 && chain.shortStops < MAX_SHORT_STOPS;
+    // A new formula gets a short first try once the request has run into the
+    // time limit; a deferred one gets its full try, or, once the request has
+    // stopped DEFERRED_FULL_STOPS of them there, one more short try.
+    const quick =
+      turn === 'fresh'
+        ? chain.stops > 0 && chain.shortStops < MAX_SHORT_STOPS
+        : turn === 'deferred' && chain.deferredStops >= DEFERRED_FULL_STOPS;
     const started = performance.now();
     const dataUri = await renderAndCache(target.latex, color, key, quick);
     spent += performance.now() - started;
     if (generation !== decorationGeneration) return;
-    if (!known) renderedFresh = true;
+    if (turn === 'fresh') renderedFresh = true;
     if (dataUri === null) {
-      // Stopped on its short first try: its full try comes later.
-      chain.shortStops++;
+      // Stopped on a short try: a first one defers the formula to its full
+      // try; a second one leaves it for a later request.
       chain.deferred.add(key);
+      if (turn === 'fresh') {
+        chain.shortStops++;
+      } else {
+        chain.retried.add(key);
+        retried = true;
+      }
     } else if (dataUri === undefined) {
       // Ran into the time limit: skipped for the rest of the request.
       chain.stops++;
       chain.skip.add(key);
+      if (turn === 'deferred') {
+        chain.deferredStops++;
+        stoppedDeferred = true;
+      }
     } else if (dataUri) {
       draw(target, dataUri);
     }
@@ -1230,8 +1285,9 @@ async function updateDecorations(
   // Where the request stands, and whether a formula is left for the next
   // pass. A formula drawn or known to fail counts 2; one skipped after
   // running into the time limit, or waiting for its full try, counts 1. So
-  // a pass that only stops formulas already deferred gets no further, and
-  // ends the request: that is a slow formula on its full try.
+  // a pass that only stops a deferred formula gets no further; the chain
+  // goes on after it only for the first DEFERRED_FULL_STOPS such stops, and
+  // after a pass of second short tries, each formula's last this request.
   let resolved = 0;
   let unreached = false;
   for (const target of targets) {
@@ -1259,7 +1315,7 @@ async function updateDecorations(
   // keeps its turn. Armed before the paint below, which can return early.
   if (
     unreached &&
-    resolved > chain.resolved &&
+    (resolved > chain.resolved || stoppedDeferred || retried) &&
     chain.passes < MAX_PASSES_PER_REQUEST &&
     !debounceTimer &&
     (requestSeq.get(editor) ?? 0) === pass.seq
