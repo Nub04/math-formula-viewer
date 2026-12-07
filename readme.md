@@ -1159,10 +1159,12 @@ approximation of intent, not a proof.
   that run into the full limit; after that, each deferred formula left gets
   one more short try, and one stopped again waits for a later request.
   So a formula that needs 20 to 250 ms waits for the next cursor move,
-  scroll or edit once three slow formulas in all are above it, unless the
-  request has used up its 12 short stops before it. With the test suite's
-  stand-in renderer, such a formula was drawn on the next request with six
-  slow formulas above it, and on the one after that with twelve.
+  scroll or edit once three slow formulas in all are above it. With the
+  test suite's stand-in renderer, it was drawn on the next request with six
+  slow formulas above it, and on the one after that with twelve. With 13 to
+  18 above it, it was drawn in the first request: the 12 short stops were
+  used up before it, so it had the full limit at once. With 19 or more, the
+  eight passes of the request ended before it.
   `test/freeze.js` draws two nested `\xrightarrow` above ten matrices of
   about 2,800 characters, about 50 ms each here: matrices are drawn in the
   first request (here all ten, in all eight passes of the request; on a
