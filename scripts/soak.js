@@ -71,7 +71,7 @@
 // of the code with its optimizing tiers for the first few hundred rounds.
 // The thresholds per round, from two sets of 5 runs of each variant:
 //   - the heap outside V8's code spaces, 2 KB: the most any run grew was
-//     1.46 KB (with idle gaps, while the render cache's weight still rose
+//     1.32 KB (with idle gaps, while the render cache's weight still rose
 //     1.04 KB a round under its cap; ordinary use 0.37 to 0.44 KB, the
 //     script alone with the extension off 0.10 KB), and --inject-leak 4096
 //     shows as 4.45 KB;
@@ -495,7 +495,7 @@ function printReport(variant, report) {
   console.log(
     `   of what is held: ` +
       (p.cachesHeld !== undefined ? `the result caches ${kb(p.cachesHeld)} (freed by emptying them), ` : '') +
-      `V8's compilation cache ${kb(p.compiledHeld)} (freed only by a last-resort GC); left above activation ${kb(p.afterLastResort - p.act)}, of it V8's code spaces ${kb(p.codeLeft)}`
+      `V8's compilation cache ${kb(p.compiledHeld)} (forced GCs leave it, a last-resort GC frees it); left above activation ${kb(p.afterLastResort - p.act)}, of it V8's code spaces ${kb(p.codeLeft)}`
   );
   const bad = Object.entries(report.checks).filter(([, ok]) => !ok).map(([k]) => k);
   console.log(`   end checks: ${bad.length ? `FAILED: ${bad.join('; ')}` : Object.keys(report.checks).join('; ') + ': all passed'}`);
@@ -855,12 +855,16 @@ async function child(opts) {
   /** Measure after forced GCs; `i` is the round. */
   async function measure(i) {
     await still();
-    // On a busy machine the compiler may need longer; a module that is
-    // really held stays through all of these.
-    for (let t = 0; t < 10 && pendingRelease.count; t++) await still();
-    const m = process.memoryUsage();
     // Finalization callbacks run as tasks of their own, after the GC.
     await clock.settle(0);
+    // On a busy machine the compiler may need longer; a module that is
+    // really held stays through all of these.
+    for (let t = 0; t < 10 && pendingRelease.count; t++) {
+      measure.retries++;
+      await still();
+      await clock.settle(0);
+    }
+    const m = process.memoryUsage();
     samples.heap[i] = m.heapUsed - base.heapUsed;
     samples.heapCode[i] = codeSpaces() - baseCode;
     samples.heapData[i] = samples.heap[i] - samples.heapCode[i];
@@ -913,6 +917,7 @@ async function child(opts) {
     }
   }
   measure.last = {};
+  measure.retries = 0;
 
   const released = () => !Object.keys(require.cache).some((f) => path.dirname(f) === extDir && path.basename(f) !== 'extension.js');
   /** Eleven idle minutes: the release check fires twice, the second time it releases. */
@@ -985,6 +990,7 @@ async function child(opts) {
     'real stops at the 250 ms limit': opts.disable || opts.mode === 'idle' || work.realFull > 0
   };
   const neverDrawn = day.languages.filter((id) => !drawnIn.has(id));
+  if (process.env.SOAK_DEBUG) process.stderr.write(`measures that waited longer for V8: ${measure.retries}\n`);
   const out = {
     samples: Object.fromEntries(Object.entries(samples).map(([k, v]) => [k, Array.from(v)])),
     work: Object.fromEntries(Object.entries(perRound).map(([k, v]) => [k, Array.from(v)])),

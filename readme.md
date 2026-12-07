@@ -893,9 +893,10 @@ pending timers, child processes, listeners and objects not disposed, the
 extension's files in `require.cache`, and the entries of every cache and
 table (read from a copy built from `src/`, with one line per table that
 hands it to the script; `--plain` runs `dist/` itself, and in one run
-measured the same heap within 0.01 MB). A second variant closes everything after each round
-and moves a fake clock on 11 minutes, so the idle release and a reload
-happen every round. The slope is least squares over the second half. The
+measured the same heap within 0.01 MB). A second variant opens the same documents, without
+the theme, settings and notebook changes and the real 250 ms formula, then
+closes everything after each round and moves a fake clock on 11 minutes, so
+the idle release and a reload happen every round. The slope is least squares over the second half. The
 script exits with 1 when a measure grows faster than its threshold or a
 table goes over its cap, and does so when told to keep 4 KB more each
 round. The default, 5 runs of each variant, takes about 8 minutes here.
@@ -905,8 +906,8 @@ Median of 5 runs, this machine, Node 26.3.1, Linux x64:
 | | Ordinary use, 200 rounds | Idle release after each round, 192 rounds |
 |---|---|---|
 | Work | 23,477 hovers, 21,538 renders, 2,528 stops at 250 ms (24 real), 3,876 at 20 ms | 22,243 hovers, 25,191 renders, 192 releases and reloads |
-| Heap outside V8's code spaces | 9.64 MB after round 1, 11.64 MB after the last; +0.41 KB a round | 3.81 MB, 5.62 MB; +1.39 KB a round |
-| V8's code spaces | 3.40 MB, 5.73 MB; +4.48 KB a round | 2.72 MB, 3.09 MB; +1.45 KB a round |
+| Heap outside V8's code spaces | 9.64 MB after round 1, 11.64 MB after the last; +0.41 KB a round | 3.81 MB, 5.87 MB; +1.31 KB a round |
+| V8's code spaces | 3.40 MB, 5.73 MB; +4.48 KB a round | 2.72 MB, 3.48 MB; +1.46 KB a round |
 | External memory, array buffers | 1.86 MB and 74 KB, flat | 1.86 MB and 70 KB, flat |
 | Handles, child processes | 0 | 0 |
 | Timers pending | 1, the idle release check | 0 |
@@ -927,11 +928,12 @@ functions V8 optimized in between: the extension's, MathJax's and the
 script's own. It levels off: in one run of 400 rounds, 3.9, 2.5 and 0.6 KB
 a round over rounds 97 to 192, 193 to 288 and 289 to 400. The rest of the
 heap grows 0.37 to 0.44 KB a round in two sets of five runs; the script
-alone, with the extension turned off, 0.10 KB. With idle gaps it grows 1.39 KB a
+alone, with the extension turned off, 0.10 KB. With idle gaps it grows 1.31 KB a
 round, 1.04 KB of it the render cache's weight, still rising under its 2 MB
 cap as larger formulas replace smaller ones. In one run of 384 rounds with
 idle gaps, the heap outside the code spaces less that weight grew 0.01 KB a
-round over rounds 193 to 384.
+round over rounds 193 to 384, and the code spaces 0.07 KB over rounds 289
+to 384.
 
 Idle and after use, heap above its level before activation, same runs:
 
@@ -941,28 +943,28 @@ Idle and after use, heap above its level before activation, same runs:
 | After the first hover, drawn by MathJax | 6.41 MB |
 | Round 1, everything open | 13.06 MB |
 | A day of 200 rounds, then everything closed and the idle delays passed | 3.79 MB: the result caches 2.71 MB, V8's compilation cache 20 KB, the rest 0.99 MB above activation |
-| After each idle release, with idle gaps | 6.53 MB after round 1, 8.56 MB median, 8.71 MB after round 192 |
-| Of those 8.71 MB | the result caches 2.27 MB, V8's compilation cache 5.19 MB (5.81 MB in an earlier set of 5 runs), the rest 1.16 MB above activation |
+| After each idle release, with idle gaps | 6.53 MB after round 1, 9.20 MB median, 9.35 MB after round 192 |
+| Of those 9.35 MB | the result caches 2.27 MB, V8's compilation cache 5.74 MB, the rest 1.24 MB above activation |
 
 The heap does not go back to its level at activation after an idle
 release. The result caches stay on purpose (see Memory above). Most of the
 rest is V8's compilation cache: the compiled code of the modules just
 released, which V8 keeps for the next load of the same file. Forced GCs
-leave it, however many; a last-resort GC takes it; with
+leave it (192 of them in one test); a last-resort GC takes it; with
 `--no-compilation-cache` it is not there. It is one copy per module: 5.4
-MB after one release, 5.2 to 5.8 MB after 192. At the end of the 200-round
+MB after one release, 5.7 to 5.8 MB after 192 and after 384. At the end of the 200-round
 day only 20 KB of it was left. The 3.97 MB after an idle release in the
 table above, where memory-bench draws a single formula, is the same: a
-last-resort GC takes it. Of the 1.16 MB that neither emptying the caches
-nor a last-resort GC takes, 0.53 MB is V8's code spaces; the same steps
+last-resort GC takes it. Of the 1.24 MB that neither emptying the caches
+nor a last-resort GC takes, 0.59 MB is V8's code spaces; the same steps
 with the extension turned off leave 0.07 MB.
 
 Two things in the script itself held memory and had to be fixed before
 these numbers meant anything. With the fake clock an idle gap passes in no
 real time, so a function V8 was still optimizing on a background thread
 when the release ran kept the modules just released (about 6 MB, at times
-12 MB, in 19 of 48 rounds); the script now gives V8 20 ms of real time
-before it measures. In VS Code the release comes after minutes of quiet.
+12 MB, in 19 of 48 rounds); the script now gives V8 at least 20 ms of real
+time before it measures. In VS Code the release comes after minutes of quiet.
 And it counts released modules with a `FinalizationRegistry`, not a
 `WeakRef`, whose `deref()` keeps its target alive until the current job
 ends.
