@@ -26,7 +26,7 @@ import { DEFAULT_LIMITS, type Dialect, type Limits, type RenderResult } from './
  * `./render.js` in this file is the runtime `require` call below.
  */
 interface RenderModule {
-  renderToDataUri(latex: string, color: string): Promise<RenderResult>;
+  renderToDataUri(latex: string, color: string, options?: { quick?: boolean }): Promise<RenderResult>;
 }
 
 /**
@@ -217,19 +217,59 @@ interface PassChain {
   /**
    * Render-cache keys whose render ran into the renderer's time limit in this
    * request. Each is skipped, and counted as resolved, for the rest of the
-   * request, so the formulas after it are drawn; the next request tries it
-   * once more (see {@link timeLimitStrikes}).
+   * request, so the formulas after it are drawn; a later request tries it
+   * once more, after all other formulas (see {@link timeLimitStrikes}).
    */
   skip: Set<string>;
+  /**
+   * Render-cache keys stopped on their short first try in this request. Each
+   * waits for its full try until every formula not tried before has had its
+   * turn (see {@link SHORT_TRY_BUDGET_MS}).
+   */
+  deferred: Set<string>;
+  /** Renders of this request stopped at the renderer's full time limit. */
+  stops: number;
+  /** Time this request spent in renders stopped on their short first try, ms. */
+  shortMs: number;
 }
 
 /**
- * Render-cache keys of formulas whose render ran into the renderer's time
- * limit once. The second time one does, its failure is cached like any other
- * (see renderAndCache), so later passes and hovers stop paying for it. Capped,
- * since a file can hold any number of slow formulas.
+ * Once a render of a request has run into the renderer's time limit (250 ms),
+ * each formula the request has not tried before is first tried under a short
+ * limit (20 ms, `{ quick: true }`). One stopped there waits until every other
+ * formula has had its turn, then gets the full limit. Without this, each slow
+ * formula used up a pass, and ten of them above two ordinary formulas used up
+ * the request before the ordinary ones were reached. The short tries of one
+ * request may spend this much in stopped renders, no more; after that, new
+ * formulas get the full limit again, so a screen of large formulas that each
+ * take more than 20 ms is not left waiting behind short tries.
  */
-const timeLimitStrikes = new LruCache<true>(256, 64 * 1024);
+const SHORT_TRY_BUDGET_MS = 250;
+
+/**
+ * A fixed-length stand-in for a render-cache key in the tables below: a key
+ * is as long as its formula, up to thousands of characters.
+ */
+function fingerprint(key: string): string {
+  hashing ??= require('crypto') as typeof import('crypto');
+  return hashing.createHash('sha256').update(key).digest('base64');
+}
+let hashing: typeof import('crypto') | undefined;
+
+/**
+ * Formulas (by {@link fingerprint}) whose render ran into the renderer's time
+ * limit once. The second time one does, its failure is cached like any other
+ * (see renderAndCache), so later passes and hovers stop paying for it. A pass
+ * renders them after all other formulas. Capped by count, since a file can
+ * hold any number of slow formulas.
+ */
+const timeLimitStrikes = new LruCache<true>(512, 512);
+
+/**
+ * Formulas (by {@link fingerprint}) stopped on a short first try. A pass
+ * gives them the full limit, after the formulas not tried before.
+ */
+const shortStops = new LruCache<true>(512, 512);
 
 /** False before activation and after deactivation: nothing is scheduled, rendered or painted. */
 let active = false;
@@ -959,12 +999,22 @@ function renderer(): RenderModule {
  * that would happen again; `undefined` for a failure worth retrying, which is
  * not cached.
  */
-async function renderAndCache(latex: string, color: string, key: string): Promise<string | undefined> {
+/**
+ * Render `latex` and cache the outcome under `key`. Returns the data URI, `''`
+ * for a formula that cannot be drawn, `undefined` for a first run into the
+ * time limit, and `null` for a stop on a short first try (`quick`), which is
+ * neither cached nor counted as a failure.
+ */
+async function renderAndCache(latex: string, color: string, key: string, quick = false): Promise<string | undefined | null> {
   try {
-    const { dataUri } = await renderer().renderToDataUri(latex, color);
+    const { dataUri } = await renderer().renderToDataUri(latex, color, quick ? { quick: true } : undefined);
     renderCache.set(key, dataUri, dataUri.length);
     return dataUri;
   } catch (err) {
+    if (quick && err instanceof Error && err.message === 'render exceeded the short time limit') {
+      shortStops.set(fingerprint(key), true, 1);
+      return null;
+    }
     // A formula that failed once fails the same way next time (too long, a
     // TeX error, an oversized SVG), and the visible-range preview asks for it
     // again on every scroll, so the failure is remembered. Without this the
@@ -973,8 +1023,9 @@ async function renderAndCache(latex: string, color: string, key: string): Promis
     // that runs into it is tried once more, on a later request; if it runs
     // into the limit again, that failure is remembered too.
     const timeLimit = isTransientRenderFailure(err);
-    const remembered = !timeLimit || timeLimitStrikes.get(key) !== undefined;
-    if (timeLimit) timeLimitStrikes.set(key, true, key.length);
+    const mark = timeLimit ? fingerprint(key) : '';
+    const remembered = !timeLimit || timeLimitStrikes.get(mark) !== undefined;
+    if (timeLimit) timeLimitStrikes.set(mark, true, 1);
     if (remembered) renderCache.set(key, '', key.length);
     else transientRenderFailures++;
     logFailure('render', JSON.stringify(excerpt(latex)), err);
@@ -1038,7 +1089,7 @@ function inlineDecorationType(): vscode.TextEditorDecorationType {
  */
 async function updateDecorations(
   editor: vscode.TextEditor | undefined,
-  chain: PassChain = { passes: 1, resolved: 0, skip: new Set() }
+  chain: PassChain = { passes: 1, resolved: 0, skip: new Set(), deferred: new Set(), stops: 0, shortMs: 0 }
 ): Promise<void> {
   if (!editor || !active) return;
   passEditor = editor;
@@ -1069,71 +1120,122 @@ async function updateDecorations(
   // renders, and the paint below must be keyed by the colour it drew in.
   const color = themeColor();
   const drawn: Array<{ line: number; latex: string; dataUri: string }> = [];
-  // Time spent rendering in this pass, the formulas whose outcome is known
-  // (drawn, or known to fail), and whether a formula was left for the next
-  // pass (see PASS_RENDER_BUDGET_MS).
+  const keyOf = (target: LineFormula): string => `${color}\0${target.latex}`;
+  const draw = (target: LineFormula, dataUri: string): void => {
+    if (target.line < editor.document.lineCount) drawn.push({ line: target.line, latex: target.latex, dataUri });
+  };
+  // What is still to render, in turn: formulas not tried before, then those
+  // stopped on a short first try, then those that ran into the time limit
+  // before (see SHORT_TRY_BUDGET_MS and timeLimitStrikes).
+  const fresh: LineFormula[] = [];
+  const deferred: LineFormula[] = [];
+  const struck: LineFormula[] = [];
+  for (const target of targets) {
+    const key = keyOf(target);
+    const hit = renderCache.get(key);
+    if (hit !== undefined) {
+      if (hit) draw(target, hit);
+      continue;
+    }
+    if (chain.skip.has(key)) continue;
+    if (chain.deferred.has(key)) {
+      deferred.push(target);
+      continue;
+    }
+    const mark = fingerprint(key);
+    if (timeLimitStrikes.get(mark) !== undefined) struck.push(target);
+    // A stop on a short first try in an earlier request counts only once
+    // this request has run into the time limit itself: until then it is in
+    // screen order like any other, since a screen of large formulas that
+    // the render cache cannot hold would otherwise keep its top ones waiting.
+    else if (chain.stops > 0 && shortStops.get(mark) !== undefined) deferred.push(target);
+    else fresh.push(target);
+  }
+  // Time spent rendering in this pass (see PASS_RENDER_BUDGET_MS), and
+  // whether it rendered a formula not tried before.
   let spent = 0;
+  let renderedFresh = false;
+  const queue: Array<[boolean, LineFormula]> = [
+    ...fresh.map((t): [boolean, LineFormula] => [false, t]),
+    ...deferred.map((t): [boolean, LineFormula] => [true, t]),
+    ...struck.map((t): [boolean, LineFormula] => [true, t])
+  ];
+  for (const [known, target] of queue) {
+    // A formula already known to be slow is rendered only in a pass that
+    // rendered no new formula, so what such a pass drew is painted before
+    // a render that may run into the time limit.
+    if ((known && renderedFresh) || spent >= PASS_RENDER_BUDGET_MS) break;
+    const key = keyOf(target);
+    // The same formula on two lines: the first render decided both.
+    const hit = renderCache.get(key);
+    if (hit !== undefined) {
+      if (hit) draw(target, hit);
+      continue;
+    }
+    if (chain.skip.has(key) || (!known && chain.deferred.has(key))) continue;
+    // A render runs synchronously; without a yield between them a pass
+    // held the thread to its end, and no newer pass could stop it. The
+    // yield comes before the first render too: the pass starts inside a
+    // timer, and an immediate queued there runs before the next timers,
+    // so without it the first two renders ran with no timer between them.
+    await yieldToEventLoop();
+    // A scroll, a settings change or a theme change during the pass
+    // supersedes it entirely; painting now would put the previous screen's
+    // formulas on the new one. So does an edit, whose event schedules the
+    // pass for the new text. A scroll or an edit is seen here at once, by
+    // the request it made, not only once its own pass starts.
+    if (
+      generation !== decorationGeneration ||
+      editor.document.version !== pass.version ||
+      (requestSeq.get(editor) ?? 0) !== pass.seq
+    ) {
+      return;
+    }
+    // Loading the renderer chunk is not render time: on the first pass of
+    // a session it would take a third of the budget. A load that fails is
+    // reported by the render below.
+    if (!renderModule) {
+      try {
+        renderer();
+      } catch {
+        // Reported by renderAndCache.
+      }
+    }
+    const quick = !known && chain.stops > 0 && chain.shortMs < SHORT_TRY_BUDGET_MS;
+    const started = performance.now();
+    const dataUri = await renderAndCache(target.latex, color, key, quick);
+    const ms = performance.now() - started;
+    spent += ms;
+    if (generation !== decorationGeneration) return;
+    if (!known) renderedFresh = true;
+    if (dataUri === null) {
+      // Stopped on its short first try: its full try comes later.
+      chain.shortMs += ms;
+      chain.deferred.add(key);
+    } else if (dataUri === undefined) {
+      // Ran into the time limit: skipped for the rest of the request.
+      chain.stops++;
+      chain.skip.add(key);
+    } else if (dataUri) {
+      draw(target, dataUri);
+    }
+  }
+  if (generation !== decorationGeneration) return;
+
+  // Where the request stands: the formulas whose outcome is known (drawn,
+  // known to fail, skipped or waiting for their full try), and whether one
+  // is left for the next pass.
   let resolved = 0;
   let unreached = false;
   for (const target of targets) {
-    const key = `${color}\0${target.latex}`;
-    let dataUri = renderCache.get(key);
-    if (dataUri === undefined && chain.skip.has(key)) {
-      // Ran into the time limit earlier in this request.
+    const key = keyOf(target);
+    if (renderCache.get(key) !== undefined || chain.skip.has(key)) {
       resolved++;
-      continue;
+    } else {
+      unreached = true;
+      if (chain.deferred.has(key)) resolved++;
     }
-    if (dataUri === undefined) {
-      if (spent >= PASS_RENDER_BUDGET_MS) {
-        unreached = true;
-        continue;
-      }
-      // A render runs synchronously; without a yield between them a pass
-      // held the thread to its end, and no newer pass could stop it. The
-      // yield comes before the first render too: the pass starts inside a
-      // timer, and an immediate queued there runs before the next timers,
-      // so without it the first two renders ran with no timer between them.
-      await yieldToEventLoop();
-      // A scroll, a settings change or a theme change during the pass
-      // supersedes it entirely; painting now would put the previous screen's
-      // formulas on the new one. So does an edit, whose event schedules the
-      // pass for the new text. A scroll or an edit is seen here at once, by
-      // the request it made, not only once its own pass starts.
-      if (
-        generation !== decorationGeneration ||
-        editor.document.version !== pass.version ||
-        (requestSeq.get(editor) ?? 0) !== pass.seq
-      ) {
-        return;
-      }
-      // Loading the renderer chunk is not render time: on the first pass of
-      // a session it would take a third of the budget. A load that fails is
-      // reported by the render below.
-      if (!renderModule) {
-        try {
-          renderer();
-        } catch {
-          // Reported by renderAndCache.
-        }
-      }
-      const started = performance.now();
-      dataUri = await renderAndCache(target.latex, color, key);
-      spent += performance.now() - started;
-      if (generation !== decorationGeneration) return;
-      if (dataUri === undefined) {
-        // Ran into the time limit: skipped for the rest of the request, and
-        // resolved for it, so the next pass goes on to the formulas after it.
-        chain.skip.add(key);
-        resolved++;
-        continue;
-      }
-    }
-    resolved++;
-    if (!dataUri) continue;
-    if (target.line >= editor.document.lineCount) continue;
-    drawn.push({ line: target.line, latex: target.latex, dataUri });
   }
-  if (generation !== decorationGeneration) return;
 
   // Only a pass that had nothing left to retry or to reach may let later
   // cursor moves be skipped. A formula that ran into the time limit earlier
@@ -1153,7 +1255,7 @@ async function updateDecorations(
     !debounceTimer &&
     (requestSeq.get(editor) ?? 0) === pass.seq
   ) {
-    const next: PassChain = { passes: chain.passes + 1, resolved, skip: chain.skip };
+    const next: PassChain = { ...chain, passes: chain.passes + 1, resolved };
     debounceTimer = setTimeout(() => {
       debounceTimer = undefined;
       updateDecorations(editor, next);
@@ -1165,6 +1267,7 @@ async function updateDecorations(
   // Uri.parse of every data URI for nothing. Any edit bumps the version, so
   // decorations VS Code has moved with the text are always redrawn.
   const version = pass.version;
+  drawn.sort((a, b) => a.line - b.line);
   let key = color;
   for (const item of drawn) key += `\n${item.line}\0${item.latex}`;
   const previous = painted.get(editor);

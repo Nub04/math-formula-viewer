@@ -92,12 +92,46 @@ const fakeRenderer = {
   onRender: undefined as ((latex: string) => void) | undefined,
   /**
    * LaTeX that runs into the renderer's time limit: the render holds the
-   * thread for the limit, then fails, as the real one does.
+   * thread for the limit (250 ms, or 20 ms on a short first try), then
+   * fails with the renderer's message, as the real one does.
    */
   slow: undefined as ((latex: string) => boolean) | undefined,
-  async renderToDataUri(latex: string) {
+  /** How long a slow render holds the thread, when not its limit. */
+  slowMs: undefined as number | undefined,
+  /** LaTeX that takes 40 ms: stopped on a short first try, drawn otherwise. */
+  medium: undefined as ((latex: string) => boolean) | undefined,
+  /** Every render: what, whether a short first try, how it ended, when, how long. */
+  history: [] as Array<{ latex: string; quick: boolean; outcome: 'drawn' | 'full' | 'short' | 'error'; at: number; ms: number }>,
+  async renderToDataUri(latex: string, _color?: string, options?: { quick?: boolean }) {
+    const at = performance.now();
+    const quick = options?.quick === true;
+    let outcome: 'drawn' | 'full' | 'short' | 'error' = 'error';
+    try {
+      const result = await this.render(latex, quick);
+      outcome = 'drawn';
+      return result;
+    } catch (err) {
+      const message = (err as Error).message;
+      outcome = message === 'render exceeded time budget' ? 'full' : message === 'render exceeded the short time limit' ? 'short' : 'error';
+      throw err;
+    } finally {
+      this.history.push({ latex, quick, outcome, at, ms: performance.now() - at });
+    }
+  },
+  async render(latex: string, quick: boolean) {
     counts.renders++;
     this.onRender?.(latex);
+    const limit = quick ? 20 : 250;
+    const hold = (ms: number) => {
+      const end = performance.now() + ms;
+      while (performance.now() < end) {
+        // MathJax renders synchronously: nothing else runs meanwhile.
+      }
+    };
+    if (this.medium?.(latex)) {
+      hold(Math.min(40, limit));
+      if (limit < 40) throw new Error('render exceeded the short time limit');
+    }
     if (this.gate) await this.gate;
     if (this.busyMs > 0) {
       const end = performance.now() + this.busyMs;
@@ -106,11 +140,8 @@ const fakeRenderer = {
       }
     }
     if (this.slow?.(latex)) {
-      const end = performance.now() + 250;
-      while (performance.now() < end) {
-        // Stopped at the limit.
-      }
-      throw new Error('render exceeded time budget');
+      hold(this.slowMs ?? limit);
+      throw new Error(quick ? 'render exceeded the short time limit' : 'render exceeded time budget');
     }
     if (this.budgetFailures > 0) {
       this.budgetFailures--;
@@ -1020,6 +1051,129 @@ test('a scroll stops an inline pass that is still rendering, before the pass for
     fakeRenderer.busyMs = 0;
     fakeRenderer.onRender = undefined;
     vscode.window.visibleTextEditors = [];
+    setSettings({});
+  }
+});
+
+/**
+ * Paint `editor` records when each paint happened and which lines it drew.
+ */
+function timePaints(editor: ReturnType<typeof makeEditor>): Array<{ at: number; lines: number[] }> {
+  const paints: Array<{ at: number; lines: number[] }> = [];
+  const paint = editor.setDecorations.bind(editor);
+  editor.setDecorations = (type: unknown, decorations: unknown[]) => {
+    paint(type, decorations);
+    paints.push({ at: performance.now(), lines: decorations.map((d: any) => d.range.start.line) });
+  };
+  return paints;
+}
+
+for (const n of [7, 8, 10]) {
+  test(`${n} formulas that run into the time limit above two ordinary ones: the ordinary ones are painted in the first request, after at most two stops' time`, async () => {
+    setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+    const tag = `mz${n}`;
+    const lines = [
+      ...Array.from({ length: n }, (_, i) => `double ${tag}s${i} = ${tag}z${i} * ${tag}w + 1;`),
+      `double ${tag}o1 = ${tag}a + ${tag}b;`,
+      `double ${tag}o2 = ${tag}c * ${tag}c;`
+    ];
+    const editor = makeEditor(lines);
+    const paints = timePaints(editor);
+    await openQuietly(editor);
+    fakeRenderer.slow = (latex) => latex.includes(`${tag}z`);
+    fakeRenderer.history = [];
+    try {
+      fire('visible', { textEditor: editor });
+      await quiet();
+      const ordinary = paints.find((p) => p.lines.includes(n) && p.lines.includes(n + 1));
+      assert.ok(ordinary, `the ordinary formulas were not painted in the first request: paints ${paints.map((p) => p.lines.length).join(', ')}`);
+      const before = fakeRenderer.history.filter((h) => h.at < ordinary.at && h.outcome !== 'drawn');
+      const full = before.filter((h) => h.outcome === 'full').length;
+      const stopped = before.reduce((a, h) => a + h.ms, 0);
+      assert.ok(full <= 2, `${full} renders stopped at the full limit before the ordinary formulas were painted`);
+      assert.ok(stopped <= 2 * 250, `${stopped.toFixed(0)} ms in stopped renders before the ordinary formulas were painted`);
+    } finally {
+      fakeRenderer.slow = undefined;
+      vscode.window.visibleTextEditors = [];
+    }
+  });
+}
+
+test('a formula stopped on its short first try is drawn later in the same request, and is not counted as failing', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  const editor = makeEditor(['double md0 = mdz * mdw + 1;', 'double md1 = mdm * mdm + 2;', 'double md2 = mda + mdb;']);
+  const paints = timePaints(editor);
+  await openQuietly(editor);
+  fakeRenderer.slow = (latex) => latex.includes('mdz');
+  fakeRenderer.medium = (latex) => latex.includes('mdm');
+  fakeRenderer.history = [];
+  try {
+    fire('visible', { textEditor: editor });
+    await quiet();
+    const medium = fakeRenderer.history.filter((h) => h.latex.includes('mdm')).map((h) => h.outcome);
+    assert.deepEqual(medium, ['short', 'drawn']);
+    assert.deepEqual(paints.at(-1)?.lines.sort(), [1, 2], 'the medium formula was not drawn in the first request');
+    // The ordinary formula was painted before the medium one had its full try.
+    const ordinary = paints.find((p) => p.lines.includes(2));
+    const full = fakeRenderer.history.find((h) => h.latex.includes('mdm') && h.outcome === 'drawn');
+    assert.ok(ordinary && full && ordinary.at < full.at);
+  } finally {
+    fakeRenderer.slow = undefined;
+    fakeRenderer.medium = undefined;
+    vscode.window.visibleTextEditors = [];
+  }
+});
+
+test('a formula that ran into the time limit before is rendered after all the others, in a later pass', async () => {
+  setSettings({ debounceMs: 0, inlinePreview: true, inlineScope: 'visibleRange' });
+  fakeRenderer.slow = (latex) => latex.includes('sfz');
+  try {
+    const first = makeEditor(['double sf0 = sfz * sfw + 1;']);
+    await openQuietly(first);
+    fire('visible', { textEditor: first });
+    await quiet();
+    // It has one strike. A second screen holds it above two new formulas.
+    const second = makeEditor(['double sf0 = sfz * sfw + 1;', 'double sf1 = sfa + sfb;', 'double sf2 = sfc * sfc;']);
+    const paints = timePaints(second);
+    await openQuietly(second);
+    fakeRenderer.history = [];
+    fire('visible', { textEditor: second });
+    await quiet();
+    const order = fakeRenderer.history.map((h) => (h.latex.includes('sfz') ? 'slow' : 'new'));
+    assert.deepEqual(order, ['new', 'new', 'slow']);
+    const drawn = paints.find((p) => p.lines.includes(1) && p.lines.includes(2));
+    const slow = fakeRenderer.history.find((h) => h.latex.includes('sfz'));
+    assert.ok(drawn && slow && drawn.at < slow.at, 'the new formulas were painted after the slow one ran');
+  } finally {
+    fakeRenderer.slow = undefined;
+    vscode.window.visibleTextEditors = [];
+  }
+});
+
+test('100 long formulas that run into the time limit are each rendered at most twice', async () => {
+  setSettings({ maxExpressionLength: 2000 });
+  fakeRenderer.slow = (latex) => latex.includes('lq');
+  fakeRenderer.slowMs = 0;
+  const lines = Array.from({ length: 100 }, (_, i) => `double lq${i} = ${Array.from({ length: 150 }, (_, k) => `lq${i}x${k}`).join(' + ')};`);
+  try {
+    const editor = makeEditor(lines);
+    const latexOf = new Map<number, string>();
+    fakeRenderer.history = [];
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < lines.length; i++) {
+        await hoverProvider.provideHover(editor.document, new Position(i, 9), { isCancellationRequested: false });
+      }
+    }
+    const times = new Map<string, number>();
+    for (const h of fakeRenderer.history) times.set(h.latex, (times.get(h.latex) ?? 0) + 1);
+    for (const [latex] of times) latexOf.set(latexOf.size, latex);
+    assert.equal(times.size, 100, `${times.size} formulas rendered`);
+    assert.ok([...times.keys()].every((latex) => latex.length > 1000), 'the formulas are not long');
+    const thrice = [...times.values()].filter((t) => t > 2).length;
+    assert.equal(thrice, 0, `${thrice} formulas were rendered a third time`);
+  } finally {
+    fakeRenderer.slow = undefined;
+    fakeRenderer.slowMs = undefined;
     setSettings({});
   }
 });
