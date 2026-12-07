@@ -1105,17 +1105,37 @@ approximation of intent, not a proof.
 - Every input is bounded before work starts: characters, tokens, nesting depth,
   node count, LaTeX length, and output size. A formula drawn wider or taller
   than 4096 px is refused like any formula that cannot be drawn
-  (`\hspace{1000000em}x` was drawn 15,837,113 px wide). A numeric setting
-  whose value is not a number takes its default.
+  (`\hspace{1000000em}x` was drawn 15,837,113 px wide). The check fails
+  closed: a width or height that is not a plain number of `ex` is refused
+  as well, since from 1e21 on MathJax writes sizes with an exponent. The one
+  other form allowed is a width of `100%` (a formula with `\tag`) whose
+  `min-width` passes the same check. A numeric setting whose value is not a
+  number takes its default.
+- One render is stopped once it has run for 250 ms, while it runs: the
+  render runs under a `vm` script timeout, and after a stop the MathJax
+  pipeline is dropped and built again, so nothing a stopped render left
+  behind reaches the next formula (`test/render-state.js`). Loading the
+  renderer is not counted. Nested `\xrightarrow` 22 deep, 309 characters,
+  took about 18 s; it is stopped after about 252 ms. A formula stopped this
+  way is skipped for the rest of the request and the formulas after it are
+  drawn; the second time it runs into the limit its failure is cached like
+  any other, so hovers stop paying for it. The timer costs about 0.3 ms a
+  render (the 1,276-formula test corpus: 1,427 ms instead of 1,023 ms).
 - An inline pass spends at most about 150 ms rendering, and yields to the
   event loop before each render, so other work and a newer pass can run in
   between. A scroll, an edit or a change of settings or theme stops a pass
-  that is still rendering. A pass that runs out of time paints what it has,
-  and the next pass of the same request goes on from there, as long as each
-  gets further than the last and for at most eight passes. `test/freeze.js`
-  draws a file of 60 display formulas of about 2,800 characters each. One
-  pass used to hold the extension host for about 2.9 s; now no stretch
-  without a yield is longer than one render, about 100 ms here.
+  that is still rendering, at its next render; so do closing the editor,
+  switching to an editor the extension does not read, and deactivation. A
+  pass that runs out of time paints what it has, and the next pass of the
+  same request goes on from there, as long as each gets further than the
+  last and for at most eight passes. `test/freeze.js` draws a file of 60
+  display matrices of about 1,400 characters each. Before 0.4.2 one pass
+  rendered them all and held the extension host for about 1.2 s; now a
+  timer runs between every two renders of a pass, and no stretch without
+  one was longer than 64 ms here. It also draws nested `\xrightarrow` 20
+  deep, which took about 5 s: on hover and inline the longest stretch
+  without a timer tick was about 255 ms, and the two formulas below it
+  were drawn in the same request.
 - Identifiers reach LaTeX only through three functions that drop anything
   outside `[A-Za-z0-9_]` (and `.` in an operator name), after a fixed table
   turns Greek letters into their control sequences, so source text cannot
@@ -1163,12 +1183,14 @@ approximation of intent, not a proof.
   no external URLs beyond the two XML namespace declarations.
 - `MarkdownString.isTrusted` is left false, so no `command:` link can be
   embedded in a hover.
-- `capabilities.untrustedWorkspaces` is `limited`: in Restricted Mode,
-  `mathViewer.inlinePreview` and `mathViewer.maxInlineFormulas` take the
-  user's settings only (`restrictedConfigurations`), so a workspace cannot
-  turn the inline preview on or raise how many formulas a pass draws. The
-  extension's own settings take no TeX or code: they are switches, a scope
-  name and three numeric limits. It also reads VS Code's `markdown.math.macros`, which takes
+- `capabilities.untrustedWorkspaces` is `limited`: in Restricted Mode every
+  setting of the extension takes the user's settings only
+  (`restrictedConfigurations`). Each can raise what the extension costs:
+  `enable` and `inlinePreview` turn work on, `inlineScope` widens it to the
+  whole screen, `maxInlineFormulas` and `maxExpressionLength` allow more and
+  longer formulas, `previewInComments` reads comments and strings, and a
+  lower `debounceMs` redraws sooner. The extension's own settings take no
+  TeX or code: they are switches, a scope name and three numeric limits. It also reads VS Code's `markdown.math.macros`, which takes
   TeX and is read from workspace settings even in an untrusted workspace, as
   the Markdown preview reads it. It is bounded and inert: at most 200 entries
   and 1,000 characters a body, expanded by this scanner's own bounded
