@@ -591,7 +591,7 @@ activation bundle from 13,235 to 13,860 bytes (5,374 to 5,648 gzipped) and
 the heap after one C++ hover from 934 KB to 937 KB, on the same bench with
 5 runs. The later 0.4.2 fixes (the limit enforced while a render runs, the
 short first try, the order of slow formulas, the cancelling of passes) took
-the activation bundle to 15,233 bytes (6,219 gzipped) and that heap to
+the activation bundle to 15,317 bytes (6,233 gzipped) and that heap to
 933 KB.
 
 The limit on one render costs about 0.3 ms a render, for the watchdog Node
@@ -1135,9 +1135,9 @@ approximation of intent, not a proof.
   time it runs into the limit its failure is cached like any other, so
   hovers stop paying for it. That table holds 512 formulas, by a hash of
   each. Once a request has run into the limit, each formula it has not
-  tried before gets a short first try, stopped at 20 ms, for at most
-  250 ms of such stops a request; a formula stopped there gets the full
-  limit after the others. A formula known to be slow is rendered only in a
+  tried before gets a short first try, stopped at 20 ms, for at most 12
+  such stops a request; a formula stopped there gets the full limit after
+  the others. A formula known to be slow is rendered only in a
   pass that rendered no new formula, so what that pass drew is painted
   first. `test/freeze.js` draws ten nested `\xrightarrow` above two
   ordinary formulas: these are painted in the first request, after one full
