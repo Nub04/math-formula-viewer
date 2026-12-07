@@ -263,7 +263,10 @@ async function main() {
     maxGap <= BUDGET_MS + slowest,
     `longest stretch ${maxGap.toFixed(1)} ms, budget ${BUDGET_MS} ms, slowest render ${slowest.toFixed(1)} ms`
   );
-  check('timers run between the renders', ticksDuring > 0, `${ticksDuring} ticks`);
+  // With one render there is no "between": on a slow machine the first
+  // matrix can miss the renderer's 250 ms limit, which spends the budget and
+  // resolves nothing, so the pass paints and the request ends there.
+  check('timers run between the renders', renders.length < 2 || ticksDuring > 0, `${ticksDuring} ticks over ${renders.length} renders`);
 
   console.log('');
   if (failures.length) {
