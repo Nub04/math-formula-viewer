@@ -985,9 +985,9 @@ In VS Code 1.149.0 in Windows Sandbox, with 20 rounds of use per pass
 after a forced garbage collection was 7.7 to 7.9 MB higher with 0.4.2 than
 with no extension while in use (median, two passes). The idle release came
 between idle minutes 8 and 9 and took about 7.2 MB; after 11 idle minutes
-0.6 to 0.8 MB was left above no extension. 0.4.1 measured 7.67 MB while in
-use, the same as 0.4.2 within the 0.17 MB by which the two 0.4.2 passes
-differed. While in use the heap rose about 25 KB a round with either
+0.6 to 0.8 MB was left above no extension. 0.4.1 was 7.67 MB above no
+extension while in use, the same as 0.4.2 within the 0.17 MB by which the
+two 0.4.2 passes differed. While in use the heap rose about 25 KB a round with either
 version (8 KB with no extension), and the idle release took that back.
 These figures vary by machine.
 
