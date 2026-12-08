@@ -496,7 +496,9 @@ unclosed region, a region that crosses a blank line, unbalanced braces, an
 unknown or unrenderable macro, and the rest of a paragraph after a
 malformed region or an unclosed `\verb` (the pairing of later dollars is
 unknown). An unclosed `$$` block in Markdown runs to the end of the
-document, as in the preview, so nothing after it renders.
+document, as in the preview, so nothing after it renders. A document
+formula that cannot be drawn shows no hover, not its TeX. (In code, a
+hover whose LaTeX the renderer cannot draw shows that LaTeX as text.)
 
 Bounds: a document over 1,000,000 characters renders nothing; a region is
 at most 3,000 characters and 80 lines; LaTeX groups nest at most 100 deep
@@ -505,7 +507,9 @@ at most 3,000 characters and 80 lines; LaTeX groups nest at most 100 deep
 limits, nothing renders); `markdown.math.macros` takes at most 200 entries;
 expansion stops at 500 macros per formula, 1,000 per call and 4,000
 characters (the renderer's own input cap); one call returns at most 200
-regions. A hover scans the document from its first line, because only a
+regions. `mathViewer.maxExpressionLength` (400 by default) limits code
+only: a TeX formula of 527 characters in a document is drawn. A hover
+scans the document from its first line, because only a
 scan in order knows the verbatim state and the macros in force: 1.7 ms on
 line 5,990 of a 6,000-line Markdown file. Nothing of the scan is kept; its
 answer goes into the same hover and screen caches as code, keyed by the
@@ -971,9 +975,18 @@ ends.
 
 What the script cannot see: Electron's V8 and VS Code's own memory (it
 runs in Node with a stand-in), webviews, and anything that runs only on
-Windows; those are measured separately in the Windows Sandbox. Its stops
-at 250 ms are simulated except one every 16 rounds. It never causes a
-fault, so the cap of 64 on faults reported is not tested.
+Windows. Its stops at 250 ms are simulated except one every 16 rounds. It
+never causes a fault, so the cap of 64 on faults reported is not tested.
+
+In VS Code 1.149.0 in Windows Sandbox, with about 15 minutes of use per
+pass and then idle, the extension host's heap after a forced garbage
+collection was 7.89 MB higher with 0.4.2 than with no extension while in
+use (median). The idle release came between idle minutes 8 and 9, when
+the heap fell from 63.5 MB to 56.3 MB; after 11 idle minutes 0.81 MB was
+left above no extension. With 0.4.1 the in-use figure was 7.67 MB: 0.4.2
+held 0.21 MB more (median) and 0.20 MB more at the end, where two
+identical passes of 0.4.2 differed by up to 0.16 MB. The heap did not grow
+across rounds beyond that noise. These figures vary by machine.
 
 ## How it works
 
