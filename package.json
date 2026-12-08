@@ -153,7 +153,7 @@
           "default": 400,
           "minimum": 20,
           "maximum": 2000,
-          "description": "Longest expression, in characters, that will be scanned out from the cursor and rendered. Anything longer is skipped."
+          "description": "Longest expression in source code, in characters, that will be scanned out from the cursor and rendered. Anything longer is skipped. Formulas in Markdown and LaTeX documents have their own limits."
         }
       }
     }

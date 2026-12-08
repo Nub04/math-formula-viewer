@@ -507,8 +507,10 @@ at most 3,000 characters and 80 lines; LaTeX groups nest at most 100 deep
 limits, nothing renders); `markdown.math.macros` takes at most 200 entries;
 expansion stops at 500 macros per formula, 1,000 per call and 4,000
 characters (the renderer's own input cap); one call returns at most 200
-regions. `mathViewer.maxExpressionLength` (400 by default) limits code
-only: a TeX formula of 527 characters in a document is drawn. A hover
+regions. `mathViewer.maxExpressionLength` (400 by default) applies to code
+only. A formula in a document has the limits above instead: up to 3,000
+characters and 80 lines, and 4,000 characters once its macros are
+expanded. A hover
 scans the document from its first line, because only a
 scan in order knows the verbatim state and the macros in force: 1.7 ms on
 line 5,990 of a 6,000-line Markdown file. Nothing of the scan is kept; its
@@ -978,15 +980,16 @@ runs in Node with a stand-in), webviews, and anything that runs only on
 Windows. Its stops at 250 ms are simulated except one every 16 rounds. It
 never causes a fault, so the cap of 64 on faults reported is not tested.
 
-In VS Code 1.149.0 in Windows Sandbox, with about 15 minutes of use per
-pass and then idle, the extension host's heap after a forced garbage
-collection was 7.89 MB higher with 0.4.2 than with no extension while in
-use (median). The idle release came between idle minutes 8 and 9, when
-the heap fell from 63.5 MB to 56.3 MB; after 11 idle minutes 0.81 MB was
-left above no extension. With 0.4.1 the in-use figure was 7.67 MB: 0.4.2
-held 0.21 MB more (median) and 0.20 MB more at the end, where two
-identical passes of 0.4.2 differed by up to 0.16 MB. The heap did not grow
-across rounds beyond that noise. These figures vary by machine.
+In VS Code 1.149.0 in Windows Sandbox, with 20 rounds of use per pass
+(about 11 minutes) and then 11 idle minutes, the extension host's heap
+after a forced garbage collection was 7.7 to 7.9 MB higher with 0.4.2 than
+with no extension while in use (median, two passes). The idle release came
+between idle minutes 8 and 9 and took about 7.2 MB; after 11 idle minutes
+0.6 to 0.8 MB was left above no extension. 0.4.1 measured 7.67 MB while in
+use, the same as 0.4.2 within the 0.17 MB by which the two 0.4.2 passes
+differed. While in use the heap rose about 25 KB a round with either
+version (8 KB with no extension), and the idle release took that back.
+These figures vary by machine.
 
 ## How it works
 
