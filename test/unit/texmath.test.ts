@@ -443,6 +443,10 @@ test('latex: a command inside deep groups is looked up without walking out throu
   assert.deepEqual(all('latex', '{\\def\\q{1}{\\def\\q{2}{\\def\\q{3}$\\q$}$\\q$}$\\q$}$\\q$'), ['3', '2', '1', '\\q']);
   assert.deepEqual(all('latex', '{\\def\\q{1}{\\def\\q{2}{\\gdef\\q{3}}$\\q$}$\\q$}$\\q$'), ['3', '3', '3']);
   assert.deepEqual(all('latex', '{\\def\\q{1}{\\gdef\\q{2}\\def\\q{3}$\\q$}$\\q$}$\\q$'), ['3', '2', '2']);
+  // A global definition clears the open groups, and a redefinition in the
+  // same group ends with it.
+  assert.deepEqual(all('latex', '{\\def\\q{1}\\gdef\\q{2}\\def\\q{3}$\\q$}$\\q$'), ['3', '2']);
+  assert.deepEqual(all('latex', '\\def\\q{0}{\\def\\q{1}\\def\\q{2}$\\q$}$\\q$'), ['2', '0']);
 });
 
 /**

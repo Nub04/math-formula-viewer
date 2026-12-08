@@ -882,8 +882,7 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
     }
   }
   if (dead) return undefined;
-  out.join(tex.slice(from));
-  return out.text;
+  return out.end(tex.slice(from), true);
 }
 
 /** True when `s` holds nothing but spaces, line ends and braces. */
@@ -928,6 +927,13 @@ class TexBuilder {
   endsInControlWord(): boolean {
     // An odd number of backslashes before letters is a control word.
     return this.letters > 0 && this.slashes % 2 === 1;
+  }
+
+  /** Append the last piece, whose letters no later seam reads. */
+  end(piece: string, seam: boolean): string {
+    if (seam && isLetter(piece.charCodeAt(0)) && this.endsInControlWord()) this.text += ' ';
+    expansionWork.chars += piece.length;
+    return (this.text += piece);
   }
 
   /** Add `piece` as it is. */
@@ -1100,8 +1106,7 @@ function expand(tex: string, scopes: Scopes, budget: Budget): string | undefined
     }
     i = end;
   }
-  done.add(out);
-  const text = done.text;
+  const text = done.end(out, false);
   return text.trim().length > 0 && text.length <= MAX_TEX ? text : undefined;
 }
 
