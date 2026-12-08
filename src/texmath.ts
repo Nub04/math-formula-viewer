@@ -86,6 +86,15 @@ const MAX_TEX = 4000;
 /** Most regions returned by one call. */
 const MAX_RESULTS = 200;
 
+/**
+ * Over all calls, the characters that taking out definitions and expanding
+ * macros built or read again (text added piece by piece, what follows an
+ * expansion rebuilt, and what a check walked over), and the tables a lookup
+ * walked out through. Only the unit tests read it (and reset it), to bound
+ * the work one call may do.
+ */
+export const expansionWork = { chars: 0, tables: 0 };
+
 /** LaTeX environments whose body is math, and that MathJax's base/ams packages accept whole. */
 const MATH_ENVS = new Set([
   'equation', 'equation*', 'align', 'align*', 'gather', 'gather*', 'multline', 'multline*',
@@ -203,7 +212,19 @@ class MacroTable {
 
   get(name: string): Macro | null | undefined {
     const own = this.map.get(name);
-    return own !== undefined ? own : this.parent?.get(name);
+    if (own !== undefined || !this.parent) return own;
+    expansionWork.tables++;
+    return this.parent.get(name);
+  }
+
+  /** This table's own entry for `name`, without looking outward. */
+  own(name: string): Macro | null | undefined {
+    return this.map.get(name);
+  }
+
+  /** The names this table has its own entries for. */
+  names(): IterableIterator<string> {
+    return this.map.keys();
   }
 
   set(name: string, macro: Macro | null): void {
@@ -279,13 +300,26 @@ class Scopes implements Defs {
   private readonly kinds: number[] = [];
   private readonly owns: boolean[] = [];
   private args = 0;
+  /**
+   * For each name, the tables of open groups that hold it, innermost last. A
+   * table takes entries only while it is the innermost and is dropped first,
+   * so the last one is where a lookup stops. Walking out through the tables
+   * of up to 100 groups for every command took about 0.3 s on a line of
+   * formulas inside deep groups.
+   */
+  private readonly holders = new Map<string, MacroTable[]>();
 
   constructor(readonly root: MacroTable, private readonly globalGroup: boolean) {
     this.cur = root;
   }
 
   get(name: string): Macro | null | undefined {
-    return this.cur.get(name);
+    const tables = this.holders.get(name);
+    return tables ? tables[tables.length - 1].own(name) : this.root.get(name);
+  }
+
+  isBroken(): boolean {
+    return this.cur.isBroken();
   }
 
   /** Open a group. False, and the table broken, when that is too deep. */
@@ -306,7 +340,15 @@ class Scopes implements Defs {
     if (top === undefined || !kinds.includes(top)) return;
     this.kinds.pop();
     if (top === ARG) this.args--;
-    if (this.owns.pop() && this.cur.parent) this.cur = this.cur.parent;
+    if (this.owns.pop() && this.cur.parent) {
+      for (const name of this.cur.names()) {
+        const tables = this.holders.get(name);
+        if (!tables) continue;
+        tables.pop();
+        if (tables.length === 0) this.holders.delete(name);
+      }
+      this.cur = this.cur.parent;
+    }
   }
 
   set(name: string, macro: Macro | null, global: boolean): void {
@@ -324,12 +366,22 @@ class Scopes implements Defs {
       this.cur = new MacroTable(this.cur);
       this.owns[depth - 1] = true;
     }
+    const held = this.cur.own(name) !== undefined;
     this.cur.set(name, macro);
+    if (!held && this.cur.own(name) !== undefined) {
+      const tables = this.holders.get(name);
+      if (tables) tables.push(this.cur);
+      else this.holders.set(name, [this.cur]);
+    }
   }
 
   /** A global assignment: it replaces the name in every open group. */
   private setGlobal(name: string, macro: Macro | null): void {
-    for (let t: MacroTable | undefined = this.cur; t && t !== this.root; t = t.parent) t.forget(name);
+    const tables = this.holders.get(name);
+    if (tables) {
+      for (const t of tables) t.forget(name);
+      this.holders.delete(name);
+    }
     this.root.set(name, macro);
   }
 }
@@ -401,6 +453,7 @@ function findIn(s: string, needle: string, from: number, to: number): number {
 function endsInControlWord(out: string, i: number): boolean {
   let k = i - 1;
   while (k >= 0 && isLetter(out.charCodeAt(k))) k--;
+  expansionWork.chars += i - 1 - k;
   if (k === i - 1 || k < 0 || out.charCodeAt(k) !== 92) return false;
   // `\\le` is a line break followed by text, not a control word.
   let back = k - 1;
@@ -777,7 +830,7 @@ function poisonDefinitions(s: string, from: number, defs: Defs): void {
  */
 function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | undefined {
   if (tex.indexOf('\\') < 0) return tex;
-  let out = '';
+  const out = new TexBuilder();
   let from = 0;
   // Set by a definition that is read but not modelled: the formula renders
   // nothing, but later definitions in it are still recorded.
@@ -812,51 +865,104 @@ function takeDefinitions(tex: string, scopes: Scopes, latex: boolean): string | 
     else if (word === 'end' || word === 'right' || word === 'endgroup' || word === 'egroup') depth--;
     else if (isConditional(tex, word, end)) conditional = dead = true;
     if (isDefiner(word)) {
-      if (!latex && !unsure) unsure = !onlyBraces(out) || !onlyBraces(tex.slice(from, i));
+      // While nothing is unsure, what is taken so far holds only braces: it
+      // is what came before the earlier definitions, each checked here.
+      if (!latex && !unsure) unsure = !onlyBraces(tex.slice(from, i));
       const after = readDefinition(tex, word, end, defs, globalBefore(tex, i), latex);
       if (after < 0) {
         poisonDefinitions(tex, end, defs);
         return undefined;
       }
       if (!MODELLED.has(word)) dead = true;
-      out = joinTex(out, tex.slice(from, i));
+      out.join(tex.slice(from, i));
       from = after;
       i = after - 1;
     } else {
       i = end - 1;
     }
   }
-  return dead ? undefined : joinTex(out, tex.slice(from));
+  if (dead) return undefined;
+  out.join(tex.slice(from));
+  return out.text;
 }
 
 /** True when `s` holds nothing but spaces, line ends and braces. */
 function onlyBraces(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (!isSpace(c) && c !== 10 && c !== 123 && c !== 125) return false;
+    if (!isSpace(c) && c !== 10 && c !== 123 && c !== 125) {
+      expansionWork.chars += i + 1;
+      return false;
+    }
   }
+  expansionWork.chars += s.length;
   return true;
 }
 
 /**
- * `left + right`, with a space between when the first letter of `right`
- * would otherwise extend a control word that ends `left`. TeX reads a body
- * as tokens, so `\to` followed by `p` stays `\to p`; pasting text must keep
- * that. A space after a control word is swallowed by TeX, so it changes
- * nothing else.
+ * TeX built piece by piece, which knows how it ends without looking back
+ * over itself. Joining every piece by walking back over the text built so
+ * far took time quadratic in the length of a long run of letters with many
+ * seams in it.
  */
-function joinTex(left: string, right: string): string {
-  return isLetter(right.charCodeAt(0)) && endsInControlWord(left, left.length) ? `${left} ${right}` : left + right;
+class TexBuilder {
+  text = '';
+  /** Letters at the end of `text`. */
+  private letters = 0;
+  /** Backslashes in a row before those letters, or at the end of `text` when there are none. */
+  private slashes = 0;
+
+  /**
+   * Add `piece`, with a space before it when its first letter would
+   * otherwise extend a control word that ends `text`. TeX reads a body as
+   * tokens, so `\to` followed by `p` stays `\to p`; pasting text must keep
+   * that. A space after a control word is swallowed by TeX, so it changes
+   * nothing else.
+   */
+  join(piece: string): void {
+    if (isLetter(piece.charCodeAt(0)) && this.endsInControlWord()) this.add(' ');
+    this.add(piece);
+  }
+
+  /** {@link endsInControlWord} of `text`, without looking back over it. */
+  endsInControlWord(): boolean {
+    // An odd number of backslashes before letters is a control word.
+    return this.letters > 0 && this.slashes % 2 === 1;
+  }
+
+  /** Add `piece` as it is. */
+  add(piece: string): void {
+    this.text += piece;
+    expansionWork.chars += piece.length;
+    for (let k = 0; k < piece.length; k++) {
+      const c = piece.charCodeAt(k);
+      if (isLetter(c)) {
+        this.letters++;
+      } else if (c === 92) {
+        this.slashes = this.letters > 0 ? 1 : this.slashes + 1;
+        this.letters = 0;
+      } else {
+        this.slashes = 0;
+        this.letters = 0;
+      }
+    }
+  }
 }
 
 /**
  * Substitute arguments into a macro body: `#n` becomes argument n, `##`
  * becomes `#`. `\#` is a character, not a parameter. Every seam between an
- * argument and what is around it is joined with {@link joinTex}.
+ * argument and what is around it is joined as {@link TexBuilder.join} joins.
+ *
+ * Undefined when the result would be longer than `max`, which the caller
+ * refuses: building stops there. A body of 500 `#1` and an argument of
+ * 2,900 letters would otherwise build 1.45 million characters, and walking
+ * back over the run of letters at every seam made that take more than a
+ * second, for one formula.
  */
-function substitute(body: string, args: string[]): string {
-  if (body.indexOf('#') < 0) return body;
-  let out = '';
+function substitute(body: string, args: string[], max: number): string | undefined {
+  if (body.indexOf('#') < 0) return body.length > max ? undefined : body;
+  const out = new TexBuilder();
   // True while the end of `out` is the end of an argument (or of an empty one).
   let seam = false;
   for (let i = 0; i < body.length; i++) {
@@ -877,10 +983,12 @@ function substitute(body: string, args: string[]): string {
     } else {
       piece = body[i];
     }
-    out = seam || arg ? joinTex(out, piece) : out + piece;
+    if (seam || arg) out.join(piece);
+    else out.add(piece);
+    if (out.text.length > max) return undefined;
     seam = arg || (seam && piece === '');
   }
-  return out;
+  return out.text;
 }
 
 /**
@@ -888,8 +996,13 @@ function substitute(body: string, args: string[]): string {
  * anything that would change renderer state. Undefined when the formula must
  * not render.
  */
-function expand(tex: string, table: MacroTable, budget: Budget): string | undefined {
-  if (table.isBroken()) return undefined;
+function expand(tex: string, scopes: Scopes, budget: Budget): string | undefined {
+  if (scopes.isBroken()) return undefined;
+  // The text the scan has passed, which is final, is moved out of `out` into
+  // `done`, so dropping a label or expanding a macro rebuilds only what
+  // follows: rebuilding the whole formula for each of a macro's hundred
+  // labels took most of a second.
+  const done = new TexBuilder();
   let out = tex;
   let expansions = 0;
   let i = 0;
@@ -901,7 +1014,7 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
     const letter = isLetter(out.charCodeAt(i + 1));
     const end = letter ? wordEnd(out, i + 1) : i + 2;
     const name = out.slice(i, end);
-    const macro = table.get(name);
+    const macro = scopes.get(name);
     if (macro === null) return undefined;
     if (macro?.bracket) {
       if (out.charCodeAt(skipSpaces(out, end, true)) === 91) return undefined;
@@ -945,15 +1058,20 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
           k++;
         }
       }
-      let body = substitute(macro.body, args);
+      // Longer than the room the formula has left under MAX_TEX: refused.
+      let body = substitute(macro.body, args, MAX_TEX - done.text.length - i - (out.length - k));
+      if (body === undefined) return undefined;
+      done.add(out.slice(0, i));
       // Keep control words from gluing at either seam: `\le\q` with \q = q
       // must not become `\leq`, and a body ending in `\rVert` must not run
       // into a following letter. A space after a control word is swallowed
       // by TeX, so adding one changes nothing else.
-      if (isLetter(body.charCodeAt(0)) && endsInControlWord(out, i)) body = ' ' + body;
+      if (isLetter(body.charCodeAt(0)) && done.endsInControlWord()) body = ' ' + body;
       if (isLetter(out.charCodeAt(k)) && endsInControlWord(body, body.length)) body += ' ';
-      if (i + body.length + (out.length - k) > MAX_TEX) return undefined;
-      out = out.slice(0, i) + body + out.slice(k);
+      if (done.text.length + body.length + (out.length - k) > MAX_TEX) return undefined;
+      out = body + out.slice(k);
+      i = 0;
+      expansionWork.chars += out.length;
       continue; // rescan the expansion
     }
     if (letter) {
@@ -962,21 +1080,29 @@ function expand(tex: string, table: MacroTable, budget: Budget): string | undefi
         // An environment the document defined renders nothing.
         const at = skipSpaces(out, end, true);
         const close = out.charCodeAt(at) === 123 ? groupEnd(out, at, 200) : -1;
-        if (close > 0 && table.get(envKey(out.slice(at + 1, close).trim())) === null) return undefined;
+        if (close > 0 && scopes.get(envKey(out.slice(at + 1, close).trim())) === null) return undefined;
       }
       if (word === 'label') {
         const at = skipSpaces(out, end, true);
         if (out.charCodeAt(at) !== 123) return undefined;
         const close = groupEnd(out, at, 200);
         if (close < 0) return undefined;
-        out = joinTex(out.slice(0, i), out.slice(close + 1));
+        expansionWork.chars += close + 1 - i;
+        // Joined as TexBuilder.join joins: the text after the label must
+        // not run into a control word before it.
+        done.add(out.slice(0, i));
+        out = out.slice(close + 1);
+        i = 0;
+        if (isLetter(out.charCodeAt(0)) && done.endsInControlWord()) done.add(' ');
         continue;
       }
       if (DENIED.has(word) || isDefiner(word)) return undefined;
     }
     i = end;
   }
-  return out.trim().length > 0 && out.length <= MAX_TEX ? out : undefined;
+  done.add(out);
+  const text = done.text;
+  return text.trim().length > 0 && text.length <= MAX_TEX ? text : undefined;
 }
 
 // ---------------------------------------------------------------- scanning
@@ -1889,7 +2015,7 @@ export function formulasIn(
     const body = takeDefinitions(r.tex, scopes, latex);
     // After a file this scan cannot read, any command may mean anything.
     if (body !== undefined && r.end > fromAt && !(scopes.unseen && body.includes('\\'))) {
-      const tex = expand(body, scopes.cur, budget);
+      const tex = expand(body, scopes, budget);
       if (tex !== undefined) {
         const [startLine, startCol] = lines.locate(r.start);
         const [endLine, endCol] = lines.locate(r.end);

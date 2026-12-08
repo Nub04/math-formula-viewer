@@ -122,6 +122,13 @@ const FAMILIES = {
   'markdown: bare URL schemes': (n) => fill('a://b $x$ ', n),
   'markdown: opening tags before every dollar': (n) => fill('<span class="a">$x$ ', n),
   'markdown: settings-free definitions in every block': (n) => fill('$$\\newcommand{\\a}{\\b\\b}\\newcommand{\\b}{xy}\\a$$\n\n', n),
+  // A body of 500 #1 repeats its argument (or its default) far past the
+  // 4,000-character cap: each such formula took about 1.2 s (0.5 s) before
+  // expansion stopped at the cap.
+  'markdown: a macro repeating a long argument in every formula': (n) =>
+    `$\\newcommand{\\x}[1]{${'#1'.repeat(500)}}$\n\n` + fill(`$\\x{${'a'.repeat(2900)}}$ `, n),
+  'markdown: a macro repeating its default in every formula': (n) =>
+    `$\\newcommand{\\x}[1][${'a'.repeat(1000)}]{${'#1'.repeat(500)}}$\n\n` + fill('$\\x$ ', n),
   'latex: \\verb on one long line': (n) => fill('\\verb|a| ', n),
   'latex: unclosed \\verb in one paragraph': (n) => fill('\\verb!a ', n),
   'latex: unclosed $ in one paragraph': (n) => fill('$a ', n),
@@ -134,6 +141,16 @@ const FAMILIES = {
     return out;
   },
   'latex: expansion in every formula': (n) => '\\newcommand{\\a}[1]{#1#1}\n' + fill('$\\a{\\a{\\a{\\a{y}}}}$ ', n),
+  // Each label dropped rebuilt the formula and walked back over the letters
+  // before it; now only what follows it is rebuilt. This guards that the
+  // cost stays bounded.
+  'latex: a macro of labels calling itself in every formula': (n) =>
+    `\\newcommand{\\L}{${'\\label{}a'.repeat(110)}\\L}\n` + fill(`$${'a'.repeat(2000)}\\L$ `, n),
+  // Each command was looked up by walking out through the tables of 99
+  // groups; now it costs the same as at the top level.
+  'latex: formulas inside deep groups that each define something': (n) =>
+    Array.from({ length: 99 }, (_, k) => `{\\def\\z${String.fromCharCode(97 + (k % 26))}{1}`).join('') +
+    '\n' + fill(`$${'\\,'.repeat(100)}$ `, n),
   'latex: unclosed definition bodies': (n) => fill('\\def\\a{', n),
   'latex: unclosed definition bodies, groups closed': (n) => fill('\\def\\a#1{\\egroup ', n),
   'latex: unclosed optional defaults': (n) => fill('\\newcommand\\a[1][', n),

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-import { displayFormulas, formulaAt, formulasIn, PHYSICS_CHANGED, PHYSICS_POWERS, type DocKind, type ScanOptions } from '../../src/texmath';
+import { displayFormulas, expansionWork, formulaAt, formulasIn, PHYSICS_CHANGED, PHYSICS_POWERS, type DocKind, type ScanOptions } from '../../src/texmath';
 import { MATHJAX_COMMANDS } from '../../src/builtins';
 
 function doc(text: string) {
@@ -342,6 +342,173 @@ test('latex: the expansion budget is shared by every formula of one call', () =>
   const formula = '$' + '\\o'.repeat(100) + '$';
   const texts = all('latex', [defs, ...Array.from({ length: 40 }, () => formula)].join('\n'));
   assert.ok(texts.length > 0 && texts.length < 40, `${texts.length} formulas`);
+});
+
+/** The renderer's input cap (MAX_TEX in src/texmath.ts). */
+const MAX_TEX = 4000;
+/**
+ * The most characters one step of the expansion budget may build or read
+ * again (see `expansionWork`): a substitution stops once it passes the room
+ * left under the cap, by at most one argument, itself under the cap; what
+ * follows the macro is rebuilt once; the text before it is moved out once;
+ * and the seam after the expansion looks back at most over it.
+ */
+const STEP_WORK = 5 * MAX_TEX;
+/** A body of 500 `#1`: all the 1,000-character body cap holds. */
+const REPEAT = '#1'.repeat(500);
+
+/** What `fn` returns, and the characters it built or read again in taking out definitions and expanding. */
+function measured<T>(fn: () => T): { result: T; work: number } {
+  expansionWork.chars = 0;
+  const result = fn();
+  return { result, work: expansionWork.chars };
+}
+
+// 500 copies of 2,900 letters: 1.45 million characters were built before the
+// cap was checked, and each seam walked back over the letters, about 1.2 s
+// for one such formula on every hover and every inline pass.
+const REPEATED = `\\x{${'a'.repeat(2900)}}`;
+const ROUTES: Array<[string, DocKind, string, number, ScanOptions | undefined]> = [
+  ['a \\newcommand in Markdown', 'markdown', `$\\newcommand{\\x}[1]{${REPEAT}}$\n\n$$${REPEATED}$$`, 2, undefined],
+  ['a LaTeX preamble', 'latex', `\\newcommand{\\x}[1]{${REPEAT}}\n\\[${REPEATED}\\]`, 1, undefined],
+  ['markdown.math.macros', 'markdown', `$$${REPEATED}$$`, 0, { settingsMacros: { '\\x': REPEAT } }]
+];
+// Each bound below: the steps the formulas may spend, and reading the
+// document's formulas once more to take out their definitions.
+for (const [route, kind, text, line, options] of ROUTES) {
+  test(`a macro from ${route} that repeats a long argument stops building at the cap`, () => {
+    const d = doc(text);
+    const hover = measured(() => formulaAt(d, kind, line, 3, options));
+    assert.equal(hover.result, undefined);
+    assert.ok(hover.work <= STEP_WORK + text.length, `the hover built ${hover.work} characters`);
+    const pass = measured(() => displayFormulas(d, kind, 0, d.lineCount - 1, 60, options));
+    assert.deepEqual(pass.result, []);
+    assert.ok(pass.work <= STEP_WORK + text.length, `the inline pass built ${pass.work} characters`);
+  });
+}
+
+test('an optional argument whose default the body repeats stops at the cap, formula by formula', () => {
+  // A default of 1,000 letters, 500 times, for a formula of two characters:
+  // about 0.5 s each, and a line of them spent the call's budget one by one.
+  const text = `$\\newcommand{\\x}[1][${'a'.repeat(1000)}]{${REPEAT}}$\n\n${Array(50).fill('$\\x$').join(' ')}`;
+  const { result, work } = measured(() => formulaAt(doc(text), 'markdown', 2, 2));
+  assert.equal(result, undefined);
+  assert.ok(work <= 50 * STEP_WORK + text.length, `50 formulas built ${work} characters`);
+});
+
+test('dropping a \\label rebuilds only what follows it, and spends no step', () => {
+  // A macro of 110 `\label{}a` that ends by calling itself, after 2,000
+  // letters: each label dropped rebuilt the formula and walked back over the
+  // letters, so 400 of these took about 0.9 s a hover.
+  const self = `\\newcommand{\\L}{${'\\label{}a'.repeat(110)}\\L}`;
+  const text = `$${self}$\n\n${Array(40).fill(`$${'a'.repeat(2000)}\\L$`).join(' ')}`;
+  const { result, work } = measured(() => formulaAt(doc(text), 'markdown', 2, 2));
+  assert.equal(result, undefined);
+  assert.ok(work <= 1000 * STEP_WORK + text.length, `the call built ${work} characters`);
+  // A label is no expansion: five macros of 124 labels are five steps, as before.
+  const labels = `\\newcommand{\\M}{${'\\label{}'.repeat(124)}}\n`;
+  assert.deepEqual(all('latex', `${labels}$\\M\\M\\M\\M\\M x$`), ['x']);
+  // What a label leaves joins as before, after a macro too.
+  assert.deepEqual(all('latex', `${labels}$\\to\\label{a}p\\M\\alpha\\label{b}x$`), ['\\to p\\alpha x']);
+});
+
+test('taking the definitions out of a formula reads it once, however many it holds', () => {
+  // 1,400 letters, then 175 definitions each followed by a letter: taking
+  // each one out walked back over the letters before it. In Markdown, while
+  // a formula held only braces before its definitions, each one read them
+  // all again. Every formula above the cursor is read on a hover: 330 of
+  // either kind took about 0.3 s and 0.14 s.
+  const walk = `$${'a'.repeat(1400)}${'\\def\\q{}a'.repeat(175)}$`;
+  const braces = `$${'{\\def\\q{}}'.repeat(299)}$`;
+  for (const [kind, region] of [['markdown', walk], ['latex', walk], ['markdown', braces]] as const) {
+    const text = `${Array(20).fill(region).join('\n')}\n$x$`;
+    const { result, work } = measured(() => formulaAt(doc(text), kind, 20, 1));
+    assert.equal(result?.tex, 'x');
+    assert.ok(work <= 3 * text.length, `${kind}: ${work} characters for a document of ${text.length}`);
+  }
+});
+
+test('latex: a command inside deep groups is looked up without walking out through them', () => {
+  // 99 groups that each define something, then formulas of 1,450 `\,`:
+  // each lookup walked out through every group's table, and 340 such
+  // formulas on a line took about 0.3 s, on every hover and inline pass.
+  const deep = Array.from({ length: 99 }, (_, k) => `{\\def\\z${String.fromCharCode(97 + (k % 26))}{1}`).join('');
+  const formula = '\\,'.repeat(1450);
+  const text = `${deep}\n${Array(20).fill(`\\[${formula}\\]`).join(' ')}`;
+  expansionWork.tables = 0;
+  assert.equal(formulaAt(doc(text), 'latex', 1, 2)?.tex, formula);
+  assert.equal(expansionWork.tables, 0, `lookups walked out through ${expansionWork.tables} tables`);
+  // Each group still sees its own definition, and the one outside it once it
+  // closes; a global one replaces them all.
+  assert.deepEqual(all('latex', '{\\def\\q{1}{\\def\\q{2}{\\def\\q{3}$\\q$}$\\q$}$\\q$}$\\q$'), ['3', '2', '1', '\\q']);
+  assert.deepEqual(all('latex', '{\\def\\q{1}{\\def\\q{2}{\\gdef\\q{3}}$\\q$}$\\q$}$\\q$'), ['3', '3', '3']);
+  assert.deepEqual(all('latex', '{\\def\\q{1}{\\gdef\\q{2}\\def\\q{3}$\\q$}$\\q$}$\\q$'), ['3', '2', '2']);
+});
+
+/**
+ * Substitution as it was before it stopped at the cap: every seam joined by
+ * walking back over what was built. The oracle for the test below.
+ */
+function substituteBefore(body: string, args: string[]): string {
+  const isLetter = (c: number): boolean => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+  const endsInControlWord = (s: string): boolean => {
+    let k = s.length - 1;
+    while (k >= 0 && isLetter(s.charCodeAt(k))) k--;
+    if (k === s.length - 1 || k < 0 || s.charCodeAt(k) !== 92) return false;
+    let back = k - 1;
+    while (back >= 0 && s.charCodeAt(back) === 92) back--;
+    return (k - back) % 2 === 1;
+  };
+  if (body.indexOf('#') < 0) return body;
+  let out = '';
+  let seam = false;
+  for (let i = 0; i < body.length; i++) {
+    const c = body.charCodeAt(i);
+    const d = body.charCodeAt(i + 1);
+    let piece: string;
+    let arg = false;
+    if (c === 92) {
+      piece = body.slice(i, i + 2);
+      i++;
+    } else if (c === 35 && d >= 49 && d <= 57) {
+      piece = args[d - 49] ?? '';
+      arg = true;
+      i++;
+    } else if (c === 35 && d === 35) {
+      piece = '#';
+      i++;
+    } else {
+      piece = body[i];
+    }
+    out = (seam || arg) && isLetter(piece.charCodeAt(0)) && endsInControlWord(out) ? `${out} ${piece}` : out + piece;
+    seam = arg || (seam && piece === '');
+  }
+  return out;
+}
+
+test('expansion under the cap is what it was: seeded bodies and arguments against the old substitution', () => {
+  let seed = 20261208;
+  const pick = <T>(list: readonly T[]): T => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return list[(seed >>> 8) % list.length];
+  };
+  const BODY = ['a', 'p', 'x', ' ', '1', '^', '\\to', '\\sin', '\\alpha', '\\\\', '\\\\\\to', '\\#', '\\,', '#1', '#2', '#1', '#2', '##', '{#1}', '{a#2b}', '\\to#1'];
+  const ARG = ['', 'p', 'h', 'xy', '1', ' ', ' q', '\\alpha', '\\to', '\\\\', '\\,', '{z}', '\\#', 'a'.repeat(700)];
+  let compared = 0;
+  for (let n = 0; n < 2000; n++) {
+    const body = Array.from({ length: 1 + (n % 24) }, () => pick(BODY)).join('');
+    const args = [pick(ARG) + pick(ARG), pick(ARG)];
+    const expected = substituteBefore(body, args);
+    const want = expected.trim().length > 0 && expected.length <= MAX_TEX ? [expected.trim()] : [];
+    assert.deepEqual(all('latex', `\\newcommand{\\m}[2]{${body}}\n$\\m{${args[0]}}{${args[1]}}$`), want, `body ${body}, args ${JSON.stringify(args)}`);
+    if (want.length) compared++;
+  }
+  assert.ok(compared > 1000, `${compared} expansions compared`);
+  // Exactly at the cap a formula renders; one character past it, nothing.
+  const def = `\\newcommand{\\x}[1]{${REPEAT}}\n`;
+  assert.deepEqual(all('latex', `${def}$\\x{aaaaaaaa}$`), ['a'.repeat(MAX_TEX)]);
+  assert.deepEqual(all('latex', `${def}$\\x{aaaaaaaa}1$`), []);
+  assert.deepEqual(all('latex', `${def}$\\x{aaaaaaaaa}$`), []);
 });
 
 /** A distinct run of lower-case letters for each `i`: a, b, ..., z, ba, bb, ... */
