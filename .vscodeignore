@@ -1,0 +1,22 @@
+# Everything the extension needs at runtime is bundled into dist/ by esbuild,
+# so the sources, the toolchain and the 296-package dependency tree stay out of
+# the VSIX. Shipping node_modules would add ~90 MB for no benefit.
+
+.vscode/**
+node_modules/**
+src/**
+test/**
+out/**
+scripts/**
+tools/**
+
+esbuild.js
+tsconfig.json
+package-lock.json
+.gitignore
+
+**/*.ts
+**/*.map
+**/.DS_Store
+.github/**
+SECURITY.md

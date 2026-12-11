@@ -1,0 +1,190 @@
+{
+  "name": "math-formula-viewer",
+  "displayName": "Math Formula Viewer",
+  "description": "Renders math expressions in source code, and the math of Markdown and LaTeX documents, as formulas.",
+  "version": "0.4.2",
+  "license": "MIT",
+  "homepage": "https://github.com/Nub04/math-formula-viewer#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nub04/math-formula-viewer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Nub04/math-formula-viewer/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:c",
+    "onLanguage:cpp",
+    "onLanguage:cuda",
+    "onLanguage:cuda-cpp",
+    "onLanguage:python",
+    "onLanguage:rust",
+    "onLanguage:java",
+    "onLanguage:csharp",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:hpppl",
+    "onLanguage:hp-ppl",
+    "onLanguage:hpprime",
+    "onLanguage:hpprgm",
+    "onLanguage:go",
+    "onLanguage:kotlin",
+    "onLanguage:swift",
+    "onLanguage:scala",
+    "onLanguage:dart",
+    "onLanguage:zig",
+    "onLanguage:julia",
+    "onLanguage:matlab",
+    "onLanguage:octave",
+    "onLanguage:r",
+    "onLanguage:FortranFreeForm",
+    "onLanguage:fortran",
+    "onLanguage:fortran90",
+    "onLanguage:fortran-modern",
+    "onLanguage:FortranFixedForm",
+    "onLanguage:fortran_fixed-form",
+    "onLanguage:lua",
+    "onLanguage:glsl",
+    "onLanguage:vert",
+    "onLanguage:frag",
+    "onLanguage:comp",
+    "onLanguage:geom",
+    "onLanguage:tesc",
+    "onLanguage:tese",
+    "onLanguage:hlsl",
+    "onLanguage:wgsl",
+    "onLanguage:metal",
+    "onLanguage:lean4",
+    "onLanguage:stan",
+    "onLanguage:stanfunctions",
+    "onLanguage:modelica",
+    "onLanguage:optimica",
+    "onLanguage:sage",
+    "onLanguage:sagemath",
+    "onLanguage:wolfram",
+    "onLanguage:latex",
+    "onLanguage:markdown",
+    "onNotebook:jupyter-notebook"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode every Math Formula Viewer setting follows your user settings only, not the workspace's, so a workspace cannot make the extension draw more formulas, longer ones or more often.",
+      "restrictedConfigurations": [
+        "mathViewer.enable",
+        "mathViewer.inlinePreview",
+        "mathViewer.inlineScope",
+        "mathViewer.maxInlineFormulas",
+        "mathViewer.debounceMs",
+        "mathViewer.previewInComments",
+        "mathViewer.maxExpressionLength"
+      ]
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "mathViewer.toggleInlinePreview",
+        "title": "Math Formula Viewer: Toggle inline preview"
+      },
+      {
+        "command": "mathViewer.showOutput",
+        "title": "Math Formula Viewer: Show log"
+      }
+    ],
+    "configuration": {
+      "title": "Math Formula Viewer",
+      "properties": {
+        "mathViewer.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turn the extension on or off. When off, no hover and no inline formula is produced."
+        },
+        "mathViewer.inlinePreview": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also show rendered formulas inline, at the end of the line, instead of only on hover."
+        },
+        "mathViewer.inlineScope": {
+          "type": "string",
+          "default": "visibleRange",
+          "enum": [
+            "visibleRange",
+            "cursorLine"
+          ],
+          "enumDescriptions": [
+            "Render every formula currently on screen, whether or not the cursor is on it.",
+            "Render only the formula on the line the cursor is on."
+          ],
+          "description": "Which lines get an inline formula when mathViewer.inlinePreview is on."
+        },
+        "mathViewer.maxInlineFormulas": {
+          "type": "number",
+          "default": 60,
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Most formulas drawn in one pass when mathViewer.inlineScope is visibleRange. Keeps a very tall window bounded."
+        },
+        "mathViewer.debounceMs": {
+          "type": "number",
+          "default": 120,
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "How long the cursor must be idle, in milliseconds, before the inline preview is redrawn."
+        },
+        "mathViewer.previewInComments": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also render expressions that sit inside comments or string literals, not just in code."
+        },
+        "mathViewer.maxExpressionLength": {
+          "type": "number",
+          "default": 400,
+          "minimum": 20,
+          "maximum": 2000,
+          "description": "Longest expression in source code, in characters, that will be scanned out from the cursor and rendered. Anything longer is skipped. Formulas in Markdown and LaTeX documents have their own limits."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.js --production",
+    "watch": "node esbuild.js",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && npm run test:unit && node test/smoke.js && node test/render-state.js && node test/freeze.js && node test/fuzz-docs.js && npm run test:probe && npm run test:dialects",
+    "test:unit": "node test/bundle.js unit && node --test \"out/unit/*.test.js\"",
+    "test:dialects": "node test/bundle.js dialects && node out/dialects.test.js",
+    "test:probe": "node test/bundle.js probe && node out/probe.js",
+    "why-not": "node test/bundle.js why-not && node out/why-not.js",
+    "soak": "node esbuild.js --production && node --expose-gc scripts/soak.js",
+    "vscode:prepublish": "node esbuild.js --production",
+    "corpus": "node tools/run-corpus.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "mathjax-full": "^3.2.2"
+  },
+  "author": "Nub04",
+  "publisher": "Nub04",
+  "overrides": {
+    "@xmldom/xmldom": "^0.9.12",
+    "minimatch": "^11.0.10"
+  }
+}
