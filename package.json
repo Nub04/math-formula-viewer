@@ -174,6 +174,6 @@
   "publisher": "Nub04",
   "overrides": {
     "@xmldom/xmldom": "^0.9.12",
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.31"
   }
 }
